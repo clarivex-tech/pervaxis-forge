@@ -139,6 +139,14 @@ public sealed class ManifestValidator
             return;
         }
 
+        if (manifest.ServiceType == ServiceType.Monolithic)
+        {
+            // The Angular monolith only shows the screen. It needs Cognito sign-in and the backend print carries the module.
+            if (manifest.AngularAuth is null)
+                errors.Add("Entitlements on an Angular monolith require AngularAuth with Cognito settings.");
+            return;
+        }
+
         if (manifest.ServiceType != ServiceType.RestApi || !manifest.MultiTenancy || !IsPostgreSql(manifest.Database?.Engine))
             errors.Add("Entitlements require a tenant-ready REST API print with a PostgreSQL database.");
 

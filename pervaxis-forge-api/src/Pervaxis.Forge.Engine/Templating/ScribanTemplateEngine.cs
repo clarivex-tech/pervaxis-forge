@@ -48,6 +48,8 @@ public sealed class ScribanTemplateEngine : ITemplateEngine
             {
                 ["token_region"] = model.Manifest.TokenEnrichment?.Region,
                 ["workspace_tasks_enabled"] = model.WorkspaceTasksEnabled,
+                ["entitlements_enabled"] = model.EntitlementsEnabled,
+                ["entitlements_screen_enabled"] = model.EntitlementsScreenEnabled,
                 ["token_user_pool_id"] = model.Manifest.TokenEnrichment?.UserPoolId,
                 ["angular_cognito_enabled"] = model.AngularCognitoEnabled,
                 ["angular_auth_configured"] = model.Manifest.AngularAuth is not null,

@@ -1,0 +1,21 @@
+{{ if model.entitlements_screen_enabled && model.angular_cognito_enabled }}
+:host {
+  display: block;
+  padding: 1rem;
+}
+
+fieldset {
+  margin: 0.75rem 0;
+}
+
+.feature {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.25rem 0;
+}
+
+.error {
+  color: #b00020;
+}
+{{ end }}
