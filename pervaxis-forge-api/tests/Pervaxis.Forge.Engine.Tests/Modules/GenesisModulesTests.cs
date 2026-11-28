@@ -11,7 +11,7 @@ public class GenesisModulesTests
     {
         var modules = GenesisModules.GetAll();
 
-        modules.Should().HaveCount(13);
+        modules.Should().HaveCount(14);
         modules.Select(module => module.DisplayName).Should().BeEquivalentTo(new[]
         {
             "Caching",
@@ -27,6 +27,7 @@ public class GenesisModulesTests
             "TransactionalLogging",
             "FeatureFlags",
             "Sanitization",
+            "Entitlements",
         });
     }
 
