@@ -79,6 +79,7 @@ public sealed class ManifestValidator
             errors.Add("REST API prints require a non-empty InitialTenantId GUID shared by related services.");
         if (manifest.MultiTenancy)
             ValidateMultiTenancy(manifest, errors);
+            ValidateEntitlements(manifest, errors);
         if (manifest.IncludeWorkspaceTasks == true &&
             !(manifest.ServiceType == ServiceType.RestApi && manifest.MultiTenancy
               && string.Equals(manifest.Database?.Engine, "postgresql", StringComparison.OrdinalIgnoreCase)
@@ -129,6 +130,56 @@ public sealed class ManifestValidator
     /// Multi-tenancy v1 takes the tenant from a validated Cognito access token and isolates data in PostgreSQL.
     /// API-key-only tenancy and client-credentials tenancy are not supported.
     /// </summary>
+    private static void ValidateEntitlements(ForgeManifest manifest, List<string> errors)
+    {
+        if (manifest.Entitlements is null)
+        {
+            if (manifest.GenesisModules.Any(module => string.Equals(module, "entitlements", StringComparison.OrdinalIgnoreCase)))
+                errors.Add("The 'entitlements' Genesis module requires an Entitlements section in the manifest.");
+            return;
+        }
+
+        if (manifest.ServiceType != ServiceType.RestApi || !manifest.MultiTenancy || !IsPostgreSql(manifest.Database?.Engine))
+            errors.Add("Entitlements require a tenant-ready REST API print with a PostgreSQL database.");
+
+        if (!manifest.GenesisModules.Any(module => string.Equals(module, "entitlements", StringComparison.OrdinalIgnoreCase)))
+            errors.Add("Entitlements require the entitlements Genesis module.");
+
+        var modules = manifest.Entitlements.Modules;
+        if (modules.Count == 0)
+            errors.Add("Entitlements.Modules must declare at least one module.");
+
+        var moduleKeys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var module in modules)
+        {
+            if (!EntitlementKeyPattern.IsMatch(module.Key))
+                errors.Add($"Entitlement module key \"{module.Key}\" must use lowercase letters, digits and hyphens.");
+            if (string.IsNullOrWhiteSpace(module.DisplayName))
+                errors.Add($"Entitlement module \"{module.Key}\" needs a DisplayName.");
+            if (!moduleKeys.Add(module.Key))
+                errors.Add($"Entitlement module key \"{module.Key}\" is declared more than once.");
+        }
+
+        var featureKeys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var feature in manifest.Entitlements.Features)
+        {
+            if (!FeatureKeyPattern.IsMatch(feature.Key))
+                errors.Add($"Entitlement feature key \"{feature.Key}\" must use lowercase letters, digits, dots and hyphens.");
+            if (!moduleKeys.Contains(feature.ModuleKey))
+                errors.Add($"Entitlement feature \"{feature.Key}\" references undeclared module \"{feature.ModuleKey}\".");
+            if (string.IsNullOrWhiteSpace(feature.DisplayName))
+                errors.Add($"Entitlement feature \"{feature.Key}\" needs a DisplayName.");
+            if (!featureKeys.Add(feature.Key))
+                errors.Add($"Entitlement feature key \"{feature.Key}\" is declared more than once.");
+        }
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex EntitlementKeyPattern =
+        new("^[a-z0-9]+(-[a-z0-9]+)*$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private static readonly System.Text.RegularExpressions.Regex FeatureKeyPattern =
+        new("^[a-z0-9]+([.-][a-z0-9]+)*$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
     private static void ValidateMultiTenancy(ForgeManifest manifest, List<string> errors)
     {
         if (manifest.ServiceType != ServiceType.RestApi)

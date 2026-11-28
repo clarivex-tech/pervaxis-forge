@@ -58,6 +58,51 @@ namespace {{ model.names.namespace }}.Data.Migrations
                             UpdatedAt = new DateTimeOffset(new DateTime({{ model.default_tenant_seeded_year }}, {{ model.default_tenant_seeded_month }}, {{ model.default_tenant_seeded_day }}, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0))
                         });
                 });
+{{- for module in model.selected_modules }}{{ if module.display_name == "Entitlements" }}
+            modelBuilder.Entity("Pervaxis.Genesis.Entitlements.RoleFeatureGrant", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("RoleName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("FeatureKey")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("TenantId", "RoleName", "FeatureKey");
+
+                    b.ToTable("entitlement_role_features", (string)null);
+                });
+
+            modelBuilder.Entity("Pervaxis.Genesis.Entitlements.TenantModuleGrant", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ModuleKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("TenantId", "ModuleKey");
+
+                    b.ToTable("entitlement_tenant_modules", (string)null);
+                });
+{{- end }}{{ end }}
 {{ if model.workspace_tasks_enabled }}
             modelBuilder.Entity("Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Data.Entities.WorkspaceTask", b =>
                 {

@@ -132,6 +132,22 @@ public sealed class ScribanTemplateEngine : ITemplateEngine
                             ["scheme"] = cognito.AllowApiKey ? "Both" : "Bearer",
                         }
                         : null,
+                    ["entitlements"] = model.Manifest.Entitlements is { } entitlements
+                        ? new Scriban.Runtime.ScriptObject
+                        {
+                            ["modules"] = entitlements.Modules.Select(module => new Scriban.Runtime.ScriptObject
+                            {
+                                ["key"] = module.Key,
+                                ["display_name"] = module.DisplayName,
+                            }).ToList(),
+                            ["features"] = entitlements.Features.Select(feature => new Scriban.Runtime.ScriptObject
+                            {
+                                ["key"] = feature.Key,
+                                ["module_key"] = feature.ModuleKey,
+                                ["display_name"] = feature.DisplayName,
+                            }).ToList(),
+                        }
+                        : null,
                     ["database"] = model.Manifest.Database is { } db
                         ? new Scriban.Runtime.ScriptObject
                         {

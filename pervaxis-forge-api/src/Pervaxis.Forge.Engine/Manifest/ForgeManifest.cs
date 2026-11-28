@@ -26,6 +26,9 @@ public sealed record ForgeManifest
 
     public DatabaseConfig? Database { get; init; }
 
+    /// <summary>Feature catalog for entitlement switches. Requires the entitlements Genesis module.</summary>
+    public EntitlementsConfig? Entitlements { get; init; }
+
     public QueueConfig? Queue { get; init; }
 
     public ApiConfig? Api { get; init; }

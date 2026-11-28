@@ -48,6 +48,11 @@ public class GenesisModuleWiringTests
         CloudProvider = "AWS",
         Database = database ? new DatabaseConfig { Engine = "postgresql", Name = "billing" } : null,
         GenesisModules = modules.ToList(),
+        Entitlements = modules.Any(module => string.Equals(module, "entitlements", StringComparison.OrdinalIgnoreCase) || string.Equals(module, "Entitlements", StringComparison.OrdinalIgnoreCase)) ? new EntitlementsConfig
+        {
+            Modules = [new EntitlementModuleConfig("sample", "Sample")],
+            Features = [new EntitlementFeatureConfig("sample.view", "sample", "View")],
+        } : null,
     };
 
     private static async Task<Dictionary<string, string>> GenerateAsync(ForgeManifest manifest)
@@ -84,6 +89,13 @@ public class GenesisModuleWiringTests
 
         foreach (var module in GenesisModules.GetAll())
         {
+            if (module.Id == "entitlements")
+            {
+                // Entitlements registers a typed catalog, not the generic module call (see EntitlementsGenerationTests).
+                program.Should().Contain("AddGenesisEntitlements<");
+                continue;
+            }
+
             var call = $"builder.Services.AddGenesis{module.DisplayName}(";
             program.Should().Contain(call);
 

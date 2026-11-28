@@ -38,9 +38,11 @@ using {{ model.names.namespace }}.Platform.Tenancy;
 using {{ model.names.namespace }}.Platform.Infrastructure.Outbox;
 {{- end }}
 using {{ model.names.namespace }}.Platform.Models.Configuration;
-{{- for module in model.selected_modules }}
+{{- for module in model.selected_modules }}{{ if module.display_name == "Entitlements" }}
+using {{ module.package_name }};
+{{- else }}
 using {{ module.package_name }}.Extensions;
-{{- end }}
+{{- end }}{{ end }}
 using Amazon.Extensions.NETCore.Setup;
 using Amazon.SecretsManager;
 using Microsoft.AspNetCore.Authentication;
@@ -82,7 +84,8 @@ public static class ForgeHost
 {{- for module in model.selected_modules }}
 {{- if module.display_name == "Sanitization" }}{{ has_sanitization = true }}{{ end }}
 {{- if module.display_name == "OData" }}{{ has_odata = true }}{{ end }}
-{{- if module.uses_genesis_section }}
+{{- if module.display_name == "Entitlements" }}
+{{- else if module.uses_genesis_section }}
         // {{ module.display_name }} reads its settings from "Genesis:{{ module.display_name }}".
         builder.Services.{{ module.di_extension_name }}(builder.Configuration);
 {{- else }}
@@ -90,6 +93,18 @@ public static class ForgeHost
             builder.Configuration.GetSection("{{ module.display_name }}"));
 {{- end }}
 {{- end }}
+{{- for module in model.selected_modules }}{{ if module.display_name == "Entitlements" }}
+        // Entitlements: module and feature switches per tenant and role. The catalog is declared in the manifest.
+        builder.Services.AddGenesisEntitlements<{{ model.names.dot_net_class_name }}DbContext>(catalog =>
+        {
+{{- for entitlementModule in model.manifest.entitlements.modules }}
+            catalog.AddModule("{{ entitlementModule.key }}", "{{ entitlementModule.display_name }}");
+{{- end }}
+{{- for feature in model.manifest.entitlements.features }}
+            catalog.AddFeature("{{ feature.key }}", "{{ feature.module_key }}", "{{ feature.display_name }}");
+{{- end }}
+        });
+{{- end }}{{ end }}
 {{- if has_odata }}
         // Rejects negative $top/$skip on [ODataQueryable] endpoints (Genesis OData 3.4 passes them through).
         builder.Services.AddODataPagingGuard();
