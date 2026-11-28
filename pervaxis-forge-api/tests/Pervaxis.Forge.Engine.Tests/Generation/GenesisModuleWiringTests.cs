@@ -57,7 +57,7 @@ public class GenesisModuleWiringTests
 
     private static async Task<Dictionary<string, string>> GenerateAsync(ForgeManifest manifest)
     {
-        var bytes = await new PrintGenerator().GenerateAsync(manifest, "AWS");
+        var bytes = await new PrintGenerator(new FixedGenesisVersionResolver("3.6.0")).GenerateAsync(manifest, "AWS");
         using var archive = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var entry in archive.Entries.Where(e => !string.IsNullOrEmpty(e.Name)))
