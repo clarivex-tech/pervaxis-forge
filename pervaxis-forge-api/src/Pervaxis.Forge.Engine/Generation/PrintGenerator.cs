@@ -44,6 +44,9 @@ public sealed class PrintGenerator
         var genesisVersion = manifest.ServiceType == ServiceType.IdentityTokenEnrichment
             ? string.Empty
             : await ResolveGenesisVersionAsync(cancellationToken);
+        if (manifest.GenesisModules.Any(module => string.Equals(module, "entitlements", StringComparison.OrdinalIgnoreCase)))
+            EnsureEntitlementsSupported(genesisVersion);
+
         var templateRoot = ResolveTemplateRoot(manifest.ServiceType);
         var model = TemplateModelBuilder.Build(manifest, cloudProvider, genesisVersion);
         var files = await fileGenerator.GenerateAsync(templateRoot, model, cancellationToken);
@@ -56,6 +59,22 @@ public sealed class PrintGenerator
             return "3.2.0";
 
         return await nuGetVersionResolver.GetLatestVersionAsync(GenesisBasePackageId, cancellationToken);
+    }
+
+    /// <summary>
+    /// The first Genesis release that ships the entitlements package. Older or unknown versions are refused,
+    /// because the generated print would not compile against them.
+    /// </summary>
+    private static readonly Version EntitlementsMinimumGenesisVersion = new(3, 6, 0);
+
+    private static void EnsureEntitlementsSupported(string genesisVersion)
+    {
+        var numeric = genesisVersion.Split('-')[0];
+        if (!Version.TryParse(numeric, out var version) || version < EntitlementsMinimumGenesisVersion)
+        {
+            throw new InvalidOperationException(
+                $"The entitlements module requires Genesis {EntitlementsMinimumGenesisVersion} or later; the resolved version is '{genesisVersion}'.");
+        }
     }
 
     private static string ResolveTemplateRoot(ServiceType serviceType) => serviceType switch

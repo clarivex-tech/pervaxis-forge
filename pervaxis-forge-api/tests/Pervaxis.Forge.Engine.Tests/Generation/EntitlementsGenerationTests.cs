@@ -37,7 +37,7 @@ public class EntitlementsGenerationTests
 
     private static async Task<Dictionary<string, string>> GenerateAsync(ForgeManifest manifest)
     {
-        var bytes = await new PrintGenerator().GenerateAsync(manifest, "AWS");
+        var bytes = await new PrintGenerator(new FixedGenesisVersionResolver("3.6.0")).GenerateAsync(manifest, "AWS");
         using var archive = new System.IO.Compression.ZipArchive(new MemoryStream(bytes), System.IO.Compression.ZipArchiveMode.Read);
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var entry in archive.Entries.Where(e => !string.IsNullOrEmpty(e.Name)))
@@ -178,5 +178,32 @@ public class EntitlementsGenerationTests
         var result = new ManifestValidator().Validate(Manifest());
 
         result.Errors.Should().NotContain(error => error.Contains("Entitlement"));
+    }
+
+    [Theory]
+    [InlineData("3.5.0")]
+    [InlineData("3.2.0")]
+    public async Task Generation_RefusesGenesisVersionsBeforeEntitlementsShipped(string version)
+    {
+        var generate = () => new PrintGenerator(new FixedGenesisVersionResolver(version)).GenerateAsync(Manifest(), "AWS");
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(generate);
+        error.Message.Should().Contain("requires Genesis 3.6.0 or later");
+    }
+
+    [Fact]
+    public async Task Generation_AcceptsPreReleaseOfTheFirstSupportedVersion()
+    {
+        var bytes = await new PrintGenerator(new FixedGenesisVersionResolver("3.6.0-rc.1")).GenerateAsync(Manifest(), "AWS");
+
+        bytes.Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public async Task Generation_RefusesEntitlementsWhenTheVersionCannotBeResolved()
+    {
+        var generate = () => new PrintGenerator().GenerateAsync(Manifest(), "AWS");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(generate);
     }
 }
