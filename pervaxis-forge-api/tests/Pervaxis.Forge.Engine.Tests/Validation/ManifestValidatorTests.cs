@@ -83,7 +83,7 @@ public class ManifestValidatorTests
     {
         var modules = GenesisModules.GetAll();
 
-        modules.Should().HaveCount(14);
+        modules.Should().HaveCount(15);
         modules.Select(module => module.DisplayName).Should().Contain(new[]
         {
             "Caching",

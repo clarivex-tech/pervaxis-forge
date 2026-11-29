@@ -7,7 +7,7 @@ namespace Pervaxis.Forge.Engine.Modules;
 /// <see langword="false"/>: it binds the section it is given, so the print passes <c>GetSection("&lt;DisplayName&gt;")</c>.
 /// Must match the Genesis package; a mismatch silently ignores every setting.
 /// </param>
-public sealed record GenesisModule(string Id, string DisplayName, string Description, string IamPermissions, bool IsCloudAgnostic = false, bool UsesGenesisSection = false);
+public sealed record GenesisModule(string Id, string DisplayName, string Description, string IamPermissions, bool IsCloudAgnostic = false, bool UsesGenesisSection = false, string? PackageName = null);
 
 public static class GenesisModules
 {
@@ -25,6 +25,7 @@ public static class GenesisModules
         new("odata", "OData", "OData query capabilities for RESTful APIs", "", IsCloudAgnostic: true, UsesGenesisSection: true),
         new("transactionallogging", "TransactionalLogging", "Structured transactional audit logging via CloudWatch", "cloudwatch:*", UsesGenesisSection: true),
         new("featureflags", "FeatureFlags", "Feature flag management via AWS AppConfig", "appconfig:*", UsesGenesisSection: true),
+        new("frappe", "Frappe", "Frappe ERP connector for business data (REST, token auth)", "", IsCloudAgnostic: true, PackageName: "Pervaxis.Genesis.Integrations.Frappe"),
         new("entitlements", "Entitlements", "Module and feature switches per tenant and role (EF Core, Postgres)", "", IsCloudAgnostic: true),
         new("sanitization", "Sanitization", "Server-side input sanitization and XSS prevention", "", IsCloudAgnostic: true, UsesGenesisSection: true),
     ];
@@ -41,6 +42,8 @@ public static class GenesisModules
     public static string GetPackageName(string moduleName, string cloudProvider)
     {
         var module = GetById(moduleName);
+        if (module?.PackageName is { } explicitPackage)
+            return explicitPackage;
         var segment = module?.DisplayName ?? NormalizeModuleName(moduleName);
 
         if (module?.IsCloudAgnostic == true)
