@@ -275,7 +275,7 @@ const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency',
 					</mat-card-header>
 					<mat-card-content>
 						<ng-template #entitlementsEditor>
-							@if (needsEntitlementsCatalog()) {
+							@if (isEntitlementsSelected()) {
 							<div class="entitlements-editor">
 								<h4>Entitlement catalog</h4>
 								<p class="step-hint">Declare the modules and the features inside them. Platform admins switch modules per tenant, and tenant admins grant features per role.</p>
@@ -364,7 +364,6 @@ const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency',
 									Include the entitlements admin screen (uses the catalog below)
 								</label>
 							}
-							<ng-container *ngTemplateOutlet="entitlementsEditor"></ng-container>
 							@if (visibleCanvasModules().length > 0) {
 								<div class="module-actions">
 									<button type="button" mat-button (click)="selectAllCanvasModules()">Select All</button>
@@ -1915,9 +1914,6 @@ export class GenerationWizardV2Component {
 	}
 	readonly includeEntitlementsScreen = signal(false);
 	/** The catalog is needed by the API print (Entitlements module) or by the Angular UI print (screen opt-in). */
-	needsEntitlementsCatalog(): boolean {
-		return this.isEntitlementsSelected() || (this.isMonolithicSelected() && this.includeEntitlementsScreen());
-	}
 	readonly entitlementModules = signal<{ key: string; displayName: string }[]>([]);
 	readonly entitlementFeatures = signal<{ key: string; moduleKey: string; displayName: string }[]>([]);
 
@@ -2429,13 +2425,16 @@ export class GenerationWizardV2Component {
 
 	private buildRequest(): GenerationRequest | null {
 		let entitlements: GenerationEntitlementsConfig | undefined;
-		if (this.needsEntitlementsCatalog()) {
+		if (this.isBackendTypeSelected() && this.isEntitlementsSelected()) {
 			const result = this.entitlementsPayload();
 			if (typeof result === 'string') {
 				this.validationError.set(result);
 				return null;
 			}
 			entitlements = result;
+		} else if (this.isMonolithicSelected() && this.includeEntitlementsScreen()) {
+			// The Angular print only needs to know the screen is wanted. The screen reads the catalog from the API.
+			entitlements = { modules: [], features: [] };
 		}
 
 		if (this.form.controls.cognitoEnabled.value) {
