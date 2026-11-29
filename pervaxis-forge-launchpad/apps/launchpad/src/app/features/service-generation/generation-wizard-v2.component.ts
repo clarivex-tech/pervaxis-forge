@@ -434,7 +434,7 @@ const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency',
  <mat-hint id="angularScopes-hint">openid email phone</mat-hint>
  <mat-error id="angularScopes-error">Enter a valid oauth scopes.</mat-error>
 </mat-form-field>
-<mat-form-field appearance="outline">
+<div class="form-grid-2col"><mat-form-field appearance="outline">
  <mat-label>Callback URL</mat-label>
  <input matInput formControlName="angularRedirectUri" aria-describedby="angularRedirectUri-hint angularRedirectUri-error" />
  <mat-hint id="angularRedirectUri-hint">http://localhost:4200/auth/callback</mat-hint>
@@ -445,7 +445,7 @@ const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency',
  <input matInput formControlName="angularLogoutUri" aria-describedby="angularLogoutUri-hint angularLogoutUri-error" />
  <mat-hint id="angularLogoutUri-hint">http://localhost:4200/login</mat-hint>
  <mat-error id="angularLogoutUri-error">Enter a valid logout return url.</mat-error>
-</mat-form-field></div>
+</mat-form-field></div></div>
                     }
                   </mat-card-content>
                 </mat-card>
