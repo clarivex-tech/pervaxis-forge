@@ -1903,10 +1903,15 @@ export class GenerationWizardV2Component {
 	readonly platformModules = computed(() => this.availableModules().filter(m => m.isCloudAgnostic || PLATFORM_CAPABILITY_MODULES.has(m.name)));
 
 	readonly isEntitlementsSelected = computed(() => this.selectedModules().includes('Entitlements'));
-	readonly isMonolithicSelected = computed(() => this.form.controls.type.value === 'Monolithic');
+	/** Plain method, not computed: the form value is not a signal, so a computed would never refresh. */
+	isMonolithicSelected(): boolean {
+		return this.form.controls.type.value === 'Monolithic';
+	}
 	readonly includeEntitlementsScreen = signal(false);
 	/** The catalog is needed by the API print (Entitlements module) or by the Angular UI print (screen opt-in). */
-	readonly needsEntitlementsCatalog = computed(() => this.isEntitlementsSelected() || (this.isMonolithicSelected() && this.includeEntitlementsScreen()));
+	needsEntitlementsCatalog(): boolean {
+		return this.isEntitlementsSelected() || (this.isMonolithicSelected() && this.includeEntitlementsScreen());
+	}
 	readonly entitlementModules = signal<{ key: string; displayName: string }[]>([]);
 	readonly entitlementFeatures = signal<{ key: string; moduleKey: string; displayName: string }[]>([]);
 
