@@ -93,7 +93,7 @@ public class EntitlementsGenerationTests
         snapshot.Should().Contain("entitlement_tenant_modules");
         snapshot.Should().Contain("entitlement_role_features");
 
-        var migration = Single(files, "AddEntitlements.cs");
+        var migration = Single(files, "AddEntitlements.cs").Replace("\r\n", "\n");
         migration.Should().Contain("CreateTable(\n                name: \"entitlement_tenant_modules\"");
         migration.Should().Contain("DropTable(\n                name: \"entitlement_role_features\"");
     }
