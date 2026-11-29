@@ -197,6 +197,15 @@
       </a>
     }
 {{ end }}
+{{ if model.entitlements_screen_enabled && model.angular_cognito_enabled }}
+    @if (auth.roles().includes('Admin') || auth.roles().includes('PlatformAdmin')) {
+      <a routerLink="/admin/entitlements" routerLinkActive="active" ariaCurrentWhenActive="page"
+         aria-label="Entitlements" title="Entitlements" class="sidebar-item" pRipple
+         (click)="closeNavigation()">
+        <i class="pi pi-sliders-h" aria-hidden="true"></i><span>Entitlements</span>
+      </a>
+    }
+{{ end }}
   </nav>
 </ng-template>
 {{ if model.angular_cognito_enabled }}
