@@ -66,7 +66,7 @@ public sealed class EntitlementsController : ControllerBase
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> GetAsync(CancellationToken cancellationToken)
     {
-        if (!Guid.TryParse(_tenant.TenantId, out var tenantId))
+        if (!_tenant.IsResolved || !Guid.TryParse(_tenant.TenantId.Value, out var tenantId))
             return Problem(detail: "A tenant is required.", statusCode: StatusCodes.Status400BadRequest);
 
         return Ok(await _entitlements.GetTenantEntitlementsAsync(tenantId, cancellationToken));
@@ -81,7 +81,7 @@ public sealed class EntitlementsController : ControllerBase
         [FromBody] EntitlementSwitchRequest request,
         CancellationToken cancellationToken)
     {
-        if (!Guid.TryParse(_tenant.TenantId, out var tenantId))
+        if (!_tenant.IsResolved || !Guid.TryParse(_tenant.TenantId.Value, out var tenantId))
             return Problem(detail: "A tenant is required.", statusCode: StatusCodes.Status400BadRequest);
 
         try
