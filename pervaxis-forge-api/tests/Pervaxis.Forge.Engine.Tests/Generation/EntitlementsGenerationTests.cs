@@ -206,4 +206,30 @@ public class EntitlementsGenerationTests
 
         await Assert.ThrowsAsync<InvalidOperationException>(generate);
     }
+
+    [Fact]
+    public async Task SelectedModule_EmitsTenantAndPlatformControllers()
+    {
+        var files = await GenerateAsync(Manifest());
+
+        var tenantAdmin = Single(files, "Platform/Entitlements/Controllers/EntitlementsController.cs");
+        tenantAdmin.Should().Contain("[Route(\"api/v1/entitlements\")]");
+        tenantAdmin.Should().Contain("AuthorizationPolicyExtensions.AdminOnlyPolicy");
+        tenantAdmin.Should().Contain("[HttpPut(\"roles/{roleName}/features/{featureKey}\")]");
+
+        var platformAdmin = Single(files, "Platform/Entitlements/Controllers/TenantEntitlementsController.cs");
+        platformAdmin.Should().Contain("[Route(\"api/v1/tenants/{tenantId:guid}/entitlements\")]");
+        platformAdmin.Should().Contain("AuthorizationPolicyExtensions.PlatformAdminPolicy");
+        platformAdmin.Should().Contain("[TenantExempt]");
+        platformAdmin.Should().Contain("[HttpPut(\"modules/{moduleKey}\")]");
+    }
+
+    [Fact]
+    public async Task PrintWithoutTheModule_GetsNoEntitlementControllers()
+    {
+        var files = await GenerateAsync(Manifest(withEntitlements: false));
+
+        files.Keys.Should().NotContain(key => key.Contains("/Entitlements/Controllers/", StringComparison.Ordinal)
+            && key.EndsWith(".cs", StringComparison.Ordinal) && files[key].Contains("class ", StringComparison.Ordinal));
+    }
 }

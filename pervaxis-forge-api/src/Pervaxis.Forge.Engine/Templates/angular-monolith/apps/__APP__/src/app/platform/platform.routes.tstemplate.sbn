@@ -90,6 +90,13 @@ export const appRoutes: Routes = [
     loadComponent: () => import('./features/administration/administration.component').then(m => m.AdministrationComponent),
   },
 {{ end }}
+{{ if model.entitlements_screen_enabled && model.angular_cognito_enabled }}
+  {
+    path: 'admin/entitlements',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/entitlements/entitlements.component').then(m => m.EntitlementsComponent),
+  },
+{{ end }}
 {{ if model.web_admin_layout && model.angular_cognito_enabled }}
   {
     path: 'settings',

@@ -31,6 +31,11 @@ public sealed record TemplateModel
     public bool AngularCognitoEnabled => true;
 
     /// <summary>The reference domain is only emitted for PostgreSQL tenant-ready REST services.</summary>
+    public bool EntitlementsScreenEnabled => Manifest.Entitlements is not null;
+
+    public bool EntitlementsEnabled => Manifest.Entitlements is not null
+        && Manifest.GenesisModules.Any(module => string.Equals(module, "entitlements", StringComparison.OrdinalIgnoreCase));
+
     public bool WorkspaceTasksEnabled => Manifest.ServiceType == ServiceType.RestApi
         && Manifest.MultiTenancy && Manifest.Cognito is not null
         && string.Equals(Manifest.Database?.Engine, "postgresql", StringComparison.OrdinalIgnoreCase)

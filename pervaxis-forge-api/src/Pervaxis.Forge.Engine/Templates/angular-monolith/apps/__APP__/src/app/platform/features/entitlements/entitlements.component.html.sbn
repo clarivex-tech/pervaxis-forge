@@ -1,0 +1,51 @@
+{{ if model.entitlements_screen_enabled && model.angular_cognito_enabled }}
+<h1>Entitlements</h1>
+<p>A feature is available to a user only when its module is on for the tenant and the user's role is granted the feature.</p>
+<p role="alert" class="error" [hidden]="!error()"><span [textContent]="error()"></span></p>
+<p role="status" [hidden]="!message()"><span [textContent]="message()"></span></p>
+
+<section aria-labelledby="roles-heading">
+  <h2 id="roles-heading">Feature access by role</h2>
+  <label>Role name
+    <input name="roleName" maxlength="100" [value]="roleName()" (input)="setRoleName($any($event.target).value)" />
+  </label>
+  @if (catalog() && trimmedRole()) {
+    @for (module of catalog()!.modules; track module.key) {
+      <fieldset>
+        <legend><span [textContent]="module.displayName"></span>
+          @if (!moduleOn(module.key)) { <em> (module is off for this tenant)</em> }
+        </legend>
+        @for (feature of featuresFor(module.key); track feature.key) {
+          <label class="feature">
+            <input type="checkbox"
+                   [checked]="isGranted(trimmedRole(), feature.key)"
+                   [disabled]="busy() || !moduleOn(module.key)"
+                   (change)="toggleGrant(feature.key, $any($event.target).checked)" />
+            <span [textContent]="feature.displayName"></span>
+            <code><span [textContent]="feature.key"></span></code>
+          </label>
+        }
+      </fieldset>
+    }
+  }
+</section>
+
+<section aria-labelledby="modules-heading">
+  <h2 id="modules-heading">Modules for a tenant (platform admin)</h2>
+  <label>Tenant ID
+    <input name="tenantId" maxlength="36" [value]="platformTenantId()" (input)="setPlatformTenantId($any($event.target).value)" />
+  </label>
+  <button type="button" (click)="loadPlatformTenant()" [disabled]="busy() || !platformTenantId().trim()">Load tenant</button>
+  @if (catalog() && platformTenant()) {
+    @for (module of catalog()!.modules; track module.key) {
+      <label class="feature">
+        <input type="checkbox"
+               [checked]="moduleOnIn(platformTenant(), module.key)"
+               [disabled]="busy()"
+               (change)="toggleModule(module.key, $any($event.target).checked)" />
+        <span [textContent]="module.displayName"></span>
+      </label>
+    }
+  }
+</section>
+{{ end }}

@@ -1,0 +1,77 @@
+{{ if model.entitlements_screen_enabled && model.angular_cognito_enabled }}
+/**
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+
+import { Injectable, inject } from '@angular/core';
+import { ApiService } from '../../core/services/api.service';
+
+export interface EntitlementModule {
+  readonly key: string;
+  readonly displayName: string;
+}
+export interface EntitlementFeature {
+  readonly key: string;
+  readonly moduleKey: string;
+  readonly displayName: string;
+}
+export interface EntitlementCatalog {
+  readonly modules: readonly EntitlementModule[];
+  readonly features: readonly EntitlementFeature[];
+}
+export interface TenantModuleGrant {
+  readonly moduleKey: string;
+  readonly enabled: boolean;
+}
+export interface RoleFeatureGrant {
+  readonly roleName: string;
+  readonly featureKey: string;
+  readonly enabled: boolean;
+}
+export interface TenantEntitlements {
+  readonly modules: readonly TenantModuleGrant[];
+  readonly roleFeatures: readonly RoleFeatureGrant[];
+}
+
+/** Calls the entitlement endpoints. Tenant admins use the catalog and their tenant; platform admins use a tenant id. */
+@Injectable({ providedIn: 'root' })
+export class EntitlementsService {
+  private readonly api = inject(ApiService);
+
+  catalog() {
+    return this.api.get<EntitlementCatalog>('/api/v1/entitlements/catalog');
+  }
+
+  myTenant() {
+    return this.api.get<TenantEntitlements>('/api/v1/entitlements');
+  }
+
+  setRoleFeature(roleName: string, featureKey: string, enabled: boolean) {
+    const path = `/api/v1/entitlements/roles/${encodeURIComponent(roleName)}/features/${encodeURIComponent(featureKey)}`;
+    return this.api.put<void>(path, { enabled });
+  }
+
+  tenantEntitlements(tenantId: string) {
+    return this.api.get<TenantEntitlements>(`/api/v1/tenants/${encodeURIComponent(tenantId)}/entitlements`);
+  }
+
+  setModule(tenantId: string, moduleKey: string, enabled: boolean) {
+    const path = `/api/v1/tenants/${encodeURIComponent(tenantId)}/entitlements/modules/${encodeURIComponent(moduleKey)}`;
+    return this.api.put<void>(path, { enabled });
+  }
+}
+{{ end }}
