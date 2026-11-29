@@ -47,6 +47,9 @@ public record GenerationRequest
 
     public CognitoConfig? Cognito { get; init; }
 
+    /// <summary>Feature catalog for entitlement switches. Required when the entitlements Genesis module is selected.</summary>
+    public EntitlementsConfig? Entitlements { get; init; }
+
     public AngularAuthConfig? AngularAuth { get; init; }
     public TokenEnrichmentConfig? TokenEnrichment { get; init; }
 }
