@@ -155,6 +155,7 @@ public sealed class GenerationService : IGenerationService
                     MultiTenancy = serviceSpec.MultiTenancy,
                     InitialTenantId = serviceSpec.InitialTenantId,
                     Cognito = serviceSpec.Cognito,
+                    Entitlements = serviceSpec.Entitlements,
                     AngularAuth = serviceSpec.AngularAuth,
                     TokenEnrichment = serviceSpec.TokenEnrichment
                 };
@@ -372,6 +373,7 @@ public sealed class GenerationService : IGenerationService
             MultiTenancy = serviceType == ServiceType.RestApi || request.MultiTenancy,
             InitialTenantId = request.InitialTenantId,
             Cognito = request.Cognito,
+            Entitlements = request.Entitlements,
             AngularAuth = request.AngularAuth,
             TokenEnrichment = request.TokenEnrichment
         };
