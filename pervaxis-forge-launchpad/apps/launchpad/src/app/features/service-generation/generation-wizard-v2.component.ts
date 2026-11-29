@@ -274,32 +274,8 @@ const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency',
 						<mat-card-title>Step 4: {{ modulesStepTitle() }}</mat-card-title>
 					</mat-card-header>
 					<mat-card-content>
-						@if (isBackendTypeSelected() && isLoadingModules()) {
-							<p class="loading-hint">Loading modules...</p>
-						} @else if (isCanvasTypeSelected() && isLoadingCanvasModules()) {
-							<p class="loading-hint">Loading Canvas modules...</p>
-						} @else if (isBackendTypeSelected()) {
-							<p class="step-hint">Select the platform capabilities for your service. Items that run on AWS services underneath say so in their description.</p>
-							<div class="module-grid">
-								@for (module of platformModules(); track module.name) {
-									<button
-										type="button"
-										class="module-button"
-										[class.selected]="isModuleSelected(module.name)"
-										(click)="toggleModule(module.name)"
-									>
-										<span class="module-label">{{ module.label }}</span>
-										<span class="module-desc">{{ module.description }}</span>
-									</button>
-								}
-							</div>
-							@if (platformModules().length > 0) {
-								<div class="module-actions">
-									<button type="button" mat-button (click)="selectAllPlatformModules()">Select All</button>
-									<button type="button" mat-button (click)="clearModules()">Clear</button>
-								</div>
-							}
-						@if (isEntitlementsSelected()) {
+						<ng-template #entitlementsEditor>
+							@if (needsEntitlementsCatalog()) {
 							<div class="entitlements-editor">
 								<h4>Entitlement catalog</h4>
 								<p class="step-hint">Declare the modules and the features inside them. Platform admins switch modules per tenant, and tenant admins grant features per role.</p>
@@ -339,6 +315,33 @@ const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency',
 								<button type="button" mat-button (click)="addEntitlementFeature()">Add feature</button>
 							</div>
 						}
+						</ng-template>
+						@if (isBackendTypeSelected() && isLoadingModules()) {
+							<p class="loading-hint">Loading modules...</p>
+						} @else if (isCanvasTypeSelected() && isLoadingCanvasModules()) {
+							<p class="loading-hint">Loading Canvas modules...</p>
+						} @else if (isBackendTypeSelected()) {
+							<p class="step-hint">Select the platform capabilities for your service. Items that run on AWS services underneath say so in their description.</p>
+							<div class="module-grid">
+								@for (module of platformModules(); track module.name) {
+									<button
+										type="button"
+										class="module-button"
+										[class.selected]="isModuleSelected(module.name)"
+										(click)="toggleModule(module.name)"
+									>
+										<span class="module-label">{{ module.label }}</span>
+										<span class="module-desc">{{ module.description }}</span>
+									</button>
+								}
+							</div>
+							@if (platformModules().length > 0) {
+								<div class="module-actions">
+									<button type="button" mat-button (click)="selectAllPlatformModules()">Select All</button>
+									<button type="button" mat-button (click)="clearModules()">Clear</button>
+								</div>
+							}
+						<ng-container *ngTemplateOutlet="entitlementsEditor"></ng-container>
 						} @else if (isCanvasTypeSelected()) {
 							<div class="module-grid">
 								@for (module of visibleCanvasModules(); track module.id) {
@@ -355,6 +358,13 @@ const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency',
 									</button>
 								}
 							</div>
+							@if (isMonolithicSelected()) {
+								<label class="entitlements-toggle">
+									<input type="checkbox" [checked]="includeEntitlementsScreen()" (change)="includeEntitlementsScreen.set($any($event.target).checked)" />
+									Include the entitlements admin screen (uses the catalog below)
+								</label>
+							}
+							<ng-container *ngTemplateOutlet="entitlementsEditor"></ng-container>
 							@if (visibleCanvasModules().length > 0) {
 								<div class="module-actions">
 									<button type="button" mat-button (click)="selectAllCanvasModules()">Select All</button>
@@ -1893,6 +1903,10 @@ export class GenerationWizardV2Component {
 	readonly platformModules = computed(() => this.availableModules().filter(m => m.isCloudAgnostic || PLATFORM_CAPABILITY_MODULES.has(m.name)));
 
 	readonly isEntitlementsSelected = computed(() => this.selectedModules().includes('Entitlements'));
+	readonly isMonolithicSelected = computed(() => this.form.controls.type.value === 'Monolithic');
+	readonly includeEntitlementsScreen = signal(false);
+	/** The catalog is needed by the API print (Entitlements module) or by the Angular UI print (screen opt-in). */
+	readonly needsEntitlementsCatalog = computed(() => this.isEntitlementsSelected() || (this.isMonolithicSelected() && this.includeEntitlementsScreen()));
 	readonly entitlementModules = signal<{ key: string; displayName: string }[]>([]);
 	readonly entitlementFeatures = signal<{ key: string; moduleKey: string; displayName: string }[]>([]);
 
@@ -2404,7 +2418,7 @@ export class GenerationWizardV2Component {
 
 	private buildRequest(): GenerationRequest | null {
 		let entitlements: GenerationEntitlementsConfig | undefined;
-		if (this.isBackendTypeSelected() && this.isEntitlementsSelected()) {
+		if (this.needsEntitlementsCatalog()) {
 			const result = this.entitlementsPayload();
 			if (typeof result === 'string') {
 				this.validationError.set(result);
