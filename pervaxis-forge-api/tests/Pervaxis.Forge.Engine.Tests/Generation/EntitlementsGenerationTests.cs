@@ -94,6 +94,9 @@ public class EntitlementsGenerationTests
         snapshot.Should().Contain("entitlement_role_features");
 
         var migration = Single(files, "AddEntitlements.cs").Replace("\r\n", "\n");
+        // EF Core only discovers migrations that carry these attributes.
+        migration.Should().Contain("[Migration(\"20261201000000_AddEntitlements\")]");
+        migration.Should().Contain("[DbContext(typeof(BillingServiceDbContext))]");
         migration.Should().Contain("CreateTable(\n                name: \"entitlement_tenant_modules\"");
         migration.Should().Contain("DropTable(\n                name: \"entitlement_role_features\"");
     }
