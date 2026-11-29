@@ -1,11 +1,15 @@
 {{- for module in model.selected_modules }}{{ if module.display_name == "Entitlements" }}
 using System;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using {{ model.names.namespace }}.Platform.Data;
 
 #nullable disable
 
 namespace {{ model.names.namespace }}.Data.Migrations
 {
+    [DbContext(typeof({{ model.names.dot_net_class_name }}DbContext))]
+    [Migration("20261201000000_AddEntitlements")]
     /// <inheritdoc />
     public partial class AddEntitlements : Migration
     {
