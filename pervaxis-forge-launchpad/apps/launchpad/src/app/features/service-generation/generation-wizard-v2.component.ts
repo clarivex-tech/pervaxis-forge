@@ -37,7 +37,7 @@ import {
 } from '@core/api/generation-api.service';
 import { IVerticalApiService, VERTICAL_API_SERVICE } from '@core/api/vertical-api.service';
 import { MODULES_API_SERVICE, IModulesApiService } from '@core/api/modules-api.service';
-import { CanvasModule, EnterpriseScaffoldOptions, GenerationRequest, GenesisModule, ValidationPreviewResult } from '@core/models/generation.model';
+import { CanvasModule, EnterpriseScaffoldOptions, GenerationEntitlementsConfig, GenerationRequest, GenesisModule, ValidationPreviewResult } from '@core/models/generation.model';
 import { VerticalSummaryResponse } from '@core/models/vertical.model';
 import { InfraOptionsFormControls, INFRA_OPTIONS_DEFAULTS } from './utils/infra-options-defaults';
 import { mapInfraOptionsToRequest, getInfraReviewSummary } from './utils/infra-options-mapping';
@@ -100,6 +100,12 @@ function cognitoClientIdsValidator(control: AbstractControl): ValidationErrors |
 const SHELL_PRESELECTED_CANVAS_MODULES = ['Shell', 'Layout', 'Navigation', 'Auth', 'Workspace'] as const;
 const SHARED_CANVAS_MODULES = ['Settings', 'Profile', 'Notifications', 'Search'] as const;
 const MFE_ONLY_CANVAS_MODULES = ['Dashboard', 'Reports', 'Analytics', 'Admin', 'Support'] as const;
+
+/**
+ * Genesis modules shown as platform capabilities (Step 4) even when they are backed by AWS services.
+ * Their packages keep the cloud suffix, so the grouping is decided here, not by isCloudAgnostic.
+ */
+const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency', 'TransactionalLogging', 'FeatureFlags', 'Entitlements']);
 
 @Component({
 	selector: 'forge-generation-wizard-v2',
@@ -273,7 +279,7 @@ const MFE_ONLY_CANVAS_MODULES = ['Dashboard', 'Reports', 'Analytics', 'Admin', '
 						} @else if (isCanvasTypeSelected() && isLoadingCanvasModules()) {
 							<p class="loading-hint">Loading Canvas modules...</p>
 						} @else if (isBackendTypeSelected()) {
-							<p class="step-hint">Select the cloud-agnostic platform capabilities for your service.</p>
+							<p class="step-hint">Select the platform capabilities for your service. Items that run on AWS services underneath say so in their description.</p>
 							<div class="module-grid">
 								@for (module of platformModules(); track module.name) {
 									<button
@@ -293,6 +299,46 @@ const MFE_ONLY_CANVAS_MODULES = ['Dashboard', 'Reports', 'Analytics', 'Admin', '
 									<button type="button" mat-button (click)="clearModules()">Clear</button>
 								</div>
 							}
+						@if (isEntitlementsSelected()) {
+							<div class="entitlements-editor">
+								<h4>Entitlement catalog</h4>
+								<p class="step-hint">Declare the modules and the features inside them. Platform admins switch modules per tenant, and tenant admins grant features per role.</p>
+								<h5>Modules</h5>
+								@for (module of entitlementModules(); track $index; let i = $index) {
+									<div class="entitlement-row">
+										<mat-form-field appearance="outline">
+											<mat-label>Key</mat-label>
+											<input matInput [value]="module.key" (input)="updateEntitlementModule(i, 'key', $any($event.target).value)" />
+										</mat-form-field>
+										<mat-form-field appearance="outline">
+											<mat-label>Display name</mat-label>
+											<input matInput [value]="module.displayName" (input)="updateEntitlementModule(i, 'displayName', $any($event.target).value)" />
+										</mat-form-field>
+										<button type="button" mat-button color="warn" (click)="removeEntitlementModule(i)">Remove</button>
+									</div>
+								}
+								<button type="button" mat-button (click)="addEntitlementModule()">Add module</button>
+								<h5>Features</h5>
+								@for (feature of entitlementFeatures(); track $index; let i = $index) {
+									<div class="entitlement-row">
+										<mat-form-field appearance="outline">
+											<mat-label>Key</mat-label>
+											<input matInput [value]="feature.key" (input)="updateEntitlementFeature(i, 'key', $any($event.target).value)" />
+										</mat-form-field>
+										<mat-form-field appearance="outline">
+											<mat-label>Module key</mat-label>
+											<input matInput [value]="feature.moduleKey" (input)="updateEntitlementFeature(i, 'moduleKey', $any($event.target).value)" />
+										</mat-form-field>
+										<mat-form-field appearance="outline">
+											<mat-label>Display name</mat-label>
+											<input matInput [value]="feature.displayName" (input)="updateEntitlementFeature(i, 'displayName', $any($event.target).value)" />
+										</mat-form-field>
+										<button type="button" mat-button color="warn" (click)="removeEntitlementFeature(i)">Remove</button>
+									</div>
+								}
+								<button type="button" mat-button (click)="addEntitlementFeature()">Add feature</button>
+							</div>
+						}
 						} @else if (isCanvasTypeSelected()) {
 							<div class="module-grid">
 								@for (module of visibleCanvasModules(); track module.id) {
@@ -1841,13 +1887,59 @@ export class GenerationWizardV2Component {
 	readonly subscribeQueues = signal<string[]>([]);
 
 	/** Cloud-provider-specific Genesis modules (AWS services) */
-	readonly cloudModules = computed(() => this.availableModules().filter(m => !m.isCloudAgnostic));
+	readonly cloudModules = computed(() => this.availableModules().filter(m => !m.isCloudAgnostic && !PLATFORM_CAPABILITY_MODULES.has(m.name)));
 
 	/** Cloud-agnostic platform modules */
-	readonly platformModules = computed(() => this.availableModules().filter(m => m.isCloudAgnostic));
+	readonly platformModules = computed(() => this.availableModules().filter(m => m.isCloudAgnostic || PLATFORM_CAPABILITY_MODULES.has(m.name)));
+
+	readonly isEntitlementsSelected = computed(() => this.selectedModules().includes('Entitlements'));
+	readonly entitlementModules = signal<{ key: string; displayName: string }[]>([]);
+	readonly entitlementFeatures = signal<{ key: string; moduleKey: string; displayName: string }[]>([]);
+
+	addEntitlementModule(): void {
+		this.entitlementModules.update(list => [...list, { key: '', displayName: '' }]);
+	}
+
+	updateEntitlementModule(index: number, field: 'key' | 'displayName', value: string): void {
+		this.entitlementModules.update(list => list.map((item, i) => (i === index ? { ...item, [field]: value } : item)));
+	}
+
+	removeEntitlementModule(index: number): void {
+		this.entitlementModules.update(list => list.filter((_, i) => i !== index));
+	}
+
+	addEntitlementFeature(): void {
+		this.entitlementFeatures.update(list => [...list, { key: '', moduleKey: '', displayName: '' }]);
+	}
+
+	updateEntitlementFeature(index: number, field: 'key' | 'moduleKey' | 'displayName', value: string): void {
+		this.entitlementFeatures.update(list => list.map((item, i) => (i === index ? { ...item, [field]: value } : item)));
+	}
+
+	removeEntitlementFeature(index: number): void {
+		this.entitlementFeatures.update(list => list.filter((_, i) => i !== index));
+	}
+
+	/** Returns the catalog, or the first problem found, so the user sees what to fix before generation. */
+	private entitlementsPayload(): GenerationEntitlementsConfig | string {
+		const modules = this.entitlementModules().map(module => ({ key: module.key.trim(), displayName: module.displayName.trim() }));
+		const features = this.entitlementFeatures().map(feature => ({
+			key: feature.key.trim(),
+			moduleKey: feature.moduleKey.trim(),
+			displayName: feature.displayName.trim(),
+		}));
+		if (modules.length === 0) return 'Add at least one entitlement module.';
+		if (modules.some(module => !module.key || !module.displayName)) return 'Every entitlement module needs a key and a display name.';
+		const moduleKeys = new Set(modules.map(module => module.key));
+		if (moduleKeys.size !== modules.length) return 'Entitlement module keys must be unique.';
+		if (features.some(feature => !feature.key || !feature.displayName)) return 'Every entitlement feature needs a key and a display name.';
+		const unknown = features.find(feature => !moduleKeys.has(feature.moduleKey));
+		if (unknown) return `Feature '${unknown.key}' must belong to a module listed above.`;
+		return { modules, features };
+	}
 
     wizardSteps(): readonly string[] {
-        const steps = ['Select Vertical', 'Choose Build Type', 'Service Details', this.isTokenEnrichmentSelected() ? 'Token Enrichment' : 'Platform Modules'];
+        const steps = ['Select Vertical', 'Choose Build Type', 'Service Details', this.isTokenEnrichmentSelected() ? 'Token Enrichment' : 'Platform Capabilities'];
         if (this.isBackendTypeSelected()) steps.push('Cloud Services', 'Production Readiness');
         else if (this.form.controls.type.value === 'Monolithic') steps.push('Authentication');
         return [...steps, 'Deployment Settings', 'Review & Generate'];
@@ -2028,7 +2120,7 @@ export class GenerationWizardV2Component {
 		if (this.form.controls.type.value === 'AngularShell') return 'Canvas Modules (Shell)';
 		if (this.form.controls.type.value === 'AngularMfe') return 'Canvas Modules (Micro Frontend)';
 		if (this.form.controls.type.value === 'Monolithic') return 'Canvas Modules (Monolithic)';
-		return 'Genesis Modules (Backend)';
+		return 'Platform Capabilities (Backend)';
 	}
 
 	reviewModulesLabel(): string {
@@ -2311,6 +2403,16 @@ export class GenerationWizardV2Component {
 	}
 
 	private buildRequest(): GenerationRequest | null {
+		let entitlements: GenerationEntitlementsConfig | undefined;
+		if (this.isBackendTypeSelected() && this.isEntitlementsSelected()) {
+			const result = this.entitlementsPayload();
+			if (typeof result === 'string') {
+				this.validationError.set(result);
+				return null;
+			}
+			entitlements = result;
+		}
+
 		if (this.form.controls.cognitoEnabled.value) {
 			const cognitoControls = [
 				this.form.controls.cognitoUserPoolId,
@@ -2395,6 +2497,7 @@ export class GenerationWizardV2Component {
               } : { provider: 'None' as const },
             } : {}),
 			genesisModules: this.isBackendTypeSelected() ? this.selectedModules() : [],
+			entitlements,
 			canvasModules: this.isCanvasTypeSelected() ? this.selectedCanvasModules() : undefined,
 			database: this.isBackendTypeSelected() && value.useDatabase ? {
 				engine: databaseEngineMap[value.databaseEngine.trim()] ?? value.databaseEngine.trim(),

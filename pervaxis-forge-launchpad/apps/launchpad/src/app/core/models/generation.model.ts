@@ -80,6 +80,22 @@ export interface EnterpriseScaffoldOptions {
 	outputCachingEnabled?: boolean;
 }
 
+export interface GenerationEntitlementModule {
+	key: string;
+	displayName: string;
+}
+
+export interface GenerationEntitlementFeature {
+	key: string;
+	moduleKey: string;
+	displayName: string;
+}
+
+export interface GenerationEntitlementsConfig {
+	modules: GenerationEntitlementModule[];
+	features: GenerationEntitlementFeature[];
+}
+
 export interface GenerationRequest {
 	verticalSlug: string;
 	name: string;
@@ -89,6 +105,7 @@ export interface GenerationRequest {
 	type: 'RestApi' | 'GraphQL' | 'Grpc' | 'AngularShell' | 'AngularMfe' | 'Monolithic' | 'Ionic' | 'IdentityTokenEnrichment';
 	uiTargets?: ('web' | 'mobile')[];
 	genesisModules: string[];
+	entitlements?: GenerationEntitlementsConfig;
 	canvasModules?: string[];
 	database: GenerationDatabaseConfig | null;
 	createGitHubRepo: boolean;
