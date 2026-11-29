@@ -1,51 +1,95 @@
 {{ if model.entitlements_screen_enabled && model.angular_cognito_enabled }}
-<h1>Entitlements</h1>
-<p>A feature is available to a user only when its module is on for the tenant and the user's role is granted the feature.</p>
-<p role="alert" class="error" [hidden]="!error()"><span [textContent]="error()"></span></p>
-<p role="status" [hidden]="!message()"><span [textContent]="message()"></span></p>
+<section class="workspace" aria-labelledby="entitlements-heading" [attr.aria-busy]="busy()">
+  <header class="page-header">
+    <div>
+      <p class="eyebrow">ADMINISTRATION</p>
+      <h1 id="entitlements-heading" tabindex="-1">Entitlements</h1>
+      <p class="intro">Choose which features each role can use. A feature is available only when its module is on for the tenant.</p>
+    </div>
+  </header>
 
-<section aria-labelledby="roles-heading">
-  <h2 id="roles-heading">Feature access by role</h2>
-  <label>Role name
-    <input name="roleName" maxlength="100" [value]="roleName()" (input)="setRoleName($any($event.target).value)" />
-  </label>
-  @if (catalog() && trimmedRole()) {
-    @for (module of catalog()!.modules; track module.key) {
-      <fieldset>
-        <legend><span [textContent]="module.displayName"></span>
-          @if (!moduleOn(module.key)) { <em> (module is off for this tenant)</em> }
-        </legend>
-        @for (feature of featuresFor(module.key); track feature.key) {
-          <label class="feature">
-            <input type="checkbox"
-                   [checked]="isGranted(trimmedRole(), feature.key)"
-                   [disabled]="busy() || !moduleOn(module.key)"
-                   (change)="toggleGrant(feature.key, $any($event.target).checked)" />
-            <span [textContent]="feature.displayName"></span>
-            <code><span [textContent]="feature.key"></span></code>
-          </label>
-        }
-      </fieldset>
-    }
+  @if (message()) {
+    <p class="notice" role="status"><span [textContent]="message()"></span></p>
   }
-</section>
 
-<section aria-labelledby="modules-heading">
-  <h2 id="modules-heading">Modules for a tenant (platform admin)</h2>
-  <label>Tenant ID
-    <input name="tenantId" maxlength="36" [value]="platformTenantId()" (input)="setPlatformTenantId($any($event.target).value)" />
-  </label>
-  <button type="button" (click)="loadPlatformTenant()" [disabled]="busy() || !platformTenantId().trim()">Load tenant</button>
-  @if (catalog() && platformTenant()) {
-    @for (module of catalog()!.modules; track module.key) {
-      <label class="feature">
-        <input type="checkbox"
-               [checked]="moduleOnIn(platformTenant(), module.key)"
-               [disabled]="busy()"
-               (change)="toggleModule(module.key, $any($event.target).checked)" />
-        <span [textContent]="module.displayName"></span>
+  @if (error()) {
+    <div class="error-panel" role="alert">
+      <p [textContent]="error()"></p>
+    </div>
+  }
+
+  <section class="panel" aria-labelledby="roles-heading">
+    <h2 id="roles-heading">Feature access by role</h2>
+    <p class="panel-hint">Type a role name exactly as it appears in Cognito. Features appear once a role is entered.</p>
+    <label class="field">
+      <span>Role name</span>
+      <input name="roleName" maxlength="100" [value]="roleName()" (input)="setRoleName($any($event.target).value)" />
+    </label>
+
+    @if (catalog() && trimmedRole()) {
+      @for (module of catalog()!.modules; track module.key) {
+        <h3 class="group-heading">
+          <span [textContent]="module.displayName"></span>
+          <span class="status-pill" [class.status-pill--on]="moduleOn(module.key)">
+            <span [textContent]="moduleOn(module.key) ? 'Module on' : 'Module off'"></span>
+          </span>
+        </h3>
+        <ul class="item-list" [attr.aria-label]="module.displayName + ' features'">
+          @for (feature of featuresFor(module.key); track feature.key) {
+            <li class="item-card">
+              <div class="item-content">
+                <h4 [textContent]="feature.displayName"></h4>
+                <p class="item-meta"><code><span [textContent]="feature.key"></span></code></p>
+              </div>
+              <div class="item-actions">
+                @if (isGranted(trimmedRole(), feature.key)) {
+                  <button type="button" class="action action--revoke" [disabled]="busy() || !moduleOn(module.key)"
+                          (click)="toggleGrant(feature.key, false)">Revoke</button>
+                } @else {
+                  <button type="button" class="action" [disabled]="busy() || !moduleOn(module.key)"
+                          (click)="toggleGrant(feature.key, true)">Grant</button>
+                }
+              </div>
+            </li>
+          }
+        </ul>
+      }
+    }
+  </section>
+
+  <section class="panel" aria-labelledby="modules-heading">
+    <h2 id="modules-heading">Modules for a tenant</h2>
+    <p class="panel-hint">Platform admins only. Turn a module on for a tenant before its features can be granted.</p>
+    <div class="inline-form">
+      <label class="field">
+        <span>Tenant ID</span>
+        <input name="tenantId" maxlength="36" [value]="platformTenantId()" (input)="setPlatformTenantId($any($event.target).value)" />
       </label>
+      <button type="button" class="action" (click)="loadPlatformTenant()" [disabled]="busy() || !platformTenantId().trim()">Load tenant</button>
+    </div>
+
+    @if (catalog() && platformTenant()) {
+      <ul class="item-list" aria-label="Modules for this tenant">
+        @for (module of catalog()!.modules; track module.key) {
+          <li class="item-card">
+            <div class="item-content">
+              <h4 [textContent]="module.displayName"></h4>
+              <p class="item-meta"><code><span [textContent]="module.key"></span></code></p>
+            </div>
+            <div class="item-actions">
+              <span class="status-pill" [class.status-pill--on]="moduleOnIn(platformTenant(), module.key)">
+                <span [textContent]="moduleOnIn(platformTenant(), module.key) ? 'On' : 'Off'"></span>
+              </span>
+              @if (moduleOnIn(platformTenant(), module.key)) {
+                <button type="button" class="action action--revoke" [disabled]="busy()" (click)="toggleModule(module.key, false)">Turn off</button>
+              } @else {
+                <button type="button" class="action" [disabled]="busy()" (click)="toggleModule(module.key, true)">Turn on</button>
+              }
+            </div>
+          </li>
+        }
+      </ul>
     }
-  }
+  </section>
 </section>
 {{ end }}
