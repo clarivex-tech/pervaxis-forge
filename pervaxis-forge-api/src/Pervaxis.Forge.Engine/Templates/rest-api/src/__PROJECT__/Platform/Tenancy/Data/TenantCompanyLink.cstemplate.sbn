@@ -1,0 +1,51 @@
+{{ if model.manifest.tenant_ready }}
+using Pervaxis.Core.Abstractions.MultiTenancy;
+using Pervaxis.Core.Data.EntityFrameworkCore;
+
+namespace {{ model.names.namespace }}.Data.Tenancy;
+
+/// <summary>
+/// Links a tenant to its Frappe Company. Platform code. The admin screen writes this row when a tenant is created or linked.
+/// </summary>
+/// <remarks>
+/// Shared by all tenants, so it is a <see cref="SharedEntityAttribute">shared entity</see>.
+/// Each tenant has at most one link. <see cref="Status"/> is <c>pending</c>, <c>active</c> or <c>failed</c>.
+/// </remarks>
+[SharedEntity]
+public sealed class TenantCompanyLink
+{
+    /// <summary>Maximum length of <see cref="CompanyName"/>.</summary>
+    public const int CompanyNameMaxLength = 140;
+
+    /// <summary>The tenant this link belongs to. Also the primary key, so a tenant has one link.</summary>
+    public Guid TenantId { get; set; }
+
+    /// <summary>The Frappe Company name for this tenant.</summary>
+    public string CompanyName { get; set; } = string.Empty;
+
+    /// <summary>The link status: <c>pending</c>, <c>active</c> or <c>failed</c>.</summary>
+    public string Status { get; set; } = TenantCompanyLinkStatus.Pending;
+
+    /// <summary>The last error message when <see cref="Status"/> is <c>failed</c>. Never contains credentials.</summary>
+    public string? LastError { get; set; }
+
+    /// <summary>When the link was created.</summary>
+    public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>When the link was last changed.</summary>
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>The allowed values of <see cref="TenantCompanyLink.Status"/>.</summary>
+public static class TenantCompanyLinkStatus
+{
+    /// <summary>The Frappe Company has not been confirmed yet.</summary>
+    public const string Pending = "pending";
+
+    /// <summary>The Frappe Company exists and the link is confirmed.</summary>
+    public const string Active = "active";
+
+    /// <summary>Creating or confirming the Frappe Company failed. Retry from the admin screen.</summary>
+    public const string Failed = "failed";
+}
+{{ end }}
