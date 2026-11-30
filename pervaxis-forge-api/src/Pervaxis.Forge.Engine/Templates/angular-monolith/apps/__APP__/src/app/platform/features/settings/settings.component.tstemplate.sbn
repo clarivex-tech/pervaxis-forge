@@ -20,12 +20,13 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject } from '@angular/core';
 import { ButtonModule } from 'primeng/button';
 import { RippleModule } from 'primeng/ripple';
+import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { MyProfileState } from './my-profile-state';
 
 @Component({
-  selector: '{{ model.manifest.component_prefix }}-settings', standalone: true, imports: [ButtonModule, RippleModule],
+  selector: '{{ model.manifest.component_prefix }}-settings', standalone: true, imports: [ButtonModule, RippleModule, RouterLink],
   providers: [MyProfileState], changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './settings.component.html', styleUrl: './settings.component.scss',
 })
@@ -33,6 +34,8 @@ export class SettingsComponent implements OnInit {
   protected readonly auth = inject(AuthService);
   protected readonly theme = inject(ThemeService);
   readonly state = inject(MyProfileState);
+  protected readonly canManageTenants = computed(() => this.auth.roles().includes('PlatformAdmin'));
+  protected readonly canManageEntitlements = computed(() => this.auth.roles().some(role => role === 'Admin' || role === 'PlatformAdmin'));
   readonly identity = computed(() => this.auth.isAuthenticated() ? this.auth.profile() : null);
   ngOnInit(): void { void this.state.load(); }
 }
