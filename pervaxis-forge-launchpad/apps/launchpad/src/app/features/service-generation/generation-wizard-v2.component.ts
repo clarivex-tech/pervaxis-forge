@@ -1936,7 +1936,7 @@ export class GenerationWizardV2Component {
 		} catch {
 			return 'Enter a valid Frappe cloud URL.';
 		}
-		if (!/^arn:aws:secretsmanager:[a-z0-9-]+:d{12}:secret:.+$/.test(secretArn)) {
+		if (!/^arn:aws:secretsmanager:[a-z0-9-]+:\d{12}:secret:.+$/.test(secretArn)) {
 			return 'Enter the Frappe API secret ARN from Secrets Manager.';
 		}
 		return { cloudUrl, secretArn };
