@@ -150,6 +150,13 @@ public sealed class ScribanTemplateEngine : ITemplateEngine
                             }).ToList(),
                         }
                         : null,
+                    ["frappe"] = model.Manifest.Frappe is { } frappe
+                        ? new Scriban.Runtime.ScriptObject
+                        {
+                            ["cloud_url"] = frappe.CloudUrl,
+                            ["secret_arn"] = frappe.SecretArn,
+                        }
+                        : null,
                     ["database"] = model.Manifest.Database is { } db
                         ? new Scriban.Runtime.ScriptObject
                         {

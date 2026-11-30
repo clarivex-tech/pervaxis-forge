@@ -45,7 +45,9 @@ public sealed class PrintGenerator
             ? string.Empty
             : await ResolveGenesisVersionAsync(cancellationToken);
         if (manifest.GenesisModules.Any(module => string.Equals(module, "entitlements", StringComparison.OrdinalIgnoreCase)))
-            EnsureEntitlementsSupported(genesisVersion);
+            EnsureGenesisAtLeast(genesisVersion, EntitlementsMinimumGenesisVersion, "The entitlements module");
+        if (manifest.Frappe is not null)
+            EnsureGenesisAtLeast(genesisVersion, FrappeSecretsMinimumGenesisVersion, "The Frappe connector with a Secrets Manager secret");
 
         var templateRoot = ResolveTemplateRoot(manifest.ServiceType);
         var model = TemplateModelBuilder.Build(manifest, cloudProvider, genesisVersion);
@@ -67,13 +69,18 @@ public sealed class PrintGenerator
     /// </summary>
     private static readonly Version EntitlementsMinimumGenesisVersion = new(3, 6, 0);
 
-    private static void EnsureEntitlementsSupported(string genesisVersion)
+    /// <summary>
+    /// The first Genesis release whose Frappe connector reads its API key and secret from Secrets Manager.
+    /// </summary>
+    private static readonly Version FrappeSecretsMinimumGenesisVersion = new(3, 8, 0);
+
+    private static void EnsureGenesisAtLeast(string genesisVersion, Version minimum, string feature)
     {
         var numeric = genesisVersion.Split('-')[0];
-        if (!Version.TryParse(numeric, out var version) || version < EntitlementsMinimumGenesisVersion)
+        if (!Version.TryParse(numeric, out var version) || version < minimum)
         {
             throw new InvalidOperationException(
-                $"The entitlements module requires Genesis {EntitlementsMinimumGenesisVersion} or later; the resolved version is '{genesisVersion}'.");
+                $"{feature} requires Genesis {minimum} or later; the resolved version is '{genesisVersion}'.");
         }
     }
 

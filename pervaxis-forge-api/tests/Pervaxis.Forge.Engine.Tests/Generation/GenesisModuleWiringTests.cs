@@ -53,11 +53,14 @@ public class GenesisModuleWiringTests
             Modules = [new EntitlementModuleConfig("sample", "Sample")],
             Features = [new EntitlementFeatureConfig("sample.view", "sample", "View")],
         } : null,
+        Frappe = modules.Any(module => string.Equals(module, "frappe", StringComparison.OrdinalIgnoreCase))
+            ? new FrappeConfig("https://sample.frappe.cloud", "arn:aws:secretsmanager:us-east-1:123456789012:secret:sample")
+            : null,
     };
 
     private static async Task<Dictionary<string, string>> GenerateAsync(ForgeManifest manifest)
     {
-        var bytes = await new PrintGenerator(new FixedGenesisVersionResolver("3.6.0")).GenerateAsync(manifest, "AWS");
+        var bytes = await new PrintGenerator(new FixedGenesisVersionResolver("3.8.0")).GenerateAsync(manifest, "AWS");
         using var archive = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var entry in archive.Entries.Where(e => !string.IsNullOrEmpty(e.Name)))

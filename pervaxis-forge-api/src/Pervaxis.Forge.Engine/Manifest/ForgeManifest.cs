@@ -29,6 +29,9 @@ public sealed record ForgeManifest
     /// <summary>Feature catalog for entitlement switches. Requires the entitlements Genesis module.</summary>
     public EntitlementsConfig? Entitlements { get; init; }
 
+    /// <summary>Frappe site connection. Required when the frappe Genesis module is selected.</summary>
+    public FrappeConfig? Frappe { get; init; }
+
     public QueueConfig? Queue { get; init; }
 
     public ApiConfig? Api { get; init; }
