@@ -37,7 +37,7 @@ import {
 } from '@core/api/generation-api.service';
 import { IVerticalApiService, VERTICAL_API_SERVICE } from '@core/api/vertical-api.service';
 import { MODULES_API_SERVICE, IModulesApiService } from '@core/api/modules-api.service';
-import { CanvasModule, EnterpriseScaffoldOptions, GenerationEntitlementsConfig, GenerationRequest, GenesisModule, ValidationPreviewResult } from '@core/models/generation.model';
+import { CanvasModule, EnterpriseScaffoldOptions, GenerationEntitlementsConfig, GenerationFrappeConfig, GenerationRequest, GenesisModule, ValidationPreviewResult } from '@core/models/generation.model';
 import { VerticalSummaryResponse } from '@core/models/vertical.model';
 import { InfraOptionsFormControls, INFRA_OPTIONS_DEFAULTS } from './utils/infra-options-defaults';
 import { mapInfraOptionsToRequest, getInfraReviewSummary } from './utils/infra-options-mapping';
@@ -341,6 +341,20 @@ const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency',
 									<button type="button" mat-button (click)="clearModules()">Clear</button>
 								</div>
 							}
+						@if (isFrappeSelected()) {
+							<div class="frappe-config">
+								<h4>Frappe connection</h4>
+								<p class="step-hint">Only the site address and the secret ARN are needed. The API key and secret stay in AWS Secrets Manager.</p>
+								<mat-form-field appearance="outline">
+									<mat-label>Frappe cloud URL</mat-label>
+									<input matInput [value]="frappeCloudUrl()" (input)="frappeCloudUrl.set($any($event.target).value)" placeholder="https://your-site.frappe.cloud" />
+								</mat-form-field>
+								<mat-form-field appearance="outline">
+									<mat-label>Frappe API secret ARN</mat-label>
+									<input matInput [value]="frappeSecretArn()" (input)="frappeSecretArn.set($any($event.target).value)" placeholder="arn:aws:secretsmanager:us-east-1:123456789012:secret:..." />
+								</mat-form-field>
+							</div>
+						}
 						<ng-container *ngTemplateOutlet="entitlementsEditor"></ng-container>
 						} @else if (isCanvasTypeSelected()) {
 							<div class="module-grid">
@@ -1908,6 +1922,25 @@ export class GenerationWizardV2Component {
 	readonly platformModules = computed(() => this.availableModules().filter(m => m.isCloudAgnostic || PLATFORM_CAPABILITY_MODULES.has(m.name)));
 
 	readonly isEntitlementsSelected = computed(() => this.selectedModules().includes('Entitlements'));
+	readonly isFrappeSelected = computed(() => this.selectedModules().includes('Frappe'));
+	readonly frappeCloudUrl = signal('');
+	readonly frappeSecretArn = signal('');
+
+	/** Only the site address and the secret reference are sent. The key and secret stay in Secrets Manager. */
+	private frappePayload(): GenerationFrappeConfig | string {
+		const cloudUrl = this.frappeCloudUrl().trim();
+		const secretArn = this.frappeSecretArn().trim();
+		try {
+			const parsed = new URL(cloudUrl);
+			if (parsed.protocol !== 'https:') return 'The Frappe cloud URL must start with https://.';
+		} catch {
+			return 'Enter a valid Frappe cloud URL.';
+		}
+		if (!/^arn:aws:secretsmanager:[a-z0-9-]+:d{12}:secret:.+$/.test(secretArn)) {
+			return 'Enter the Frappe API secret ARN from Secrets Manager.';
+		}
+		return { cloudUrl, secretArn };
+	}
 	/** Plain method, not computed: the form value is not a signal, so a computed would never refresh. */
 	isMonolithicSelected(): boolean {
 		return this.form.controls.type.value === 'Monolithic';
@@ -2425,6 +2458,15 @@ export class GenerationWizardV2Component {
 
 	private buildRequest(): GenerationRequest | null {
 		let entitlements: GenerationEntitlementsConfig | undefined;
+		let frappe: GenerationFrappeConfig | undefined;
+		if (this.isBackendTypeSelected() && this.isFrappeSelected()) {
+			const result = this.frappePayload();
+			if (typeof result === 'string') {
+				this.validationError.set(result);
+				return null;
+			}
+			frappe = result;
+		}
 		if (this.isBackendTypeSelected() && this.isEntitlementsSelected()) {
 			const result = this.entitlementsPayload();
 			if (typeof result === 'string') {
@@ -2522,6 +2564,7 @@ export class GenerationWizardV2Component {
             } : {}),
 			genesisModules: this.isBackendTypeSelected() ? this.selectedModules() : [],
 			entitlements,
+			frappe,
 			canvasModules: this.isCanvasTypeSelected() ? this.selectedCanvasModules() : undefined,
 			database: this.isBackendTypeSelected() && value.useDatabase ? {
 				engine: databaseEngineMap[value.databaseEngine.trim()] ?? value.databaseEngine.trim(),

@@ -96,6 +96,11 @@ export interface GenerationEntitlementsConfig {
 	features: GenerationEntitlementFeature[];
 }
 
+export interface GenerationFrappeConfig {
+	cloudUrl: string;
+	secretArn: string;
+}
+
 export interface GenerationRequest {
 	verticalSlug: string;
 	name: string;
@@ -106,6 +111,7 @@ export interface GenerationRequest {
 	uiTargets?: ('web' | 'mobile')[];
 	genesisModules: string[];
 	entitlements?: GenerationEntitlementsConfig;
+	frappe?: GenerationFrappeConfig;
 	canvasModules?: string[];
 	database: GenerationDatabaseConfig | null;
 	createGitHubRepo: boolean;

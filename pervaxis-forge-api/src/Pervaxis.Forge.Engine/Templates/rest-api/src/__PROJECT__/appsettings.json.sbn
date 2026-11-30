@@ -41,6 +41,13 @@
       "TimeoutSeconds": 15
     }
   },
+{{- if model.manifest.frappe != null }}
+  "Frappe": {
+    "BaseUrl": "{{ model.manifest.frappe.cloud_url }}",
+    "SecretId": "{{ model.manifest.frappe.secret_arn }}",
+    "RequestTimeoutSeconds": 30
+  },
+{{- end }}
   "ExternalServices": {
     "BaseUrl": "",
     "ApiKey": "",
@@ -150,7 +157,7 @@
   }{{ if model.manifest.database != null }},
   "ConnectionStrings": {
     "Default": ""
-  }{{ end }}{{ genesis_count = 0 }}{{ for module in model.selected_modules }}{{ if module.uses_genesis_section }}{{ genesis_count = genesis_count + 1 }}{{ else }},
+  }{{ end }}{{ genesis_count = 0 }}{{ for module in model.selected_modules }}{{ if module.uses_genesis_section }}{{ genesis_count = genesis_count + 1 }}{{ else if module.display_name != "Frappe" }},
   "{{ module.display_name }}": {}{{ end }}{{ end }}{{ if genesis_count > 0 }},
   "Genesis": {
 {{- genesis_index = 0 }}{{ for module in model.selected_modules }}{{ if module.uses_genesis_section }}{{ if genesis_index > 0 }},{{ end }}{{ genesis_index = genesis_index + 1 }}

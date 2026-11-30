@@ -50,6 +50,9 @@ public record GenerationRequest
     /// <summary>Feature catalog for entitlement switches. Required when the entitlements Genesis module is selected.</summary>
     public EntitlementsConfig? Entitlements { get; init; }
 
+    /// <summary>Frappe site connection. Required when the frappe Genesis module is selected.</summary>
+    public FrappeConfig? Frappe { get; init; }
+
     public AngularAuthConfig? AngularAuth { get; init; }
     public TokenEnrichmentConfig? TokenEnrichment { get; init; }
 }

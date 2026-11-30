@@ -46,6 +46,11 @@ public sealed class HostEntryPointTests
     public async Task RealHostServesHealthAndMetaAndProtectsTenantAdministration()
     {
         var secrets = new Mock<IAmazonSecretsManager>(MockBehavior.Strict);
+{{- if model.manifest.frappe != null }}
+        // The Frappe connector reads its API key and secret from Secrets Manager when the host starts.
+        secrets.Setup(value => value.GetSecretValueAsync(It.IsAny<Amazon.SecretsManager.Model.GetSecretValueRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Amazon.SecretsManager.Model.GetSecretValueResponse { SecretString = "{\"apiKey\":\"test-key\",\"apiSecret\":\"test-secret\"}" });
+{{- end }}
 {{- if model.manifest.tenant_ready }}
         var cognito = new Mock<IAmazonCognitoIdentityProvider>(MockBehavior.Strict);
         var directory = new Mock<ITenantDirectory>(MockBehavior.Strict);
@@ -101,6 +106,9 @@ public sealed class HostEntryPointTests
         Assert.Contains(factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>(),
             endpoint => endpoint.RoutePattern.RawText == "api/v1/me");
         cognito.VerifyNoOtherCalls();
+{{- end }}
+{{- if model.manifest.frappe != null }}
+        secrets.Verify(value => value.GetSecretValueAsync(It.IsAny<Amazon.SecretsManager.Model.GetSecretValueRequest>(), It.IsAny<CancellationToken>()), Times.Once);
 {{- end }}
         secrets.VerifyNoOtherCalls();
     }

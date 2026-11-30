@@ -156,6 +156,7 @@ public sealed class GenerationService : IGenerationService
                     InitialTenantId = serviceSpec.InitialTenantId,
                     Cognito = serviceSpec.Cognito,
                     Entitlements = serviceSpec.Entitlements,
+                    Frappe = serviceSpec.Frappe,
                     AngularAuth = serviceSpec.AngularAuth,
                     TokenEnrichment = serviceSpec.TokenEnrichment
                 };
@@ -374,6 +375,7 @@ public sealed class GenerationService : IGenerationService
             InitialTenantId = request.InitialTenantId,
             Cognito = request.Cognito,
             Entitlements = request.Entitlements,
+            Frappe = request.Frappe,
             AngularAuth = request.AngularAuth,
             TokenEnrichment = request.TokenEnrichment
         };

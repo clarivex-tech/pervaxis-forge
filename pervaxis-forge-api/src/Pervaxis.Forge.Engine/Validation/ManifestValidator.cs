@@ -80,6 +80,7 @@ public sealed class ManifestValidator
         if (manifest.MultiTenancy)
             ValidateMultiTenancy(manifest, errors);
             ValidateEntitlements(manifest, errors);
+        ValidateFrappe(manifest, errors);
         if (manifest.IncludeWorkspaceTasks == true &&
             !(manifest.ServiceType == ServiceType.RestApi && manifest.MultiTenancy
               && string.Equals(manifest.Database?.Engine, "postgresql", StringComparison.OrdinalIgnoreCase)
@@ -181,6 +182,34 @@ public sealed class ManifestValidator
                 errors.Add($"Entitlement feature key \"{feature.Key}\" is declared more than once.");
         }
     }
+
+    /// <summary>
+    /// The frappe module needs a Frappe section: an HTTPS site URL and the Secrets Manager secret that holds the API key and secret.
+    /// The secret ARN is the only credential reference the print gets. The key and secret never appear in the manifest.
+    /// </summary>
+    private static void ValidateFrappe(ForgeManifest manifest, List<string> errors)
+    {
+        var moduleSelected = manifest.GenesisModules.Any(module => string.Equals(module, "frappe", StringComparison.OrdinalIgnoreCase));
+        if (manifest.Frappe is null)
+        {
+            if (moduleSelected)
+                errors.Add("The 'frappe' Genesis module requires a Frappe section with the cloud URL and the Secrets Manager secret ARN.");
+            return;
+        }
+
+        if (!moduleSelected)
+            errors.Add("Frappe settings require the 'frappe' Genesis module.");
+        if (manifest.ServiceType != ServiceType.RestApi)
+            errors.Add("The Frappe connector is available for REST API prints only.");
+
+        if (!Uri.TryCreate(manifest.Frappe.CloudUrl ?? string.Empty, UriKind.Absolute, out var cloudUri) || cloudUri.Scheme != Uri.UriSchemeHttps)
+            errors.Add("Frappe cloud URL must be an absolute HTTPS URL, for example https://example.frappe.cloud.");
+        if (!FrappeSecretArnPattern.IsMatch(manifest.Frappe.SecretArn ?? string.Empty))
+            errors.Add("Frappe secret must be a Secrets Manager secret ARN, for example arn:aws:secretsmanager:us-east-1:123456789012:secret:frappe-abc.");
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex FrappeSecretArnPattern =
+        new(@"^arn:aws:secretsmanager:[a-z0-9-]+:\d{12}:secret:.+$", System.Text.RegularExpressions.RegexOptions.CultureInvariant, RegexTimeout);
 
     private static readonly System.Text.RegularExpressions.Regex EntitlementKeyPattern =
         new("^[a-z0-9]+(-[a-z0-9]+)*$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
