@@ -4,10 +4,15 @@
   <header class="settings-heading"><span class="eyebrow">YOUR ACCOUNT</span><h1>Settings</h1><p>View your profile and make this workspace feel right for you.</p></header>
   <div class="settings-layout">
     <nav class="settings-navigation" aria-label="Settings sections">
+      <p class="nav-group">Account</p>
       <a pRipple href="settings#my-profile"><i class="pi pi-user" aria-hidden="true"></i>My Profile</a>
       <a pRipple href="settings#appearance"><i class="pi pi-palette" aria-hidden="true"></i>Appearance</a>
       @if (canManageTenants() || canManageEntitlements()) {
-        <a pRipple href="settings#administration"><i class="pi pi-cog" aria-hidden="true"></i>Administration</a>
+        <p class="nav-group">Administration</p>
+        @if (canManageTenants()) { <a pRipple routerLink="/admin/tenants"><i class="pi pi-users" aria-hidden="true"></i>Tenants and users</a> }
+{{ if model.entitlements_screen_enabled }}
+        @if (canManageEntitlements()) { <a pRipple routerLink="/admin/entitlements"><i class="pi pi-sliders-h" aria-hidden="true"></i>Entitlements</a> }
+{{ end }}
       }
     </nav>
     <div class="settings-sections">
@@ -37,6 +42,7 @@
                     icon="pi pi-refresh" [outlined]="true" [disabled]="state.status() === 'loading'" (onClick)="state.load()" />
         </div>
       </section>
+      <div class="settings-row">
       <section class="settings-card" aria-labelledby="appearance">
         <div class="section-heading"><span class="section-icon pi pi-palette" aria-hidden="true"></span><div><h2 id="appearance" tabindex="-1">Appearance</h2><p>Choose how this workspace looks on this browser.</p></div></div>
         <div class="appearance-control"><label for="settings-appearance">Theme</label>
@@ -48,14 +54,9 @@
       @if (canManageTenants() || canManageEntitlements()) {
       <section class="settings-card" aria-labelledby="administration">
         <div class="section-heading"><span class="section-icon pi pi-cog" aria-hidden="true"></span><div><h2 id="administration" tabindex="-1">Administration</h2><p>Manage tenants, users, and the features each role can use.</p></div></div>
-        <ul class="admin-links">
-          @if (canManageTenants()) { <li><a routerLink="/admin/tenants">Tenants and users</a></li> }
-{{ if model.entitlements_screen_enabled }}
-          @if (canManageEntitlements()) { <li><a routerLink="/admin/entitlements">Entitlements</a></li> }
-{{ end }}
-        </ul>
       </section>
       }
+      </div>
     </div>
   </div>
 </div>
