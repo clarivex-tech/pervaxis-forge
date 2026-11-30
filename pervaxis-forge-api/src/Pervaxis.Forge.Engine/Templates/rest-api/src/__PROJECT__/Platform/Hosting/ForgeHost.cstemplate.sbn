@@ -204,6 +204,7 @@ public static class ForgeHost
         // Tenant status checks read the tenants table (Data/Tenancy). Suspended or unknown tenants get 403.
         builder.Services.AddScoped<ITenantDirectory, EfTenantDirectory>();
         builder.Services.AddScoped<ITenantManagementService, TenantManagementService>();
+        builder.Services.AddScoped<ITenantCompanyLinkService, TenantCompanyLinkService>();
         builder.Services.AddOptions<ForgeProvisioningOptions>()
             .BindConfiguration("Forge:Provisioning")
             .Validate(options => !options.Enabled ||
