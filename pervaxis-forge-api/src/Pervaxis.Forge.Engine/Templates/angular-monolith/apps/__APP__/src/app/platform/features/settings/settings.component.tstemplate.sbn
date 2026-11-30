@@ -18,15 +18,16 @@
  */
 
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { RippleModule } from 'primeng/ripple';
-import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { MyProfileState } from './my-profile-state';
+import { SettingsNavigationComponent } from './settings-navigation.component';
 
 @Component({
-  selector: '{{ model.manifest.component_prefix }}-settings', standalone: true, imports: [ButtonModule, RippleModule, RouterLink],
+  selector: '{{ model.manifest.component_prefix }}-settings', standalone: true, imports: [ButtonModule, RippleModule, SettingsNavigationComponent],
   providers: [MyProfileState], changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './settings.component.html', styleUrl: './settings.component.scss',
 })
@@ -34,8 +35,8 @@ export class SettingsComponent implements OnInit {
   protected readonly auth = inject(AuthService);
   protected readonly theme = inject(ThemeService);
   readonly state = inject(MyProfileState);
-  protected readonly canManageTenants = computed(() => this.auth.roles().includes('PlatformAdmin'));
-  protected readonly canManageEntitlements = computed(() => this.auth.roles().some(role => role === 'Admin' || role === 'PlatformAdmin'));
+  /** The section comes from the route, so each settings page shows only its own card. */
+  protected readonly section: 'profile' | 'appearance' = inject(ActivatedRoute).snapshot.data['section'] === 'appearance' ? 'appearance' : 'profile';
   readonly identity = computed(() => this.auth.isAuthenticated() ? this.auth.profile() : null);
   ngOnInit(): void { void this.state.load(); }
 }

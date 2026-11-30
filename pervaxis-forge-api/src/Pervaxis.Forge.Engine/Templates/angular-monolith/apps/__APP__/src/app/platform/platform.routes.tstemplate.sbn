@@ -101,6 +101,13 @@ export const appRoutes: Routes = [
   {
     path: 'settings',
     canActivate: [authGuard],
+    data: { section: 'profile' },
+    loadComponent: () => import('./features/settings/settings.component').then(m => m.SettingsComponent),
+  },
+  {
+    path: 'settings/appearance',
+    canActivate: [authGuard],
+    data: { section: 'appearance' },
     loadComponent: () => import('./features/settings/settings.component').then(m => m.SettingsComponent),
   },
 {{ end }}

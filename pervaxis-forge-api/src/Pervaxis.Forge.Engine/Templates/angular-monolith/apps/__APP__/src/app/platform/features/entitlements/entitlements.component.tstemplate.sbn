@@ -28,6 +28,7 @@ import {
   EntitlementsService,
   TenantEntitlements,
 } from './entitlements.service';
+import { SettingsNavigationComponent } from '../settings/settings-navigation.component';
 
 /**
  * Feature switches for the caller's tenant (tenant admin) and, for platform admins, module switches for any tenant.
@@ -36,7 +37,7 @@ import {
 @Component({
   selector: '{{ model.manifest.component_prefix }}-entitlements',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, SettingsNavigationComponent],
   templateUrl: './entitlements.component.html',
   styleUrls: ['./entitlements.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

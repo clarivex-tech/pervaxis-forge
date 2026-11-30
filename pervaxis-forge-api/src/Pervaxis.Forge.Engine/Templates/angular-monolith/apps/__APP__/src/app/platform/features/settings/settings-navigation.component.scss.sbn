@@ -1,0 +1,13 @@
+{{ if model.angular_cognito_enabled }}
+:host { display: block; min-width: 0; }
+.settings-layout { display: grid; grid-template-columns: 12rem minmax(0, 1fr); gap: 2rem; align-items: start; max-width: 76rem; margin-inline: auto; }
+.settings-navigation { display: grid; gap: .375rem; position: sticky; top: 1rem; }
+.settings-navigation a { display: flex; gap: .75rem; align-items: center; min-height: 44px; padding: .75rem; border-radius: .5rem; color: var(--p-primary-color); text-decoration: none; font-weight: 600; }
+.settings-navigation a:hover { background: var(--p-highlight-background); color: var(--p-primary-hover-color); }
+.settings-navigation a.active { background: var(--p-highlight-background); color: var(--p-primary-hover-color); }
+.settings-navigation a:focus-visible { outline: 2px solid var(--p-primary-color); outline-offset: 3px; }
+.nav-group { margin: 1rem 0 .25rem; padding: 0 .75rem; color: var(--color-text-muted); font-size: .7rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+.nav-group:first-child { margin-top: 0; }
+.settings-sections { display: grid; gap: 1.5rem; min-width: 0; }
+@media (max-width: 767px) { .settings-layout { grid-template-columns: minmax(0, 1fr); gap: 1rem; } .settings-navigation { position: static; display: flex; flex-wrap: wrap; gap: .5rem; } .settings-navigation a { padding: .6rem .75rem; } .settings-navigation .nav-group { width: 100%; margin: .5rem 0 0; } }
+{{ end }}
