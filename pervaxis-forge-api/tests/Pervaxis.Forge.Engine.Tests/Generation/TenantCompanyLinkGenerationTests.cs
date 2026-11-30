@@ -65,4 +65,39 @@ public class TenantCompanyLinkGenerationTests
         var host = files.Single(file => file.Key.EndsWith("Platform/Hosting/ForgeHost.cs", StringComparison.Ordinal)).Value;
         host.Should().Contain("AddScoped<ITenantCompanyLinkService, TenantCompanyLinkService>()");
     }
+
+    [Fact]
+    public async Task TenantReadyPrint_ExposesARetryEndpoint()
+    {
+        var files = await GenerateAsync(Manifest());
+
+        var controller = files.Single(file => file.Key.EndsWith("TenantCompanyLinksController.cs", StringComparison.Ordinal)).Value;
+        controller.Should().Contain("[HttpPost(\"retry\")]");
+    }
+
+    [Fact]
+    public async Task FrappePrint_CreatesTheCompanyInIndiaWithInr()
+    {
+        var manifest = Manifest() with
+        {
+            GenesisModules = ["frappe"],
+            Frappe = new FrappeConfig("https://acme.frappe.cloud", "arn:aws:secretsmanager:us-east-1:123456789012:secret:frappe-abc"),
+        };
+        var files = await GenerateAsync(manifest);
+
+        var service = files.Single(file => file.Key.EndsWith("TenantCompanyLinkService.cs", StringComparison.Ordinal)).Value;
+        service.Should().Contain("CreateDocumentAsync<object>(\"Company\"");
+        service.Should().Contain("Currency = \"INR\"");
+        service.Should().Contain("Country = \"India\"");
+    }
+
+    [Fact]
+    public async Task PrintWithoutFrappe_MarksTheLinkAsNotConfigured()
+    {
+        var files = await GenerateAsync(Manifest());
+
+        var service = files.Single(file => file.Key.EndsWith("TenantCompanyLinkService.cs", StringComparison.Ordinal)).Value;
+        service.Should().Contain("Frappe is not configured for this service.");
+        service.Should().NotContain("CreateDocumentAsync");
+    }
 }
