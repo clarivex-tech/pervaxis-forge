@@ -318,3 +318,24 @@ html.dark-mode { --p-ripple-background: color-mix(in srgb, var(--p-primary-color
   .p-ink { display: none !important; }
 }
 {{ end }}
+
+// Scrollbar styling: subtle, matches the surface tokens (same look as the Forge wizard)
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--color-surface-hover);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border-radius: 999px;
+}
+
+// Firefox scrollbar
+* {
+  scrollbar-color: var(--color-border) var(--color-surface-hover);
+  scrollbar-width: thin;
+}
