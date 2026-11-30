@@ -26,6 +26,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
 import { TagModule } from 'primeng/tag';
 import { MessageModule } from 'primeng/message';
+import { SettingsNavigationComponent } from '../settings/settings-navigation.component';
 {{ end }}
 import { HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
@@ -35,7 +36,7 @@ import { SessionStateRegistry } from '../../core/auth/session-state';
 @Component({
   selector: '{{ model.manifest.component_prefix }}-administration',
   standalone: true,
-  imports: [FormsModule{{ if model.web_admin_layout }}, ButtonModule, InputTextModule, SelectModule, TagModule, MessageModule{{ end }}],
+  imports: [FormsModule{{ if model.web_admin_layout }}, ButtonModule, InputTextModule, SelectModule, TagModule, MessageModule, SettingsNavigationComponent{{ end }}],
 {{ if model.web_admin_layout }}
   styleUrls: ['./administration.component.scss'],
 {{ end }}

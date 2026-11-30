@@ -58,6 +58,7 @@
 }
 
 {{ else }}
+<{{ model.manifest.component_prefix }}-settings-navigation>
 <section class="administration" aria-labelledby="administration-title" [attr.aria-busy]="busy()">
   <header class="page-heading"><div><p class="eyebrow">PLATFORM ADMINISTRATION</p><h1 id="administration-title">Tenants and users</h1>
     <p>Manage tenant access and send secure user invitations.</p></div>
@@ -123,5 +124,6 @@
     </div>
   </div>
 </section>
+</{{ model.manifest.component_prefix }}-settings-navigation>
 {{ end }}
 {{ end }}
