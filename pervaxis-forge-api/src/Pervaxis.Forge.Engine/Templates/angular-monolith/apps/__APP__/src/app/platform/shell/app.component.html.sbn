@@ -236,7 +236,7 @@
   }
 {{ end }}
   <main class="app-content" id="main-content" tabindex="-1"><router-outlet /></main>
-  <footer class="app-footer"><p>© {{ model.current_year }} Clarivex Technologies Private Limited</p></footer>
+  <footer class="app-footer"><p>© {{ model.current_year }} Clarivex Technologies Private Limited</p><p>Pervaxis Platform</p></footer>
 </div>
 {{ end }}
 

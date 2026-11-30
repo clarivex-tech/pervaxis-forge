@@ -1,7 +1,6 @@
 {{ if model.web_admin_layout && model.angular_cognito_enabled }}
 
 <div class="settings-page">
-  <header class="settings-heading"><span class="eyebrow">YOUR ACCOUNT</span><h1>Settings</h1><p>View your profile and make this workspace feel right for you.</p></header>
   <{{ model.manifest.component_prefix }}-settings-navigation>
     @if (section === 'profile') {
     <section class="settings-card" aria-labelledby="my-profile">

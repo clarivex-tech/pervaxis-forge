@@ -1,4 +1,5 @@
 {{ if model.angular_cognito_enabled }}
+<header class="settings-heading"><span class="eyebrow">YOUR ACCOUNT</span><h1>Settings</h1><p>View your profile and make this workspace feel right for you.</p></header>
 <div class="settings-layout">
   <nav class="settings-navigation" aria-label="Settings sections">
     <p class="nav-group">Account</p>
