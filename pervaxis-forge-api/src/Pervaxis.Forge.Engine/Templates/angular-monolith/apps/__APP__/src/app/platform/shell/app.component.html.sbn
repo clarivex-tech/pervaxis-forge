@@ -187,25 +187,6 @@
         <i [class]="item.icon" aria-hidden="true"></i><span [textContent]="item.label"></span>
       </a>
     }
-{{ if model.angular_cognito_enabled }}
-    @if (auth.roles().includes('PlatformAdmin')) {
-      <span class="navigation-heading">ADMINISTRATION</span>
-      <a routerLink="/admin/tenants" routerLinkActive="active" ariaCurrentWhenActive="page"
-         aria-label="Tenants and users" title="Tenants and users" class="sidebar-item" pRipple
-         (click)="closeNavigation()">
-        <i class="pi pi-building" aria-hidden="true"></i><span>Tenants and users</span>
-      </a>
-    }
-{{ end }}
-{{ if model.entitlements_screen_enabled && model.angular_cognito_enabled }}
-    @if (auth.roles().includes('Admin') || auth.roles().includes('PlatformAdmin')) {
-      <a routerLink="/admin/entitlements" routerLinkActive="active" ariaCurrentWhenActive="page"
-         aria-label="Entitlements" title="Entitlements" class="sidebar-item" pRipple
-         (click)="closeNavigation()">
-        <i class="pi pi-sliders-h" aria-hidden="true"></i><span>Entitlements</span>
-      </a>
-    }
-{{ end }}
   </nav>
 </ng-template>
 {{ if model.angular_cognito_enabled }}

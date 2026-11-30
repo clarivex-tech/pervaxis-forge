@@ -6,6 +6,9 @@
     <nav class="settings-navigation" aria-label="Settings sections">
       <a pRipple href="settings#my-profile"><i class="pi pi-user" aria-hidden="true"></i>My Profile</a>
       <a pRipple href="settings#appearance"><i class="pi pi-palette" aria-hidden="true"></i>Appearance</a>
+      @if (canManageTenants() || canManageEntitlements()) {
+        <a pRipple href="settings#administration"><i class="pi pi-cog" aria-hidden="true"></i>Administration</a>
+      }
     </nav>
     <div class="settings-sections">
       <section class="settings-card" aria-labelledby="my-profile">
@@ -42,6 +45,17 @@
           </select><p id="appearance-help">System theme follows your device's appearance. Your choice is saved on this browser.</p>
         </div>
       </section>
+      @if (canManageTenants() || canManageEntitlements()) {
+      <section class="settings-card" aria-labelledby="administration">
+        <div class="section-heading"><span class="section-icon pi pi-cog" aria-hidden="true"></span><div><h2 id="administration" tabindex="-1">Administration</h2><p>Manage tenants, users, and the features each role can use.</p></div></div>
+        <ul class="admin-links">
+          @if (canManageTenants()) { <li><a routerLink="/admin/tenants">Tenants and users</a></li> }
+{{ if model.entitlements_screen_enabled }}
+          @if (canManageEntitlements()) { <li><a routerLink="/admin/entitlements">Entitlements</a></li> }
+{{ end }}
+        </ul>
+      </section>
+      }
     </div>
   </div>
 </div>
