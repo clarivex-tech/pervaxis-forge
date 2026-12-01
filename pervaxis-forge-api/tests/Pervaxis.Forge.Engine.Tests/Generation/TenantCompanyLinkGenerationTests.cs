@@ -67,6 +67,15 @@ public class TenantCompanyLinkGenerationTests
     }
 
     [Fact]
+    public async Task TenantReadyPrint_CreatesTheCompanyWhenATenantIsCreated()
+    {
+        var files = await GenerateAsync(Manifest());
+
+        var tenants = files.Single(file => file.Key.EndsWith("TenantsController.cs", StringComparison.Ordinal)).Value;
+        tenants.Should().Contain("await _companyLinks.SetCompanyAsync(result.Tenant!.Id, result.Tenant.Name, cancellationToken);");
+    }
+
+    [Fact]
     public async Task TenantReadyPrint_ExposesARetryEndpoint()
     {
         var files = await GenerateAsync(Manifest());
