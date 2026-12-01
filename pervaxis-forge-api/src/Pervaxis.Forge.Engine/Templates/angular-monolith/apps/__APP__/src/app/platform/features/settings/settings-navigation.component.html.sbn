@@ -8,6 +8,7 @@
     @if (canManageTenants() || canManageEntitlements()) {
       <p class="nav-group">Administration</p>
       @if (canManageTenants()) { <a pRipple routerLink="/admin/tenants" routerLinkActive="active"><i class="pi pi-users" aria-hidden="true"></i>Tenants and users</a> }
+      @if (canManageTenants()) { <a pRipple routerLink="/admin/roles" routerLinkActive="active"><i class="pi pi-id-card" aria-hidden="true"></i>Roles</a> }
 {{ if model.entitlements_screen_enabled }}
       @if (canManageEntitlements()) { <a pRipple routerLink="/admin/entitlements" routerLinkActive="active"><i class="pi pi-sliders-h" aria-hidden="true"></i>Entitlements</a> }
 {{ end }}

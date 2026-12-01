@@ -1,0 +1,194 @@
+{{ if model.manifest.tenant_ready }}
+using System.Text.RegularExpressions;
+using Amazon.CognitoIdentityProvider;
+using Amazon.CognitoIdentityProvider.Model;
+using Amazon.Runtime;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using {{ model.names.namespace }}.Platform.Data;
+using {{ model.names.namespace }}.Platform.Models.Configuration;
+using {{ model.names.namespace }}.Data.Tenancy;
+{{- if model.manifest.frappe != null }}
+using Pervaxis.Genesis.Integrations.Frappe.Contracts;
+using Pervaxis.Genesis.Integrations.Frappe.Exceptions;
+{{- end }}
+
+namespace {{ model.names.namespace }}.Platform.Tenancy.Services;
+
+/// <summary>A role as returned by the admin API.</summary>
+public sealed record PlatformRoleSummary(string Name, string Status, string? LastError, DateTimeOffset UpdatedAt);
+
+/// <summary>Why a role change was refused.</summary>
+public enum PlatformRoleError
+{
+    /// <summary>The change was applied.</summary>
+    None,
+
+    /// <summary>The name is not a valid role name.</summary>
+    InvalidName,
+
+    /// <summary>A role with this name already exists.</summary>
+    AlreadyExists,
+
+    /// <summary>No role with this name exists.</summary>
+    NotFound,
+}
+
+/// <summary>Result of a role change. The role can be applied and still be <c>failed</c> when Cognito or Frappe refuses it.</summary>
+public sealed record PlatformRoleResult(PlatformRoleSummary? Role, PlatformRoleError Error, string? Message = null)
+{
+    /// <summary>Whether the change was applied.</summary>
+    public bool Succeeded => Error == PlatformRoleError.None;
+}
+
+/// <summary>Creates roles in Cognito and in Frappe together, and records the result. Used by <c>PlatformRolesController</c>.</summary>
+public interface IPlatformRoleService
+{
+    /// <summary>Lists all roles, oldest first.</summary>
+    Task<IReadOnlyList<PlatformRoleSummary>> ListAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Creates the role in Cognito and in Frappe. The result is <c>active</c> or <c>failed</c>.</summary>
+    Task<PlatformRoleResult> CreateAsync(string name, CancellationToken cancellationToken = default);
+
+    /// <summary>Tries again to create the Cognito group and the Frappe Role of a role that is not active yet.</summary>
+    Task<PlatformRoleResult> RetryAsync(string name, CancellationToken cancellationToken = default);
+}
+
+/// <inheritdoc />
+public sealed class PlatformRoleService : IPlatformRoleService
+{
+    private static readonly Regex NamePattern = new("^[a-z][a-z0-9-]{1,63}$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250));
+
+    private readonly {{ model.names.dot_net_class_name }}DbContext _dbContext;
+    private readonly IAmazonCognitoIdentityProvider _cognito;
+    private readonly ForgeProvisioningOptions _settings;
+{{- if model.manifest.frappe != null }}
+    private readonly IFrappeClient _frappe;
+{{- end }}
+
+    /// <summary>Initializes a new instance of the <see cref="PlatformRoleService"/> class.</summary>
+    public PlatformRoleService(
+        {{ model.names.dot_net_class_name }}DbContext dbContext,
+        IAmazonCognitoIdentityProvider cognito,
+        IOptions<ForgeProvisioningOptions> options{{ if model.manifest.frappe != null }},
+        IFrappeClient frappe{{ end }})
+    {
+        _dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
+        _cognito = cognito ?? throw new ArgumentNullException(nameof(cognito));
+        _settings = options?.Value ?? throw new ArgumentNullException(nameof(options));
+{{- if model.manifest.frappe != null }}
+        _frappe = frappe ?? throw new ArgumentNullException(nameof(frappe));
+{{- end }}
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<PlatformRoleSummary>> ListAsync(CancellationToken cancellationToken = default)
+    {
+        var roles = await _dbContext.Set<PlatformRole>().AsNoTracking()
+            .OrderBy(role => role.Name)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return roles.Select(ToSummary).ToList();
+    }
+
+    /// <inheritdoc />
+    public async Task<PlatformRoleResult> CreateAsync(string name, CancellationToken cancellationToken = default)
+    {
+        var roleName = (name ?? string.Empty).Trim();
+        if (!NamePattern.IsMatch(roleName))
+            return Fail(PlatformRoleError.InvalidName, "A role name is 2 to 64 lowercase letters, digits or hyphens, starting with a letter.");
+
+        var exists = await _dbContext.Set<PlatformRole>().AnyAsync(role => role.Name == roleName, cancellationToken).ConfigureAwait(false);
+        if (exists)
+            return Fail(PlatformRoleError.AlreadyExists, "A role with this name already exists.");
+
+        var now = DateTimeOffset.UtcNow;
+        var role = new PlatformRole { Name = roleName, CreatedAt = now, UpdatedAt = now, Status = PlatformRoleStatus.Pending };
+        _dbContext.Set<PlatformRole>().Add(role);
+        await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+        return await CreateEverywhereAndSaveAsync(role, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<PlatformRoleResult> RetryAsync(string name, CancellationToken cancellationToken = default)
+    {
+        var role = await _dbContext.Set<PlatformRole>()
+            .FirstOrDefaultAsync(candidate => candidate.Name == name, cancellationToken).ConfigureAwait(false);
+        if (role is null)
+            return Fail(PlatformRoleError.NotFound, "Role not found.");
+
+        if (role.Status == PlatformRoleStatus.Active)
+            return new PlatformRoleResult(ToSummary(role), PlatformRoleError.None);
+
+        return await CreateEverywhereAndSaveAsync(role, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<PlatformRoleResult> CreateEverywhereAndSaveAsync(PlatformRole role, CancellationToken cancellationToken)
+    {
+        role.Status = PlatformRoleStatus.Pending;
+        role.LastError = null;
+        role.UpdatedAt = DateTimeOffset.UtcNow;
+
+        try
+        {
+            await _cognito.CreateGroupAsync(new CreateGroupRequest
+            {
+                UserPoolId = _settings.UserPoolId,
+                GroupName = role.Name,
+                Description = "Role managed by the platform admin screen.",
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        catch (GroupExistsException)
+        {
+            // The group already exists, so the Cognito side is in place.
+        }
+        catch (AmazonServiceException exception)
+        {
+            Mark(role, PlatformRoleStatus.Failed, $"Cognito refused the group: {exception.ErrorCode}.");
+            await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            return new PlatformRoleResult(ToSummary(role), PlatformRoleError.None);
+        }
+
+        await CreateFrappeRoleAsync(role, cancellationToken).ConfigureAwait(false);
+        await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return new PlatformRoleResult(ToSummary(role), PlatformRoleError.None);
+    }
+
+    private async Task CreateFrappeRoleAsync(PlatformRole role, CancellationToken cancellationToken)
+    {
+{{- if model.manifest.frappe != null }}
+        try
+        {
+            await _frappe.CreateDocumentAsync<object>("Role", new
+            {
+                doctype = "Role",
+                role_name = role.Name,
+            }, cancellationToken).ConfigureAwait(false);
+
+            Mark(role, PlatformRoleStatus.Active, null);
+        }
+        catch (Exception exception) when (exception is FrappeApiException or FrappeUnavailableException)
+        {
+            // Keep the reason, never the response body or credentials. The admin can retry.
+            Mark(role, PlatformRoleStatus.Failed, Truncate(exception.Message));
+        }
+{{- else }}
+        Mark(role, PlatformRoleStatus.Failed, "Frappe is not configured for this service.");
+{{- end }}
+        await Task.CompletedTask.ConfigureAwait(false);
+    }
+
+    private static void Mark(PlatformRole role, string status, string? error)
+    {
+        role.Status = status;
+        role.LastError = error;
+        role.UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    private static string Truncate(string message) => message.Length > 2000 ? message[..2000] : message;
+
+    private static PlatformRoleSummary ToSummary(PlatformRole role) => new(role.Name, role.Status, role.LastError, role.UpdatedAt);
+
+    private static PlatformRoleResult Fail(PlatformRoleError error, string message) => new(null, error, message);
+}
+{{ end }}

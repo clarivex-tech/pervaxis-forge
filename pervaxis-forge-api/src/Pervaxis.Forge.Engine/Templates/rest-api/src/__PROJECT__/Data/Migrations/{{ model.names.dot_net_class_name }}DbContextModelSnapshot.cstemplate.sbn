@@ -97,6 +97,32 @@ namespace {{ model.names.namespace }}.Data.Migrations
 
                     b.ToTable("tenant_company_links", (string)null);
                 });
+
+            modelBuilder.Entity("{{ model.names.namespace }}.Data.Tenancy.PlatformRole", b =>
+                {
+                    b.Property<string>("Name")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Name");
+
+                    b.ToTable("platform_roles", (string)null);
+                });
 {{- for module in model.selected_modules }}{{ if module.display_name == "Entitlements" }}
             modelBuilder.Entity("Pervaxis.Genesis.Entitlements.RoleFeatureGrant", b =>
                 {

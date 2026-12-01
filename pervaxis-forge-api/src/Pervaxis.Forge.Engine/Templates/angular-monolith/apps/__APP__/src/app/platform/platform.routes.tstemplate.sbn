@@ -89,6 +89,11 @@ export const appRoutes: Routes = [
     canActivate: [authGuard, permissionGuard('PlatformAdmin')],
     loadComponent: () => import('./features/administration/administration.component').then(m => m.AdministrationComponent),
   },
+  {
+    path: 'admin/roles',
+    canActivate: [authGuard, permissionGuard('PlatformAdmin')],
+    loadComponent: () => import('./features/roles/roles.component').then(m => m.RolesComponent),
+  },
 {{ end }}
 {{ if model.entitlements_screen_enabled && model.angular_cognito_enabled }}
   {

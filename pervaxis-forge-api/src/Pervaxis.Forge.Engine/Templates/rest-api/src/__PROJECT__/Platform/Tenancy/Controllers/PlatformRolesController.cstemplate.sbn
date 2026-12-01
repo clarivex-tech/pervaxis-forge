@@ -1,0 +1,71 @@
+{{ if model.manifest.tenant_ready }}
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Pervaxis.Core.MultiTenancy;
+using {{ model.names.namespace }}.Platform.Infrastructure.Extensions;
+using {{ model.names.namespace }}.Platform.Tenancy.Services;
+
+namespace {{ model.names.namespace }}.Platform.Tenancy.Controllers;
+
+/// <summary>Body of <c>POST api/v1/roles</c>.</summary>
+public sealed record CreatePlatformRoleRequest(string Name);
+
+/// <summary>
+/// Lists and creates roles. The admin screen is the only way to create one, so the Cognito group and the Frappe Role
+/// always exist together.
+/// </summary>
+/// <remarks>
+/// Requires the <c>PlatformAdmin</c> policy. Tenant-exempt, because Cognito groups belong to the user pool.
+/// </remarks>
+[ApiController]
+[Route("api/v1/roles")]
+[TenantExempt]
+[Authorize(Policy = AuthorizationPolicyExtensions.PlatformAdminPolicy)]
+public sealed class PlatformRolesController : ControllerBase
+{
+    private readonly IPlatformRoleService _roles;
+
+    /// <summary>Initializes a new instance of the <see cref="PlatformRolesController"/> class.</summary>
+    public PlatformRolesController(IPlatformRoleService roles)
+    {
+        _roles = roles ?? throw new ArgumentNullException(nameof(roles));
+    }
+
+    /// <summary>Lists all roles.</summary>
+    [HttpGet]
+    [ProducesResponseType(typeof(IReadOnlyList<PlatformRoleSummary>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ListAsync(CancellationToken cancellationToken)
+        => Ok(await _roles.ListAsync(cancellationToken));
+
+    /// <summary>Creates the role in Cognito and in Frappe. The response status is <c>active</c> or <c>failed</c>.</summary>
+    [HttpPost]
+    [ProducesResponseType(typeof(PlatformRoleSummary), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> CreateAsync([FromBody] CreatePlatformRoleRequest request, CancellationToken cancellationToken)
+    {
+        var result = await _roles.CreateAsync(request?.Name ?? string.Empty, cancellationToken);
+        return ToResponse(result, created: true);
+    }
+
+    /// <summary>Tries again to create the Cognito group and the Frappe Role of a role that is not active yet.</summary>
+    [HttpPost("{name}/retry")]
+    [ProducesResponseType(typeof(PlatformRoleSummary), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> RetryAsync(string name, CancellationToken cancellationToken)
+        => ToResponse(await _roles.RetryAsync(name, cancellationToken), created: false);
+
+    private IActionResult ToResponse(PlatformRoleResult result, bool created)
+    {
+        if (result.Succeeded)
+            return created ? StatusCode(StatusCodes.Status201Created, result.Role) : Ok(result.Role);
+
+        return result.Error switch
+        {
+            PlatformRoleError.NotFound => NotFound(),
+            PlatformRoleError.AlreadyExists => Problem(detail: result.Message, statusCode: StatusCodes.Status409Conflict),
+            _ => Problem(detail: result.Message, statusCode: StatusCodes.Status400BadRequest),
+        };
+    }
+}
+{{ end }}

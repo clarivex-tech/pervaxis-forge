@@ -27,6 +27,14 @@ export interface TenantSummary {
   readonly createdAt: string;
   readonly updatedAt: string;
 }
+
+/** A platform role: one name for both its Cognito group and its Frappe Role. */
+export interface PlatformRole {
+  readonly name: string;
+  readonly status: string;
+  readonly lastError: string | null;
+  readonly updatedAt: string;
+}
 export interface ProvisionedUser {
   readonly username: string;
   readonly subject: string | null;
@@ -45,6 +53,9 @@ export class AdministrationService {
   private readonly api = inject(ApiService);
   listTenants() { return this.api.get<readonly TenantSummary[]>('/api/v1/tenants'); }
   createTenant(name: string) { return this.api.post<TenantSummary>('/api/v1/tenants', { name }); }
+  listRoles() { return this.api.get<readonly PlatformRole[]>('/api/v1/roles'); }
+  createRole(name: string) { return this.api.post<PlatformRole>('/api/v1/roles', { name }); }
+  retryRole(name: string) { return this.api.post<PlatformRole>(`/api/v1/roles/${encodeURIComponent(name)}/retry`, {}); }
   companyLink(id: string) {
     return this.api.get<{ companyName: string; status: string; lastError: string | null }>(`${this.tenantPath(id)}/company-link`);
   }

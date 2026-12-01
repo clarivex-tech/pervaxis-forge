@@ -1,0 +1,47 @@
+{{ if model.manifest.tenant_ready }}
+using Pervaxis.Core.Data.EntityFrameworkCore;
+
+namespace {{ model.names.namespace }}.Data.Tenancy;
+
+/// <summary>
+/// A role of this service. One name is used both as the Cognito group and as the Frappe Role, so a user's group in the
+/// token matches the Frappe role exactly. Platform code; create roles through <c>api/v1/roles</c>.
+/// </summary>
+/// <remarks>
+/// Shared by all tenants, because Cognito groups belong to the user pool. Roles are not deleted, only kept as records.
+/// </remarks>
+[SharedEntity]
+public sealed class PlatformRole
+{
+    /// <summary>Maximum length of <see cref="Name"/>.</summary>
+    public const int NameMaxLength = 64;
+
+    /// <summary>The role name: the Cognito group name and the Frappe Role name. Lowercase letters, digits and hyphens.</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>The status: <c>pending</c>, <c>active</c> or <c>failed</c>. See <see cref="PlatformRoleStatus"/>.</summary>
+    public string Status { get; set; } = PlatformRoleStatus.Pending;
+
+    /// <summary>The last error when <see cref="Status"/> is <c>failed</c>. Never contains credentials.</summary>
+    public string? LastError { get; set; }
+
+    /// <summary>When the role was created.</summary>
+    public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>When the role was last changed.</summary>
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>The allowed values of <see cref="PlatformRole.Status"/>.</summary>
+public static class PlatformRoleStatus
+{
+    /// <summary>The Cognito group and the Frappe Role are not both confirmed yet.</summary>
+    public const string Pending = "pending";
+
+    /// <summary>The Cognito group and the Frappe Role both exist.</summary>
+    public const string Active = "active";
+
+    /// <summary>Creating the Cognito group or the Frappe Role failed. Retry from the admin screen.</summary>
+    public const string Failed = "failed";
+}
+{{ end }}
