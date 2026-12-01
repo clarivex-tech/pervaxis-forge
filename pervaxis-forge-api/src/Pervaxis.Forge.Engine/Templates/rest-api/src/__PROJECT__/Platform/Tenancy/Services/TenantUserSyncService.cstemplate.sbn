@@ -26,7 +26,7 @@ public interface ITenantUserSyncService
     Task<IReadOnlyList<PlatformUserSummary>> ListAsync(Guid tenantId, CancellationToken cancellationToken = default);
 
     /// <summary>Creates the Frappe user for an invited Cognito user, limited to the tenant's Company. The result is <c>active</c> or <c>failed</c>.</summary>
-    Task<PlatformUserSummary> RecordInviteAsync(Guid tenantId, string username, CancellationToken cancellationToken = default);
+    Task<PlatformUserSummary> RecordInviteAsync(Guid tenantId, string username, string email, CancellationToken cancellationToken = default);
 
     /// <summary>Disables the user in Cognito and in Frappe. The record is kept. The result is <c>disabled</c> or <c>failed</c>.</summary>
     Task<PlatformUserSummary> DisableAsync(Guid tenantId, string username, CancellationToken cancellationToken = default);
@@ -68,7 +68,7 @@ public sealed class TenantUserSyncService : ITenantUserSyncService
     }
 
     /// <inheritdoc />
-    public async Task<PlatformUserSummary> RecordInviteAsync(Guid tenantId, string username, CancellationToken cancellationToken = default)
+    public async Task<PlatformUserSummary> RecordInviteAsync(Guid tenantId, string username, string email, CancellationToken cancellationToken = default)
     {
         var link = await UpsertAsync(tenantId, username, cancellationToken).ConfigureAwait(false);
         link.Status = PlatformUserLinkStatus.Pending;
@@ -79,7 +79,7 @@ public sealed class TenantUserSyncService : ITenantUserSyncService
             .Select(company => company.CompanyName)
             .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
 
-        await CreateFrappeUserAsync(link, companyName, cancellationToken).ConfigureAwait(false);
+        await CreateFrappeUserAsync(link, email, companyName, cancellationToken).ConfigureAwait(false);
         link.UpdatedAt = DateTimeOffset.UtcNow;
         await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return ToSummary(link);
@@ -125,7 +125,7 @@ public sealed class TenantUserSyncService : ITenantUserSyncService
         return link;
     }
 
-    private async Task CreateFrappeUserAsync(PlatformUserLink link, string? companyName, CancellationToken cancellationToken)
+    private async Task CreateFrappeUserAsync(PlatformUserLink link, string email, string? companyName, CancellationToken cancellationToken)
     {
 {{- if model.manifest.frappe != null }}
         if (string.IsNullOrEmpty(companyName))
@@ -139,8 +139,8 @@ public sealed class TenantUserSyncService : ITenantUserSyncService
             await _frappe.CreateDocumentAsync<object>("User", new
             {
                 doctype = "User",
-                email = link.Username,
-                first_name = link.Username.Split('@')[0],
+                email,
+                first_name = email.Split('@')[0],
                 enabled = 1,
                 send_welcome_email = 0,
             }, cancellationToken).ConfigureAwait(false);
@@ -149,12 +149,12 @@ public sealed class TenantUserSyncService : ITenantUserSyncService
             await _frappe.CreateDocumentAsync<object>("User Permission", new
             {
                 doctype = "User Permission",
-                user = link.Username,
+                user = email,
                 allow = "Company",
                 for_value = companyName,
             }, cancellationToken).ConfigureAwait(false);
 
-            link.FrappeUser = link.Username;
+            link.FrappeUser = email;
             Mark(link, PlatformUserLinkStatus.Active, null);
         }
         catch (Exception exception) when (exception is FrappeApiException or FrappeUnavailableException)
