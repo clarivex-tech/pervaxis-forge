@@ -1,0 +1,24 @@
+{{ if model.manifest.tenant_ready }}
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace {{ model.names.namespace }}.Data.Tenancy;
+
+/// <summary>Maps <see cref="PlatformRole"/> to the <c>platform_roles</c> table.</summary>
+public sealed class PlatformRoleConfiguration : IEntityTypeConfiguration<PlatformRole>
+{
+    /// <inheritdoc />
+    public void Configure(EntityTypeBuilder<PlatformRole> builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        builder.ToTable("platform_roles");
+        builder.HasKey(role => role.Name);
+        builder.Property(role => role.Name).HasMaxLength(PlatformRole.NameMaxLength).IsRequired();
+        builder.Property(role => role.Status).HasMaxLength(32).IsRequired();
+        builder.Property(role => role.LastError).HasMaxLength(2000);
+        builder.Property(role => role.CreatedAt).IsRequired();
+        builder.Property(role => role.UpdatedAt).IsRequired();
+    }
+}
+{{ end }}
