@@ -1,0 +1,51 @@
+{{- if model.manifest.tenant_ready }}
+using System;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using {{ model.names.namespace }}.Platform.Data;
+
+#nullable disable
+
+namespace {{ model.names.namespace }}.Data.Migrations
+{
+    [DbContext(typeof({{ model.names.dot_net_class_name }}DbContext))]
+    [Migration("20261208000000_AddPlatformUserLinks")]
+    /// <inheritdoc />
+    public partial class AddPlatformUserLinks : Migration
+    {
+        /// <inheritdoc />
+        protected override void Up(MigrationBuilder migrationBuilder)
+        {
+            migrationBuilder.CreateTable(
+                name: "platform_user_links",
+                columns: table => new
+                {
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Username = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
+                    FrappeUser = table.Column<string>(type: "character varying(140)", maxLength: 140, nullable: true),
+                    Status = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
+                    LastError = table.Column<string>(type: "character varying(2000)", maxLength: 2000, nullable: true),
+                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_platform_user_links", x => new { x.TenantId, x.Username });
+                    table.ForeignKey(
+                        name: "FK_platform_user_links_tenants_TenantId",
+                        column: x => x.TenantId,
+                        principalTable: "tenants",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+        }
+
+        /// <inheritdoc />
+        protected override void Down(MigrationBuilder migrationBuilder)
+        {
+            migrationBuilder.DropTable(
+                name: "platform_user_links");
+        }
+    }
+}
+{{- end }}

@@ -107,11 +107,15 @@
         <p id="invite-help" class="muted">Invitations and resends are available for active tenants.</p>
         <div class="table-scroll" role="region" aria-label="Tenant users" tabindex="0">
           <table><caption class="sr-only">Users in the selected tenant</caption>
-            <thead><tr><th scope="col">Email / username</th><th scope="col">Status</th><th scope="col">Access</th><th scope="col">Invitation</th></tr></thead>
+            <thead><tr><th scope="col">Email / username</th><th scope="col">Status</th><th scope="col">Access</th><th scope="col">Invitation</th><th scope="col">Frappe</th><th scope="col">Actions</th></tr></thead>
             <tbody>@for (user of users(); track user.username) {
               <tr><td [textContent]="user.email ?? user.username"></td><td><p-tag [value]="user.status" /></td><td [textContent]="user.enabled ? 'Enabled' : 'Disabled'"></td>
                 <td>@if (user.enabled && user.status === 'FORCE_CHANGE_PASSWORD' && status(tenant) === 'Active') {
                   <p-button label="Resend invitation" [text]="true" (onClick)="resend(user)" [disabled]="busy()" [ariaLabel]="'Resend invitation to ' + (user.email ?? user.username)" />
+                }</td>
+                <td><p-tag [value]="linkFor(user.username)?.status ?? 'not linked'" /></td>
+                <td>@if (linkFor(user.username)?.status !== 'disabled') {
+                  <p-button label="Disable" [text]="true" (onClick)="disable(user)" [disabled]="busy()" [ariaLabel]="'Disable ' + (user.email ?? user.username)" />
                 }</td></tr>
             }</tbody>
           </table>

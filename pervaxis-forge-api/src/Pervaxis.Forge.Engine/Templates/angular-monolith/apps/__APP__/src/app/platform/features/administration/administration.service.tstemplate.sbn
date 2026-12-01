@@ -28,6 +28,15 @@ export interface TenantSummary {
   readonly updatedAt: string;
 }
 
+/** A tenant user's link to their Frappe user. */
+export interface UserLink {
+  readonly username: string;
+  readonly status: string;
+  readonly frappeUser: string | null;
+  readonly lastError: string | null;
+  readonly updatedAt: string;
+}
+
 /** A platform role: one name for both its Cognito group and its Frappe Role. */
 export interface PlatformRole {
   readonly name: string;
@@ -71,6 +80,13 @@ export class AdministrationService {
   }
   resend(id: string, username: string) {
     return this.api.post<void>(`${this.tenantPath(id)}/users/resend-invitation`, { username });
+  }
+  /** The Frappe link status of each tenant user. */
+  userLinks(id: string) {
+    return this.api.get<readonly UserLink[]>(`${this.tenantPath(id)}/users/links`);
+  }
+  disableUser(id: string, username: string) {
+    return this.api.post<UserLink>(`${this.tenantPath(id)}/users/${encodeURIComponent(username)}/disable`, {});
   }
   private tenantPath(id: string) { return `/api/v1/tenants/${encodeURIComponent(id)}`; }
 }

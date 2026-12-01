@@ -36,19 +36,32 @@ namespace {{ model.names.namespace }}.Platform.Tenancy.Controllers;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class TenantUsersController(
     CognitoUserProvisioningService provisioning,
+    ITenantUserSyncService userSync,
     ILogger<TenantUsersController> logger) : ControllerBase
 {
     [HttpGet]
     public Task<IActionResult> ListAsync(Guid tenantId, [FromQuery] string? nextToken, CancellationToken cancellationToken) =>
         ExecuteAsync(async token => Ok(await provisioning.ListAsync(tenantId, nextToken, token)), cancellationToken);
 
+    /// <summary>The Frappe link status of each tenant user. The admin screen shows it next to the Cognito user.</summary>
+    [HttpGet("links")]
+    public Task<IActionResult> LinksAsync(Guid tenantId, CancellationToken cancellationToken) =>
+        ExecuteAsync(async token => Ok(await userSync.ListAsync(tenantId, token)), cancellationToken);
+
     [HttpPost]
     public Task<IActionResult> InviteAsync(Guid tenantId, InviteUserRequest request, CancellationToken cancellationToken) =>
         ExecuteAsync(async token =>
         {
             var user = await provisioning.InviteAsync(tenantId, request.Email ?? "", Actor, token);
+            // The Frappe user is created in the same step, limited to the tenant's Company. A failure is recorded on the link.
+            await userSync.RecordInviteAsync(tenantId, user.Username, token);
             return StatusCode(user.AlreadyExists ? 200 : 201, user);
         }, cancellationToken);
+
+    /// <summary>Disables the user in Cognito and in Frappe. The record is kept.</summary>
+    [HttpPost("{username}/disable")]
+    public Task<IActionResult> DisableAsync(Guid tenantId, string username, CancellationToken cancellationToken) =>
+        ExecuteAsync(async token => Ok(await userSync.DisableAsync(tenantId, username, token)), cancellationToken);
 
     [HttpPost("resend-invitation")]
     public Task<IActionResult> ResendAsync(Guid tenantId, ResendInvitationRequest request, CancellationToken cancellationToken) =>

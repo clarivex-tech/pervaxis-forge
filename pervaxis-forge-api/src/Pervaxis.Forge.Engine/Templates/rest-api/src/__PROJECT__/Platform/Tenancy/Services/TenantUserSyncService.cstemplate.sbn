@@ -1,0 +1,207 @@
+{{ if model.manifest.tenant_ready }}
+using Amazon.CognitoIdentityProvider;
+using Amazon.CognitoIdentityProvider.Model;
+using Amazon.Runtime;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using {{ model.names.namespace }}.Platform.Data;
+using {{ model.names.namespace }}.Platform.Models.Configuration;
+using {{ model.names.namespace }}.Data.Tenancy;
+{{- if model.manifest.frappe != null }}
+using Pervaxis.Genesis.Integrations.Frappe.Contracts;
+using Pervaxis.Genesis.Integrations.Frappe.Exceptions;
+{{- end }}
+
+namespace {{ model.names.namespace }}.Platform.Tenancy.Services;
+
+/// <summary>A tenant user's link to Frappe, as returned by the admin API.</summary>
+public sealed record PlatformUserSummary(string Username, string Status, string? FrappeUser, string? LastError, DateTimeOffset UpdatedAt);
+
+/// <summary>
+/// Keeps a tenant user's Frappe user in step with the Cognito user. Invites and disables happen through the admin screen only.
+/// </summary>
+public interface ITenantUserSyncService
+{
+    /// <summary>Lists the tenant's user links.</summary>
+    Task<IReadOnlyList<PlatformUserSummary>> ListAsync(Guid tenantId, CancellationToken cancellationToken = default);
+
+    /// <summary>Creates the Frappe user for an invited Cognito user, limited to the tenant's Company. The result is <c>active</c> or <c>failed</c>.</summary>
+    Task<PlatformUserSummary> RecordInviteAsync(Guid tenantId, string username, CancellationToken cancellationToken = default);
+
+    /// <summary>Disables the user in Cognito and in Frappe. The record is kept. The result is <c>disabled</c> or <c>failed</c>.</summary>
+    Task<PlatformUserSummary> DisableAsync(Guid tenantId, string username, CancellationToken cancellationToken = default);
+}
+
+/// <inheritdoc />
+public sealed class TenantUserSyncService : ITenantUserSyncService
+{
+    private readonly {{ model.names.dot_net_class_name }}DbContext _dbContext;
+    private readonly IAmazonCognitoIdentityProvider _cognito;
+    private readonly ForgeProvisioningOptions _settings;
+{{- if model.manifest.frappe != null }}
+    private readonly IFrappeClient _frappe;
+{{- end }}
+
+    /// <summary>Initializes a new instance of the <see cref="TenantUserSyncService"/> class.</summary>
+    public TenantUserSyncService(
+        {{ model.names.dot_net_class_name }}DbContext dbContext,
+        IAmazonCognitoIdentityProvider cognito,
+        IOptions<ForgeProvisioningOptions> options{{ if model.manifest.frappe != null }},
+        IFrappeClient frappe{{ end }})
+    {
+        _dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
+        _cognito = cognito ?? throw new ArgumentNullException(nameof(cognito));
+        _settings = options?.Value ?? throw new ArgumentNullException(nameof(options));
+{{- if model.manifest.frappe != null }}
+        _frappe = frappe ?? throw new ArgumentNullException(nameof(frappe));
+{{- end }}
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<PlatformUserSummary>> ListAsync(Guid tenantId, CancellationToken cancellationToken = default)
+    {
+        var links = await _dbContext.Set<PlatformUserLink>().AsNoTracking()
+            .Where(link => link.TenantId == tenantId)
+            .OrderBy(link => link.Username)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return links.Select(ToSummary).ToList();
+    }
+
+    /// <inheritdoc />
+    public async Task<PlatformUserSummary> RecordInviteAsync(Guid tenantId, string username, CancellationToken cancellationToken = default)
+    {
+        var link = await UpsertAsync(tenantId, username, cancellationToken).ConfigureAwait(false);
+        link.Status = PlatformUserLinkStatus.Pending;
+        link.LastError = null;
+
+        var companyName = await _dbContext.Set<TenantCompanyLink>().AsNoTracking()
+            .Where(company => company.TenantId == tenantId)
+            .Select(company => company.CompanyName)
+            .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+
+        await CreateFrappeUserAsync(link, companyName, cancellationToken).ConfigureAwait(false);
+        link.UpdatedAt = DateTimeOffset.UtcNow;
+        await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return ToSummary(link);
+    }
+
+    /// <inheritdoc />
+    public async Task<PlatformUserSummary> DisableAsync(Guid tenantId, string username, CancellationToken cancellationToken = default)
+    {
+        var link = await _dbContext.Set<PlatformUserLink>()
+            .FirstOrDefaultAsync(candidate => candidate.TenantId == tenantId && candidate.Username == username, cancellationToken).ConfigureAwait(false)
+            ?? throw new InvalidOperationException("No user link exists for this tenant user.");
+
+        try
+        {
+            await _cognito.AdminDisableUserAsync(new AdminDisableUserRequest
+            {
+                UserPoolId = _settings.UserPoolId,
+                Username = username,
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        catch (AmazonServiceException exception)
+        {
+            Mark(link, PlatformUserLinkStatus.Failed, $"Cognito refused to disable the user: {exception.ErrorCode}.");
+            await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            return ToSummary(link);
+        }
+
+        await DisableFrappeUserAsync(link, cancellationToken).ConfigureAwait(false);
+        await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return ToSummary(link);
+    }
+
+    private async Task<PlatformUserLink> UpsertAsync(Guid tenantId, string username, CancellationToken cancellationToken)
+    {
+        var existing = await _dbContext.Set<PlatformUserLink>()
+            .FirstOrDefaultAsync(candidate => candidate.TenantId == tenantId && candidate.Username == username, cancellationToken).ConfigureAwait(false);
+        if (existing is not null)
+            return existing;
+
+        var now = DateTimeOffset.UtcNow;
+        var link = new PlatformUserLink { TenantId = tenantId, Username = username, CreatedAt = now, UpdatedAt = now };
+        _dbContext.Set<PlatformUserLink>().Add(link);
+        return link;
+    }
+
+    private async Task CreateFrappeUserAsync(PlatformUserLink link, string? companyName, CancellationToken cancellationToken)
+    {
+{{- if model.manifest.frappe != null }}
+        if (string.IsNullOrEmpty(companyName))
+        {
+            Mark(link, PlatformUserLinkStatus.Failed, "This tenant has no Frappe Company yet. Set its Company first.");
+            return;
+        }
+
+        try
+        {
+            await _frappe.CreateDocumentAsync<object>("User", new
+            {
+                doctype = "User",
+                email = link.Username,
+                first_name = link.Username.Split('@')[0],
+                enabled = 1,
+                send_welcome_email = 0,
+            }, cancellationToken).ConfigureAwait(false);
+
+            // The user only sees their own tenant's Company.
+            await _frappe.CreateDocumentAsync<object>("User Permission", new
+            {
+                doctype = "User Permission",
+                user = link.Username,
+                allow = "Company",
+                for_value = companyName,
+            }, cancellationToken).ConfigureAwait(false);
+
+            link.FrappeUser = link.Username;
+            Mark(link, PlatformUserLinkStatus.Active, null);
+        }
+        catch (Exception exception) when (exception is FrappeApiException or FrappeUnavailableException)
+        {
+            // Keep the reason, never the response body or credentials. The admin can retry.
+            Mark(link, PlatformUserLinkStatus.Failed, Truncate(exception.Message));
+        }
+{{- else }}
+        Mark(link, PlatformUserLinkStatus.Failed, "Frappe is not configured for this service.");
+        await Task.CompletedTask.ConfigureAwait(false);
+{{- end }}
+    }
+
+    private async Task DisableFrappeUserAsync(PlatformUserLink link, CancellationToken cancellationToken)
+    {
+{{- if model.manifest.frappe != null }}
+        if (string.IsNullOrEmpty(link.FrappeUser))
+        {
+            Mark(link, PlatformUserLinkStatus.Disabled, null);
+            return;
+        }
+
+        try
+        {
+            await _frappe.UpdateDocumentAsync<object>("User", link.FrappeUser, new { enabled = 0 }, cancellationToken).ConfigureAwait(false);
+            Mark(link, PlatformUserLinkStatus.Disabled, null);
+        }
+        catch (Exception exception) when (exception is FrappeApiException or FrappeUnavailableException)
+        {
+            Mark(link, PlatformUserLinkStatus.Failed, Truncate(exception.Message));
+        }
+{{- else }}
+        Mark(link, PlatformUserLinkStatus.Disabled, null);
+        await Task.CompletedTask.ConfigureAwait(false);
+{{- end }}
+    }
+
+    private static void Mark(PlatformUserLink link, string status, string? error)
+    {
+        link.Status = status;
+        link.LastError = error;
+        link.UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    private static string Truncate(string message) => message.Length > 2000 ? message[..2000] : message;
+
+    private static PlatformUserSummary ToSummary(PlatformUserLink link) =>
+        new(link.Username, link.Status, link.FrappeUser, link.LastError, link.UpdatedAt);
+}
+{{ end }}
