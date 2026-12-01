@@ -1,0 +1,53 @@
+{{ if model.manifest.tenant_ready }}
+using Pervaxis.Core.Data.EntityFrameworkCore;
+
+namespace {{ model.names.namespace }}.Data.Tenancy;
+
+/// <summary>
+/// Links a tenant user (their Cognito username, which is the email) to the Frappe user created for them.
+/// Platform code. Users are invited and disabled only through the admin screen.
+/// </summary>
+/// <remarks>
+/// Shared by all tenants, because the Cognito user pool is shared. A user belongs to one tenant, so the tenant is part of the key.
+/// </remarks>
+[SharedEntity]
+public sealed class PlatformUserLink
+{
+    /// <summary>The tenant the user belongs to.</summary>
+    public Guid TenantId { get; set; }
+
+    /// <summary>The Cognito username, which is the user's email address.</summary>
+    public string Username { get; set; } = string.Empty;
+
+    /// <summary>The Frappe user name. Null until the Frappe user is created.</summary>
+    public string? FrappeUser { get; set; }
+
+    /// <summary>The status: <c>pending</c>, <c>active</c>, <c>disabled</c> or <c>failed</c>. See <see cref="PlatformUserLinkStatus"/>.</summary>
+    public string Status { get; set; } = PlatformUserLinkStatus.Pending;
+
+    /// <summary>The last error when <see cref="Status"/> is <c>failed</c>. Never contains credentials.</summary>
+    public string? LastError { get; set; }
+
+    /// <summary>When the link was created.</summary>
+    public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>When the link was last changed.</summary>
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>The allowed values of <see cref="PlatformUserLink.Status"/>.</summary>
+public static class PlatformUserLinkStatus
+{
+    /// <summary>The Cognito user exists and the Frappe user is not confirmed yet.</summary>
+    public const string Pending = "pending";
+
+    /// <summary>The Cognito user and the Frappe user both exist, and the user can sign in.</summary>
+    public const string Active = "active";
+
+    /// <summary>The user is disabled in Cognito and in Frappe. The record is kept.</summary>
+    public const string Disabled = "disabled";
+
+    /// <summary>Creating or disabling the Frappe user failed. Retry from the admin screen.</summary>
+    public const string Failed = "failed";
+}
+{{ end }}

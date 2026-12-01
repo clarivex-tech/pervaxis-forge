@@ -206,6 +206,7 @@ public static class ForgeHost
         builder.Services.AddScoped<ITenantManagementService, TenantManagementService>();
         builder.Services.AddScoped<ITenantCompanyLinkService, TenantCompanyLinkService>();
         builder.Services.AddScoped<IPlatformRoleService, PlatformRoleService>();
+        builder.Services.AddScoped<ITenantUserSyncService, TenantUserSyncService>();
         builder.Services.AddOptions<ForgeProvisioningOptions>()
             .BindConfiguration("Forge:Provisioning")
             .Validate(options => !options.Enabled ||
