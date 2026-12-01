@@ -1,0 +1,50 @@
+{{ if model.web_admin_layout && model.angular_cognito_enabled }}
+<{{ model.manifest.component_prefix }}-settings-navigation>
+<section class="roles" aria-labelledby="roles-title" [attr.aria-busy]="busy()">
+  <header class="page-heading">
+    <p class="eyebrow">PLATFORM ADMINISTRATION</p>
+    <h1 id="roles-title">Roles</h1>
+    <p class="muted">A role is created in Cognito and in Frappe together. Use the same name in both places.</p>
+  </header>
+
+  @if (message()) { <p class="notice" role="status"><span [textContent]="message()"></span></p> }
+  @if (error()) { <p class="error-panel" role="alert"><span [textContent]="error()"></span></p> }
+
+  <section class="panel" aria-labelledby="create-role-title">
+    <h2 id="create-role-title">Create role</h2>
+    <p class="muted">2 to 64 lowercase letters, digits or hyphens, starting with a letter. Example: loan-officer.</p>
+    <form class="inline-form" (ngSubmit)="createRole()">
+      <div class="field">
+        <label for="role-name">Role name</label>
+        <input pInputText id="role-name" name="roleName" [(ngModel)]="newRoleName" maxlength="64" required [disabled]="busy()" />
+      </div>
+      <p-button type="submit" label="Create role" icon="pi pi-plus" [disabled]="busy() || !newRoleName.trim()" />
+    </form>
+  </section>
+
+  <section class="panel" aria-labelledby="role-list-title">
+    <h2 id="role-list-title">Roles</h2>
+    @if (roles().length === 0) {
+      <p class="empty-state">No roles yet. Create the first one above.</p>
+    } @else {
+      <ul class="role-list" aria-label="Roles">
+        @for (role of roles(); track role.name) {
+          <li class="role-card">
+            <div class="role-main">
+              <h3 [textContent]="role.name"></h3>
+              @if (role.lastError) { <p class="muted role-error" [textContent]="role.lastError"></p> }
+            </div>
+            <div class="role-actions">
+              <p-tag [value]="statusLabel(role.status)" [severity]="role.status === 'active' ? 'success' : role.status === 'failed' ? 'danger' : 'warn'" />
+              @if (role.status !== 'active') {
+                <p-button label="Retry" icon="pi pi-refresh" [outlined]="true" [disabled]="busy()" (onClick)="retry(role)" />
+              }
+            </div>
+          </li>
+        }
+      </ul>
+    }
+  </section>
+</section>
+</{{ model.manifest.component_prefix }}-settings-navigation>
+{{ end }}

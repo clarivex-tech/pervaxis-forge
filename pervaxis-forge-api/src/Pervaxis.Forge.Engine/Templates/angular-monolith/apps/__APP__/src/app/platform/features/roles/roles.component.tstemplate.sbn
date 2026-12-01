@@ -1,0 +1,103 @@
+{{ if model.web_admin_layout && model.angular_cognito_enabled }}
+/**
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+
+import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { FormsModule } from '@angular/forms';
+import { firstValueFrom } from 'rxjs';
+import { ButtonModule } from 'primeng/button';
+import { InputTextModule } from 'primeng/inputtext';
+import { TagModule } from 'primeng/tag';
+import { SettingsNavigationComponent } from '../settings/settings-navigation.component';
+import { AdministrationService, PlatformRole } from '../administration/administration.service';
+
+/**
+ * Platform roles. Creating a role creates its Cognito group and its Frappe Role together. A failed role can be retried.
+ * The backend enforces that only platform admins can use this screen.
+ */
+@Component({
+  selector: '{{ model.manifest.component_prefix }}-roles',
+  standalone: true,
+  imports: [FormsModule, ButtonModule, InputTextModule, TagModule, SettingsNavigationComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './roles.component.html',
+  styleUrl: './roles.component.scss',
+})
+export class RolesComponent implements OnInit {
+  private readonly api = inject(AdministrationService);
+
+  readonly roles = signal<readonly PlatformRole[]>([]);
+  readonly busy = signal(false);
+  readonly error = signal<string | null>(null);
+  readonly message = signal<string | null>(null);
+  newRoleName = '';
+
+  ngOnInit(): void {
+    void this.load();
+  }
+
+  async load(): Promise<void> {
+    await this.run(async () => this.roles.set(await firstValueFrom(this.api.listRoles())));
+  }
+
+  async createRole(): Promise<void> {
+    const name = this.newRoleName.trim();
+    if (!name) return;
+    await this.run(async () => {
+      const role = await firstValueFrom(this.api.createRole(name));
+      this.newRoleName = '';
+      this.reportStatus(role);
+      await this.load();
+    });
+  }
+
+  async retry(role: PlatformRole): Promise<void> {
+    await this.run(async () => {
+      const updated = await firstValueFrom(this.api.retryRole(role.name));
+      this.reportStatus(updated);
+      await this.load();
+    });
+  }
+
+  statusLabel(status: string): string {
+    return status === 'active' ? 'Active' : status === 'failed' ? 'Failed' : 'Pending';
+  }
+
+  private reportStatus(role: PlatformRole): void {
+    this.message.set(role.status === 'active'
+      ? `Role "${role.name}" is active in Cognito and Frappe.`
+      : `Role "${role.name}" is ${role.status}: ${role.lastError ?? 'no details'}`);
+  }
+
+  private async run(action: () => Promise<void>): Promise<void> {
+    this.busy.set(true);
+    this.error.set(null);
+    this.message.set(null);
+    try {
+      await action();
+    } catch (failure) {
+      this.error.set(failure instanceof HttpErrorResponse
+        ? (failure.error?.detail ?? failure.error?.title ?? 'The role request failed. Try again.')
+        : 'The role request failed. Try again.');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+}
+{{ end }}
