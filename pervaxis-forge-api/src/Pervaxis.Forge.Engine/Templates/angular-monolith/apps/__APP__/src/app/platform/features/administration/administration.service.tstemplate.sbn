@@ -45,6 +45,9 @@ export class AdministrationService {
   private readonly api = inject(ApiService);
   listTenants() { return this.api.get<readonly TenantSummary[]>('/api/v1/tenants'); }
   createTenant(name: string) { return this.api.post<TenantSummary>('/api/v1/tenants', { name }); }
+  companyLink(id: string) {
+    return this.api.get<{ companyName: string; status: string; lastError: string | null }>(`${this.tenantPath(id)}/company-link`);
+  }
   renameTenant(id: string, name: string) { return this.api.patch<TenantSummary>(this.tenantPath(id), { name }); }
   changeStatus(id: string, action: 'suspend' | 'reactivate' | 'offboard') {
     return this.api.post<TenantSummary>(`${this.tenantPath(id)}/${action}`, {});

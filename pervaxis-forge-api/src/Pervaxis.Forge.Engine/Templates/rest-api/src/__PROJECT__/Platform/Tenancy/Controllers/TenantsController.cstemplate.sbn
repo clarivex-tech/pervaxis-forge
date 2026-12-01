@@ -45,10 +45,12 @@ namespace {{ model.names.namespace }}.Platform.Tenancy.Controllers;
 public sealed class TenantsController : ControllerBase
 {
     private readonly ITenantManagementService _tenants;
+    private readonly ITenantCompanyLinkService _companyLinks;
 
-    public TenantsController(ITenantManagementService tenants)
+    public TenantsController(ITenantManagementService tenants, ITenantCompanyLinkService companyLinks)
     {
         _tenants = tenants;
+        _companyLinks = companyLinks;
     }
 
     [HttpGet]
@@ -73,6 +75,10 @@ public sealed class TenantsController : ControllerBase
         var result = await _tenants.CreateAsync(request?.Name ?? string.Empty, cancellationToken);
         if (!result.Succeeded)
             return ToProblem(result);
+
+        // The tenant's Frappe Company is created in the same step. A Company failure does not undo the tenant:
+        // the link is recorded as failed with the reason, and the admin screen shows it.
+        await _companyLinks.SetCompanyAsync(result.Tenant!.Id, result.Tenant.Name, cancellationToken);
 
         return Created($"api/v1/tenants/{result.Tenant!.Id}", result.Tenant);
     }

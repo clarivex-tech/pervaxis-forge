@@ -58,6 +58,45 @@ namespace {{ model.names.namespace }}.Data.Migrations
                             UpdatedAt = new DateTimeOffset(new DateTime({{ model.default_tenant_seeded_year }}, {{ model.default_tenant_seeded_month }}, {{ model.default_tenant_seeded_day }}, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0))
                         });
                 });
+
+            modelBuilder.Entity("{{ model.names.namespace }}.Data.Tenancy.TenantCompanyLink", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CompanyName")
+                        .IsRequired()
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("TenantId");
+
+                    b.HasIndex("CompanyName")
+                        .IsUnique();
+
+                    b.HasOne("{{ model.names.namespace }}.Data.Tenancy.Tenant", null)
+                        .WithOne()
+                        .HasForeignKey("{{ model.names.namespace }}.Data.Tenancy.TenantCompanyLink", "TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.ToTable("tenant_company_links", (string)null);
+                });
 {{- for module in model.selected_modules }}{{ if module.display_name == "Entitlements" }}
             modelBuilder.Entity("Pervaxis.Genesis.Entitlements.RoleFeatureGrant", b =>
                 {

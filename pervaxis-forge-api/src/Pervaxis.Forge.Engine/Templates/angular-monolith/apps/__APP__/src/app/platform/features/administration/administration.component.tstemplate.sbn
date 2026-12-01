@@ -111,8 +111,19 @@ export class AdministrationComponent {
       this.tenants.update(items => [...items, tenant]); this.selected.set(tenant);
       this.tenantName = tenant.name; this.newTenantName = '';
       this.users.set([]); this.nextToken.set(null); this.usersLoaded.set(false);
-      this.message.set('Tenant created. You can now invite its users.');
+      this.message.set(`Tenant created. You can now invite its users.${await this.companyStatus(tenant.id)}`);
     });
+  }
+  /** Reads the tenant's Frappe Company link after creation, so the admin sees whether the Company was made. */
+  private async companyStatus(tenantId: string): Promise<string> {
+    try {
+      const link = await firstValueFrom(this.api.companyLink(tenantId));
+      return link.status === 'active'
+        ? ` Frappe Company "${link.companyName}" is active.`
+        : ` Frappe Company is ${link.status}: ${link.lastError ?? 'no details'}`;
+    } catch {
+      return ' The Frappe Company status could not be read. Check the tenant details.';
+    }
   }
   async rename(): Promise<void> {
     const tenant = this.selected(); const name = this.tenantName.trim();
