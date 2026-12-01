@@ -54,7 +54,8 @@ public sealed class TenantUsersController(
         {
             var user = await provisioning.InviteAsync(tenantId, request.Email ?? "", Actor, token);
             // The Frappe user is created in the same step, limited to the tenant's Company. A failure is recorded on the link.
-            await userSync.RecordInviteAsync(tenantId, user.Username, token);
+            // Cognito's username can be the subject ID, so Frappe gets the invited email instead.
+            await userSync.RecordInviteAsync(tenantId, user.Username, user.Email ?? request.Email ?? user.Username, token);
             return StatusCode(user.AlreadyExists ? 200 : 201, user);
         }, cancellationToken);
 
