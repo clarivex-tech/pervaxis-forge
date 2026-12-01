@@ -30,7 +30,7 @@ import { SettingsNavigationComponent } from '../settings/settings-navigation.com
 {{ end }}
 import { HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
-import { AdministrationService, ProvisionedUser, TenantSummary } from './administration.service';
+import { AdministrationService, ProvisionedUser, TenantSummary, UserLink } from './administration.service';
 import { SessionStateRegistry } from '../../core/auth/session-state';
 
 @Component({
@@ -63,6 +63,7 @@ export class AdministrationComponent {
 {{ end }}
   readonly selected = signal<TenantSummary | null>(null);
   readonly users = signal<readonly ProvisionedUser[]>([]);
+  readonly links = signal<readonly UserLink[]>([]);
   readonly nextToken = signal<string | null>(null);
   readonly busy = signal(false);
   readonly error = signal('');
@@ -154,6 +155,26 @@ export class AdministrationComponent {
         return [...new Map(combined.map(user => [user.username, user])).values()];
       });
       this.nextToken.set(page.nextToken); this.usersLoaded.set(true);
+      await this.loadLinks(tenant.id);
+    });
+  }
+  /** The Frappe link of a tenant user, or undefined when none is recorded yet. */
+  linkFor(username: string): UserLink | undefined {
+    return this.links().find(link => link.username === username);
+  }
+  private async loadLinks(tenantId: string): Promise<void> {
+    try {
+      this.links.set(await firstValueFrom(this.api.userLinks(tenantId)));
+    } catch {
+      this.links.set([]);
+    }
+  }
+  async disable(user: ProvisionedUser): Promise<void> {
+    const tenant = this.selected(); if (!tenant) return;
+    await this.run(async current => {
+      await firstValueFrom(this.api.disableUser(tenant.id, user.username));
+      if (current()) await this.loadLinks(tenant.id);
+      this.message.set(`${user.email ?? user.username} is disabled in Cognito and Frappe.`);
     });
   }
   async invite(): Promise<void> {
