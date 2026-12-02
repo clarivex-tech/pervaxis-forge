@@ -152,6 +152,47 @@ No live AWS deployment or Bedrock model was available during source verification
 
 ### A0 Final Verification Status
 
+### DynamoDB Atomic-Counter Blocker
+
+**Exact blocker**
+
+- AWS credentials and CLI access work:
+  - default identity: account `198452822669`, user `anand-clarivex-admin`;
+  - Pervaxis nonprod profile: account `801290477300`, region `us-east-1`.
+- No DynamoDB tables were found in `us-east-1` for either the default identity or `pervaxis-nonprod`.
+- The Genesis usage project has only `MonthlyUsageRules` and unit tests; it has no DynamoDB provider, AWS SDK dependency, `ITenantUsageLedger` implementation, or atomic `UpdateItem`/transaction implementation.
+- Therefore the A0 concurrency check is blocked by missing implementation and missing table, not by AWS CLI credentials.
+
+**Smallest runtime test**
+
+1. Create or provision the usage table once.
+2. Seed a tenant/month/meter row with `limit = 10`, `used = 8`, `reserved = 0`.
+3. Start two `ReserveAsync("ai.chat.tokens", 2)` calls concurrently for the same current tenant and month.
+4. One call succeeds and the other throws `UsageLimitExceededException`.
+5. Verify the winning row has `used = 8`, `reserved = 2`, and the losing row remains unchanged.
+6. Commit the winner with `actualUnits = 1`; verify `used = 9`, `reserved = 0`.
+7. Release a separate hold of 2 after failure; verify `reserved = 0` and `used` is unchanged.
+
+**Atomic DynamoDB shape**
+
+- Use `UpdateItem` with a conditional expression, or `TransactWriteItems`:
+  - `SET reserved = reserved + :units`
+  - condition `used + reserved + :units <= monthlyLimit`.
+- Commit: subtract reservation, add actual usage atomically.
+- Release: subtract the reservation atomically.
+- Expiry: reservations need a TTL or cleanup state so expired holds are excluded or removed by DynamoDB TTL.
+
+**Table request if created**
+
+- Account: `801290477300`
+- Region: `us-east-1`
+- Proposed table name: `pervaxis-tenant-usage`
+- Proposed keys:
+  - partition key `tenantId` (String)
+  - sort key `meterMonth` (String), for example `ai.chat.tokens#2026-12`
+- Billing: on-demand
+- TTL attribute: `expiresAt`
+
 | Verification item | Source result | Implementation status |
 |---|---|---|
 | Usage reserve/commit/release contract | `ITenantUsageLedger` and `UsageReservation` exist in Core 1.9.0; tenant is implicit and not passed. | API shape confirmed. Atomic DynamoDB reserve/commit/release rules, expiry cleanup, failure handling, and over-limit concurrency remain blocked on Genesis implementation/tests. |
