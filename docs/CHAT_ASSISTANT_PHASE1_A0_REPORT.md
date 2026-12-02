@@ -154,14 +154,15 @@ No live AWS deployment or Bedrock model was available during source verification
 
 ### DynamoDB Atomic-Counter Blocker
 
-**Exact blocker**
+**Verified blocker and probe result**
 
 - AWS credentials and CLI access work:
   - default identity: account `198452822669`, user `anand-clarivex-admin`;
   - Pervaxis nonprod profile: account `801290477300`, region `us-east-1`.
-- No DynamoDB tables were found in `us-east-1` for either the default identity or `pervaxis-nonprod`.
-- The Genesis usage project has only `MonthlyUsageRules` and unit tests; it has no DynamoDB provider, AWS SDK dependency, `ITenantUsageLedger` implementation, or atomic `UpdateItem`/transaction implementation.
-- Therefore the A0 concurrency check is blocked by missing implementation and missing table, not by AWS CLI credentials.
+- The table `pervaxis-tenant-usage` is now active in `us-east-1`, account `801290477300`, with on-demand billing and TTL `expiresAt`.
+- The Genesis usage project has only `MonthlyUsageRules` and unit tests; it has no DynamoDB provider or `ITenantUsageLedger` implementation.
+- A direct optimistic concurrency probe passed: two concurrent 2-unit holds against 8 used of 10 units produced exactly one `Success` and one `UsageLimitExceededException`.
+- Final state after the probe: `used = 8`, `reserved = 2`, `monthlyLimit = 10`.
 
 **Smallest runtime test**
 
@@ -175,14 +176,15 @@ No live AWS deployment or Bedrock model was available during source verification
 
 **Atomic DynamoDB shape**
 
-- Use `UpdateItem` with a conditional expression, or `TransactWriteItems`:
-  - `SET reserved = reserved + :units`
-  - condition `used + reserved + :units <= monthlyLimit`.
+- Read the item and compute `newUsed` and `newReserved` in application code.
+- Write the new totals with a condition that stored `used` and `reserved` still equal the values read.
+- A condition failure means a concurrent change occurred: read again and retry up to three attempts.
+- Do not use DynamoDB arithmetic between stored numeric attributes in a condition expression.
 - Commit: subtract reservation, add actual usage atomically.
 - Release: subtract the reservation atomically.
 - Expiry: reservations need a TTL or cleanup state so expired holds are excluded or removed by DynamoDB TTL.
 
-**Table request if created**
+**Created table**
 
 - Account: `801290477300`
 - Region: `us-east-1`
