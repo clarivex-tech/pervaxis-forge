@@ -1,0 +1,127 @@
+# Pervaxis AI Chat Assistant - Phase I A0 Verification Report
+
+**Branch:** `feature/chat-assistant-phase1-part1`
+**Status:** Source verification complete; runtime deployment checks remain blocked
+
+## A0.1 IAIAssistant Streaming, Tools, and Guardrails
+
+**Verdict:** Not supported by the existing abstraction.
+
+- `IAIAssistant` exposes text, embedding, and image generation only.
+- `GenerateTextAsync` is synchronous from the caller's perspective and provides no streaming callback or event stream.
+- The Bedrock provider calls `InvokeModelAsync`, not `ConverseStream`.
+- Tool definitions and Bedrock Guardrail attachment are not exposed by `IAIAssistant`.
+
+**Implementation decision:**
+- Build an independent `IChatModelClient` in Phase I Part 1.
+- Use a deterministic stub implementation for all non-Bedrock development.
+- Implement direct Bedrock Runtime integration in Phase I Part 2.
+
+## A0.2 IAuditLogger Persistence
+
+**Verdict:** `IAuditLogger` is available, but the current implementation is not durable.
+
+- Core defines `IAuditLogger.LogAsync(AuditEntry, CancellationToken)`.
+- `ImmutableAuditLogger` stores entries in an in-memory `ImmutableAuditTrail` with hash chaining.
+- Source comments state that durable persistence requires a DynamoDB write-through or CloudTrail forwarding adapter.
+
+**Implementation decision:**
+- Phase I chat must use `IAuditLogger`.
+- It must also implement a failure policy that does not permit writes if audit persistence fails.
+- The chat implementation must not add `chat_audit`.
+- Durable delivery remains an unresolved platform work item unless the selected runtime implementation persists the audit trail.
+
+## A0.3 Calling-User JWT Forwarding
+
+**Verdict:** Confirmed in Forge source.
+
+- `JwtPropagationMiddleware` extracts the incoming Bearer token.
+- `JwtPropagationHandler` assigns the same Bearer token to `IForgeInternalHttpClient` requests.
+- The internal client registration includes both correlation and JWT propagation handlers.
+
+**Implementation decision:**
+- Use `IForgeInternalHttpClient` for every downstream print API call.
+- Add regression tests proving that no service-account or API-key fallback is used.
+- Never persist or log the token.
+
+## A0.4 Tenant Switch
+
+**Verdict:** Genesis FeatureFlags supports tenant-scoped evaluation.
+
+- FeatureFlags AWS has a tenant `TenantFilter`.
+- Evaluation requires a resolved `ITenantContext`.
+- Unresolved tenant context fails closed.
+- State tracking and metric tags are tenant-scoped.
+- The Entitlements module is also available, but its semantics are role-feature oriented rather than a plain tenant chat switch.
+
+**Implementation decision:**
+- Use Genesis FeatureFlags.AWS with flag key `chat.enabled` for Phase I.
+- Reuse Entitlements only if explicit add-on entitlement behavior is required later.
+
+## A0.5 In-Process OpenAPI Generation
+
+**Verdict:** Technically supported by ASP.NET Core and Swashbuckle, but the hosting print must be verified.
+
+- Swagger UI middleware is optional and independently gated.
+- `AddEndpointsApiExplorer` and `AddSwaggerGen` can coexist with Swagger UI disabled.
+- `ISwaggerProvider.GetSwaggerAsync(documentName, host, basePath)` is the standard in-process route.
+
+**Implementation decision:**
+- Resolve `ISwaggerProvider` from DI after application startup.
+- Do not fetch `/swagger`.
+- Add a startup/build test that disables Swagger and still generates chat tools.
+
+## A0.6 Tenant and User Identity
+
+**Verdict:** Tenant and user contracts are available and claims-based resolution is required.
+
+- Core exposes `ITenantContext`.
+- Core exposes `ICurrentUserContext`.
+- The chat specification's `IUserContext` should be mapped to `ICurrentUserContext`.
+- Generated print tenancy tests prohibit caller-supplied `X-Tenant-ID` from overriding signed claims.
+
+**Implementation decision:**
+- Read tenant and user only from `ITenantContext` and `ICurrentUserContext`.
+- Reject unresolved identities.
+- Ignore all identity fields in model output and tool arguments.
+
+## A0.7 SSE Hosting Path
+
+**Verdict:** Not verified.
+
+- Forge source includes Lambda hosting support.
+- It also enables response compression and output caching.
+- No chat route exists yet, and no hosting integration test proves SSE through the deployed path.
+
+**Required before live chat:**
+- Test ECS/ALB or API Gateway/Lambda with `POST /api/v1/chat/messages`.
+- Verify chunked SSE remains unbuffered.
+- Exclude chat routes from compression and output caching.
+- Confirm Lambda response streaming support for the chosen deployment mode.
+
+## A0.8 Minimum Genesis Version
+
+**Verdict:** Existing package cache is available, but chat-specific APIs are not all published.
+
+- FeatureFlags, Idempotency, Entitlements, and AIAssistance packages exist in current local package cache.
+- Current Forge uses Genesis 3.6.0 for Entitlements and 3.8.0 as the latest resolved package in the package cache.
+- `IAIAssistant` in the source abstraction has no streaming or tool-use API.
+
+**Implementation decision:**
+- Do not infer a chat minimum Genesis version yet.
+- Treat direct Bedrock Runtime integration as the Phase I Part 2 model path.
+- Add the minimum package/version check only after package APIs are confirmed in the release branch.
+
+## Blocked Items
+
+No live AWS deployment or Bedrock model was available during source verification. Therefore these remain blocked:
+
+- `ConverseStream` and tool-use support on the selected Bedrock model.
+- Guardrail streaming/chunk-check behavior with tool use.
+- SSE end-to-end hosting behavior.
+- Durable `IAuditLogger` implementation in a real print.
+- Final minimum Genesis and Bedrock package versions.
+
+## Coding Gate
+
+Per the approved scope, implementation should not begin until this A0 report is accepted. The source-level findings are sufficient to proceed with Part 1 interface stubs and deterministic tests only when runtime assumptions are explicitly accepted.
