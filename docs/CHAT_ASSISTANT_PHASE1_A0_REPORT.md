@@ -150,6 +150,30 @@ No live AWS deployment or Bedrock model was available during source verification
 
 ## Coding Gate
 
+### A0 Final Verification Status
+
+| Verification item | Source result | Implementation status |
+|---|---|---|
+| Usage reserve/commit/release contract | `ITenantUsageLedger` and `UsageReservation` exist in Core 1.9.0; tenant is implicit and not passed. | API shape confirmed. Atomic DynamoDB reserve/commit/release rules, expiry cleanup, failure handling, and over-limit concurrency remain blocked on Genesis implementation/tests. |
+| Tenant feature switch | Core `ITenantFeatureFlags` and Genesis tenant filter exist. | Confirmed that chat may read `chat.enabled` through the tenant context. Runtime backend-gate test and default-off configuration remain required. |
+| Tenant context | `ClaimsTenantResolver` reads the authenticated principal and never consults request headers. | Confirmed. Domain and Chat must use `ITenantContext`/`ICurrentUserContext`; no tenant parameter or model/request tenant field may be accepted. |
+| Stub model | `IChatModelClient` and a deterministic dummy implementation are planned; no source implementation exists yet in this branch. | No Bedrock call is permitted in Part I. Stub must return a stable response and pass endpoint/tool tests only. |
+
+**Rules to confirm once Genesis ledger implementation exists**
+
+- Reserve: hold estimated units atomically; reject the call when the monthly limit would be exceeded; make no Bedrock or downstream call after failure.
+- Commit: record actual units and release unused reserved units; commit is the only path that adds actual usage.
+- Release: restore the full hold after model failure or pre-model failure; never count the released hold as actual usage.
+- Expiry: expired holds no longer constrain quota; tests must prove concurrent and failed calls do not leave permanent quota consumption.
+- Fail closed: ledger or audit outage prevents chat execution; no request fails open.
+
+**Stub model test report**
+
+- The stub is not a Bedrock implementation.
+- It must not call AWS, require a model ID, or expose live model configuration.
+- It should support deterministic text and tool-call responses for endpoint, confirmation, injection, tenant-isolation, and limit tests.
+- KB remains behind `IKnowledgeRetriever`; the Part I implementation returns no passages.
+
 For Part I, tenant identity is sourced only from the verified-token platform tenant context.
 Domain and Chat code must not accept tenant ID parameters or read tenant identity from request
 fields or model text. Usage limits, feature-switch evaluation, conversation state, and audit
