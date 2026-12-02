@@ -38,6 +38,7 @@ using {{ model.names.namespace }}.Platform.Tenancy;
 using {{ model.names.namespace }}.Platform.Infrastructure.Outbox;
 {{- end }}
 using {{ model.names.namespace }}.Platform.Models.Configuration;
+using {{ model.names.namespace }}.Domains.Chat;
 {{- for module in model.selected_modules }}{{ if module.display_name == "Entitlements" }}
 using {{ module.package_name }};
 {{- else }}
@@ -303,6 +304,7 @@ public static class ForgeHost
                 Version = "v1",
                 Description = "Versioned REST API for the {{ model.manifest.product }} {{ model.manifest.service_name }} service.",
             });
+            options.OperationFilter<ChatEnabledOperationFilter>();
         });
         builder.Services.AddHealthChecks();
 
