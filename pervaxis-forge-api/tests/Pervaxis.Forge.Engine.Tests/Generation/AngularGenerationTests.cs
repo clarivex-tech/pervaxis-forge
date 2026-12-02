@@ -144,7 +144,69 @@ public class AngularGenerationTests
         var zipBytes = await generator.GenerateAsync(manifest, "AWS");
 
         using var archive = new ZipArchive(new MemoryStream(zipBytes), ZipArchiveMode.Read);
-        archive.Entries.Select(e => e.FullName).Should().Contain("manifest.json");
+        var entries = archive.Entries.Select(e => e.FullName).ToList();
+        entries.Should().Contain("manifest.json");
+        Assert.DoesNotContain(entries, path => path.Contains("/platform/chat/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task GenerateAsync_MonolithicWebIncludesAuthenticatedPervaxisChat()
+    {
+        var manifest = new ForgeManifest
+        {
+            Product = "clarivolt",
+            VerticalSlug = "clarivolt",
+            ServiceName = "claims-web",
+            ServiceType = ServiceType.Monolithic,
+            AngularAuth = TestTenancy.AngularAuth,
+            ComponentPrefix = "clv",
+            CloudProvider = "AWS",
+            UiTargets = ["web"],
+        };
+
+        using var archive = new ZipArchive(new MemoryStream(await generator.GenerateAsync(manifest, "AWS")));
+        var entries = archive.Entries.Select(entry => entry.FullName).ToList();
+        Assert.Contains("apps/claims-web/src/app/platform/chat/chat-api.service.ts", entries);
+        Assert.Contains("apps/claims-web/src/app/platform/chat/chat-launcher.component.ts", entries);
+        Assert.Contains("apps/claims-web/src/app/platform/chat/chat-panel.component.ts", entries);
+
+        using var packageReader = new StreamReader(archive.GetEntry("package.json")!.Open());
+        var packageJson = await packageReader.ReadToEndAsync();
+        Assert.Contains("\"deep-chat\": \"2.5.1\"", packageJson, StringComparison.Ordinal);
+
+        using var shellReader = new StreamReader(archive.GetEntry("apps/claims-web/src/app/platform/shell/app.component.html")!.Open());
+        var shell = await shellReader.ReadToEndAsync();
+        Assert.Contains("@if (auth.isAuthenticated())", shell, StringComparison.Ordinal);
+        Assert.Contains("<clv-chat-launcher />", shell, StringComparison.Ordinal);
+
+        using var chatReader = new StreamReader(archive.GetEntry("apps/claims-web/src/app/platform/chat/chat-api.service.ts")!.Open());
+        var chatService = await chatReader.ReadToEndAsync();
+        Assert.Contains("isApiRequest", chatService, StringComparison.Ordinal);
+        Assert.Contains("getAccessToken()", chatService, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GenerateAsync_MonolithicCombinedTargetsDoNotIncludeWebChat()
+    {
+        var manifest = new ForgeManifest
+        {
+            Product = "clarivolt",
+            VerticalSlug = "clarivolt",
+            ServiceName = "claims-mobile",
+            ServiceType = ServiceType.Monolithic,
+            AngularAuth = TestTenancy.AngularAuth,
+            ComponentPrefix = "clv",
+            CloudProvider = "AWS",
+            UiTargets = ["web", "mobile"],
+        };
+
+        using var archive = new ZipArchive(new MemoryStream(await generator.GenerateAsync(manifest, "AWS")));
+        var entries = archive.Entries.Select(entry => entry.FullName).ToList();
+        Assert.DoesNotContain(entries, path => path.Contains("/platform/chat/", StringComparison.Ordinal));
+
+        using var packageReader = new StreamReader(archive.GetEntry("package.json")!.Open());
+        var packageJson = await packageReader.ReadToEndAsync();
+        Assert.DoesNotContain("deep-chat", packageJson, StringComparison.Ordinal);
     }
 
     [Fact]

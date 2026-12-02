@@ -637,6 +637,16 @@ Route: `/verticals/:slug/generate`
 - Angular Microfrontend template (9 `.sbn` files) in Engine project
 - Integration test: Clarivolt Shell + 3 MFEs builds and runs
 
+### 5.6 Current Monolithic Web Chat
+
+New Angular Monolithic prints targeting web include an optional Pervaxis Assistant launcher, styled with the generated Pervaxis theme tokens. The widget gets its access token from the generated Cognito `AuthService` and sends it only to the configured API destination.
+
+- Chat remains disabled by default and uses the existing `/api/v1/chat` configuration and SSE message contract.
+- The generated backend remains on its stub model and "nothing found" knowledge retriever; this UI does not make live Bedrock or Knowledge Base calls.
+- The integration is limited to web-only Monolithic prints. Angular Shell, Ionic, and combined web/mobile output keep their existing behavior.
+- Confirmation cards remain out of scope until the backend event contract is agreed.
+- The generated API remains pinned to `Pervaxis.Genesis.Usage.AWS` 4.0.5. Upgrade to 4.0.7 and register its reclaim timer only after 4.0.7 is published on NuGet; 4.0.6 does not include reclaim support.
+
 ---
 
 ## 6. UI/UX Specifications

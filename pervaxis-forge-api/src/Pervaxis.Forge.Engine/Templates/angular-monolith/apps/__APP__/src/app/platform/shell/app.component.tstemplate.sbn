@@ -163,6 +163,9 @@ import { AuthService } from '../core/auth/auth.service';
 import { SessionStateRegistry } from '../core/auth/session-state';
 {{ end }}
 {{ end }}
+{{ if model.web_admin_layout }}
+import { ChatLauncherComponent } from '../chat/chat-launcher.component';
+{{ end }}
 /**
  * Root application component.
  *
@@ -182,7 +185,7 @@ import { SessionStateRegistry } from '../core/auth/session-state';
 {{ if model.manifest.ui_targets | array.contains "mobile" }}
   imports: [IonApp, IonRouterOutlet, IonProgressBar, IonToast, IonAlert],
 {{ else }}
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, NgTemplateOutlet, DrawerModule, ToolbarModule, ButtonModule, AvatarModule, MenuModule, RippleModule],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, NgTemplateOutlet, DrawerModule, ToolbarModule, ButtonModule, AvatarModule, MenuModule, RippleModule{{ if model.web_admin_layout }}, ChatLauncherComponent{{ end }}],
 {{ end }}
   templateUrl: './app.component.html',
   styleUrls: ['./app.component.scss'],
