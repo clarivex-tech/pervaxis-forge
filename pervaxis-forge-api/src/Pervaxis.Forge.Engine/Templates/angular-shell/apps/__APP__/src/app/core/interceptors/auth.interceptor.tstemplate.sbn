@@ -17,7 +17,8 @@
  */
 
 import { HttpInterceptorFn } from '@angular/common/http';
-import { inject } from '@angular/core';
+
+import { getAccessToken } from '../auth/access-token';
 
 /**
  * Auth token interceptor.
@@ -30,9 +31,7 @@ import { inject } from '@angular/core';
  * logic below with your own AuthService injection.
  */
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
-  // CanvasAuthModule exposes the token via sessionStorage after login.
-  // This is the integration point — Canvas handles the full OAuth flow.
-  const token = sessionStorage.getItem('canvas_access_token');
+  const token = getAccessToken();
 
   if (token) {
     const cloned = req.clone({

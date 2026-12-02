@@ -1,0 +1,172 @@
+import {
+  AfterViewInit,
+  ChangeDetectionStrategy,
+  Component,
+  CUSTOM_ELEMENTS_SCHEMA,
+  ElementRef,
+  EventEmitter,
+  OnDestroy,
+  Output,
+  ViewChild,
+} from '@angular/core';
+import type { DeepChat } from 'deep-chat';
+
+import { ChatApiError, ChatApiService } from './chat-api.service';
+
+type DeepChatHandler = NonNullable<NonNullable<DeepChat['connect']>['handler']>;
+
+@Component({
+  selector: '{{ model.manifest.component_prefix }}-chat-panel',
+  standalone: true,
+  schemas: [CUSTOM_ELEMENTS_SCHEMA],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <section class="chat-panel" role="dialog" aria-modal="true" aria-label="Pervaxis assistant">
+      <header class="chat-header">
+        <div>
+          <h2>Assistant</h2>
+          <p>Answers are provided by your service assistant.</p>
+        </div>
+        <button type="button" class="close-button" aria-label="Close chat" (click)="close.emit()">
+          &times;
+        </button>
+      </header>
+      <deep-chat #chat class="chat-widget"></deep-chat>
+    </section>
+  `,
+  styles: [
+    `
+      :host {
+        display: block;
+        height: 100%;
+      }
+
+      .chat-panel {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        overflow: hidden;
+        border: 1px solid var(--pvx-color-border);
+        border-radius: var(--pvx-border-radius-lg);
+        background: var(--pvx-color-background);
+        box-shadow: 0 12px 40px rgb(32 33 36 / 20%);
+      }
+
+      .chat-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 1rem 1.25rem;
+        border-bottom: 1px solid var(--pvx-color-border);
+      }
+
+      .chat-header h2 {
+        margin: 0;
+        color: var(--pvx-color-text);
+        font-size: 1rem;
+      }
+
+      .chat-header p {
+        margin: 0.25rem 0 0;
+        color: var(--pvx-color-text-secondary);
+        font-size: 0.8125rem;
+      }
+
+      .close-button {
+        border: 0;
+        background: transparent;
+        color: var(--pvx-color-text-secondary);
+        cursor: pointer;
+        font-size: 1.5rem;
+        line-height: 1;
+      }
+
+      .chat-widget {
+        display: block;
+        flex: 1;
+        min-height: 0;
+      }
+    `,
+  ],
+})
+export class ChatPanelComponent implements AfterViewInit, OnDestroy {
+  @ViewChild('chat', { static: true }) private chatElement!: ElementRef<DeepChat>;
+  @Output() readonly close = new EventEmitter<void>();
+
+  private readonly conversationId = crypto.randomUUID();
+  private destroyed = false;
+  private activeController: AbortController | null = null;
+
+  constructor(private readonly chatApi: ChatApiService) {}
+
+  async ngAfterViewInit(): Promise<void> {
+    await import('deep-chat');
+    if (this.destroyed) {
+      return;
+    }
+    this.chatElement.nativeElement.connect = { handler: this.handleMessage };
+    this.chatElement.nativeElement.focusInput();
+  }
+
+  ngOnDestroy(): void {
+    this.destroyed = true;
+    this.activeController?.abort();
+  }
+
+  private readonly handleMessage: DeepChatHandler = async (body: unknown, signals) => {
+    const message = latestUserMessage(body);
+    if (!message) {
+      await signals.onResponse({ error: 'Enter a text message to start chatting.' });
+      return;
+    }
+
+    const controller = new AbortController();
+    this.activeController = controller;
+    signals.stopClicked.listener = () => controller.abort();
+    signals.onOpen();
+    try {
+      await this.chatApi.sendMessage(
+        this.conversationId,
+        message,
+        async (text) => signals.onResponse({ text }),
+        controller.signal
+      );
+    } catch (error) {
+      await signals.onResponse({ error: errorMessage(error) });
+    } finally {
+      this.activeController = null;
+      signals.stopClicked.listener = () => undefined;
+      signals.onClose();
+    }
+  };
+}
+
+function latestUserMessage(body: unknown): string | null {
+  if (!isRecord(body) || !Array.isArray(body['messages'])) {
+    return null;
+  }
+
+  const messages = body['messages'];
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (isRecord(message) && message['role'] === 'user' && typeof message['text'] === 'string') {
+      return message['text'].trim() || null;
+    }
+  }
+  return null;
+}
+
+function errorMessage(error: unknown): string {
+  if (error instanceof ChatApiError) {
+    return error.message;
+  }
+  if (error instanceof Error && error.name === 'AbortError') {
+    return 'The chat request was cancelled.';
+  }
+  return error instanceof Error ? error.message : 'The chat request failed unexpectedly.';
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}

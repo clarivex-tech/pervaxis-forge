@@ -19,11 +19,18 @@
 import { TestBed } from '@angular/core/testing';
 import { RouterModule } from '@angular/router';
 import { AppComponent } from './app.component';
+import { ChatApiService } from './chat/chat-api.service';
 
 describe('AppComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [AppComponent, RouterModule.forRoot([])],
+      providers: [
+        {
+          provide: ChatApiService,
+          useValue: { getConfig: async () => ({ enabled: false }) },
+        },
+      ],
     }).compileComponents();
   });
 

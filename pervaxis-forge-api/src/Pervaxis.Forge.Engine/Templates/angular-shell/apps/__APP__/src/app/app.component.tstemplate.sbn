@@ -18,12 +18,16 @@
 
 import { Component, ChangeDetectionStrategy } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
+import { ChatLauncherComponent } from './chat/chat-launcher.component';
 
 @Component({
   selector: '{{ model.manifest.component_prefix }}-root',
   standalone: true,
-  imports: [RouterOutlet],
+  imports: [RouterOutlet, ChatLauncherComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<router-outlet />`
+  template: `
+    <router-outlet />
+    <{{ model.manifest.component_prefix }}-chat-launcher />
+  `
 })
 export class AppComponent {}

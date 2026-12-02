@@ -54,11 +54,27 @@ public class AngularGenerationTests
         entries.Should().Contain("apps/matr-shell/src/app/app.config.ts");
         entries.Should().Contain("apps/matr-shell/src/app/app.component.ts");
         entries.Should().Contain("apps/matr-shell/src/app/app.routes.ts");
+        entries.Should().Contain("apps/matr-shell/src/app/chat/chat-api.service.ts");
+        entries.Should().Contain("apps/matr-shell/src/app/chat/chat-launcher.component.ts");
+        entries.Should().Contain("apps/matr-shell/src/app/chat/chat-panel.component.ts");
 
         using var configStream = new StreamReader(archive.GetEntry("apps/matr-shell/src/app/app.config.ts")!.Open());
         var configContent = await configStream.ReadToEndAsync();
         configContent.Should().Contain("CanvasNavigationModule");
         configContent.Should().Contain("@pervaxis/canvas-navigation");
+
+        using var packageStream = new StreamReader(archive.GetEntry("package.json")!.Open());
+        var packageContent = await packageStream.ReadToEndAsync();
+        packageContent.Should().Contain("\"deep-chat\": \"2.5.1\"");
+
+        using var launcherStream = new StreamReader(archive.GetEntry("apps/matr-shell/src/app/chat/chat-launcher.component.ts")!.Open());
+        var launcherContent = await launcherStream.ReadToEndAsync();
+        launcherContent.Should().Contain("@defer (when isOpen())");
+
+        using var componentStream = new StreamReader(archive.GetEntry("apps/matr-shell/src/app/chat/chat-panel.component.ts")!.Open());
+        var componentContent = await componentStream.ReadToEndAsync();
+        componentContent.Should().Contain("import('deep-chat')");
+        componentContent.Should().Contain("sendMessage");
     }
 
     [Fact]
@@ -148,7 +164,23 @@ public class AngularGenerationTests
         var zipBytes = await generator.GenerateAsync(manifest, "AWS");
 
         using var archive = new ZipArchive(new MemoryStream(zipBytes), ZipArchiveMode.Read);
-        archive.Entries.Select(e => e.FullName).Should().Contain("manifest.json");
+        var entries = archive.Entries.Select(e => e.FullName).ToList();
+        entries.Should().Contain("manifest.json");
+        entries.Should().Contain("src/app/features/chat/chat-api.service.ts");
+        entries.Should().Contain("src/app/features/chat/chat-page.component.ts");
+
+        using var packageStream = new StreamReader(archive.GetEntry("package.json")!.Open());
+        var packageContent = await packageStream.ReadToEndAsync();
+        packageContent.Should().NotContain("deep-chat");
+
+        using var chatPageStream = new StreamReader(archive.GetEntry("src/app/features/chat/chat-page.component.ts")!.Open());
+        var chatPageContent = await chatPageStream.ReadToEndAsync();
+        chatPageContent.Should().Contain("<ion-textarea");
+        chatPageContent.Should().NotContain("<deep-chat");
+
+        using var appTsConfigStream = new StreamReader(archive.GetEntry("tsconfig.app.json")!.Open());
+        var appTsConfigContent = await appTsConfigStream.ReadToEndAsync();
+        appTsConfigContent.Should().Contain("\"exclude\": [\"src/**/*.spec.ts\"]");
     }
 
     [Fact]
