@@ -17,6 +17,7 @@
  */
 
 using System.IO.Compression;
+using System.Diagnostics;
 using Pervaxis.Forge.Engine.Generation;
 using Pervaxis.Forge.Engine.Manifest;
 using Xunit;
@@ -65,5 +66,65 @@ public sealed class ChatAssistantGenerationTests
 
         var host = files.Single(file => file.Key.EndsWith("/Platform/Hosting/ForgeHost.cs", StringComparison.Ordinal)).Value;
         Assert.Contains("options.OperationFilter<ChatEnabledOperationFilter>()", host, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RestPrint_ChatFoundationCompiles()
+    {
+        var manifest = new ForgeManifest
+        {
+            Product = "loans",
+            VerticalSlug = "lending",
+            ServiceName = "loan-api-service",
+            ServiceType = ServiceType.RestApi,
+            ComponentPrefix = "loan",
+            CloudProvider = "AWS",
+            MultiTenancy = true,
+            InitialTenantId = TestTenancy.InitialTenantId,
+            Cognito = TestTenancy.Cognito,
+            Database = new DatabaseConfig { Engine = "PostgreSQL", Name = "loans" },
+        };
+
+        var root = Path.Combine(Path.GetTempPath(), "forge-chat-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(root);
+        try
+        {
+            using var zip = new ZipArchive(new MemoryStream(await new PrintGenerator().GenerateAsync(manifest, "AWS")));
+            zip.ExtractToDirectory(root);
+            await Run(root, "build", "--verbosity", "minimal");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static async Task Run(string directory, params string[] arguments)
+    {
+        var start = new ProcessStartInfo("dotnet")
+        {
+            WorkingDirectory = directory,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (var argument in arguments)
+            start.ArgumentList.Add(argument);
+
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        try
+        {
+            await process.WaitForExitAsync(timeout.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            process.Kill(entireProcessTree: true);
+            throw;
+        }
+        Assert.True(process.ExitCode == 0, await output + "\n" + await error);
     }
 }

@@ -114,6 +114,32 @@
 
 ## Blocked Items
 
+### A0 Usage Reservation and Adjustment Contract
+
+**Verdict:** No settled Core or Genesis usage-meter contract exists in the source tree.
+
+- Core/Genesis expose AI invocation token metadata, but no monthly tenant reservation interface.
+- No atomic reserve, adjust-to-actual, limit-read, or 80-percent-warning contract was found.
+- DynamoDB usage persistence exists for other features, but chat-specific semantics are not defined.
+
+**Coding gate:**
+- Do not add chat code that directly models monthly usage through a provisional Bedrock-specific implementation.
+- Before usage code depends on a contract, Core/Genesis must provide a stable abstraction equivalent to:
+  - reserve estimated input/output capacity atomically;
+  - reject when the remaining tenant limit is insufficient;
+  - adjust reserved usage to actual usage;
+  - read monthly usage and the tenant limit;
+  - fail closed on store failure.
+
+### A0 Tenant Feature-Switch Contract
+
+**Verdict:** Tenant feature switching is available through both Core and Genesis contracts.
+
+- Core provides `ITenantFeatureFlags.IsEnabledAsync(TenantId, featureFlag, ...)`.
+- Genesis FeatureFlags AWS implements tenant-scoped evaluation and fails closed for unresolved tenants.
+- `chat.enabled` defaults off and is evaluated with the resolved tenant context.
+- Entitlements are a separate role/grant contract and are not required for the primary tenant-level switch.
+
 No live AWS deployment or Bedrock model was available during source verification. Therefore these remain blocked:
 
 - `ConverseStream` and tool-use support on the selected Bedrock model.
