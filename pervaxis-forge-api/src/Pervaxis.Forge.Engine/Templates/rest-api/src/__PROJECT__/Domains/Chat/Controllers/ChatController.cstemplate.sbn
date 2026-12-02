@@ -1,0 +1,86 @@
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+
+using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
+using {{ model.names.namespace }}.Domains.Chat.Contracts;
+using {{ model.names.namespace }}.Domains.Chat.Models.Configuration;
+using {{ model.names.namespace }}.Domains.Chat.Services;
+
+namespace {{ model.names.namespace }}.Domains.Chat.Controllers;
+
+[ApiController]
+[Authorize]
+[Route("api/v1/chat")]
+public sealed class ChatController(
+    IOptions<ChatOptions> options,
+    IChatModelClient modelClient,
+    IKnowledgeRetriever knowledgeRetriever) : ControllerBase
+{
+    [HttpGet("config")]
+    public ActionResult<ChatConfigResponse> GetConfig()
+    {
+        var chat = options.Value;
+        return Ok(new ChatConfigResponse(
+            chat.Enabled,
+            chat.ProductName,
+            Warning: false,
+            chat.DefaultMonthlyTokenLimit));
+    }
+
+    [HttpPost("messages")]
+    [Produces("text/event-stream")]
+    public async Task SendMessage(
+        [FromBody] ChatMessageRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!options.Value.Enabled)
+        {
+            HttpContext.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(request.ConversationId) ||
+            string.IsNullOrWhiteSpace(request.Message))
+        {
+            HttpContext.Response.StatusCode = StatusCodes.Status400BadRequest;
+            return;
+        }
+
+        await knowledgeRetriever.RetrieveAsync(
+            request.Message,
+            cancellationToken);
+
+        var response = await modelClient.SendAsync(
+            new ChatModelRequest(
+                request.ConversationId,
+                request.Message,
+                [],
+                []),
+            cancellationToken);
+
+        HttpContext.Response.Headers.CacheControl = "no-store";
+        HttpContext.Response.ContentType = "text/event-stream";
+        await HttpContext.Response.WriteAsync(
+            "data: " + JsonSerializer.Serialize(new { text = response.Text }) + "\n\n",
+            cancellationToken);
+        await HttpContext.Response.WriteAsync("data: [DONE]\n\n", cancellationToken);
+    }
+}

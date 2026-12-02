@@ -8,6 +8,36 @@
 
 ---
 
+## 2026-12-02 — Generated chat UI in Shell and Ionic prints
+
+**Branch:** `feature/chat-assistant-phase1-part1`. Commit and PR to `develop` are authorized.
+
+Added a lazy-loaded Deep Chat launcher and streaming panel to generated Angular Shell prints, and a guarded, text-only `/chat` page to generated Ionic prints. Both use the generated authenticated chat config/messages endpoints and SSE text response; the Angular Shell reuses a shared access-token helper in its interceptor and chat service. The Ionic app TypeScript config now excludes spec files from the production build, with a generation assertion covering that behavior.
+
+Verification: all 13 `AngularGenerationTests` passed. The generated Angular Shell production build passed after `npm install --legacy-peer-deps`; ordinary install encounters an existing Nx/Angular peer conflict (`@nx/angular` 21.6.11 vs. `ng-packagr` 21.2.7). The generated Ionic production build passed normally, with an initial-bundle budget warning (685.76 kB vs. 500 kB). `git diff --check` passed.
+
+Confirmation cards remain out of scope until the backend exposes a confirmation event contract. The backend still emits stubbed text; no live Bedrock/Knowledge Base calls or AWS operations were made. Live-model/A0 gates are unchanged.
+
+---
+
+## 2026-12-02 — Genesis usage reclamation release gate
+
+The Genesis abandoned-usage reclaimer is merged, per user confirmation, but Forge still references `Pervaxis.Genesis.Usage.AWS` 4.0.5. The NuGet flat-container index did not list 4.0.6 when checked. Version 4.0.5 does not include the merged job, so the abandoned-hold blocker remains for Forge.
+
+**Next when 4.0.6 is published:** update the generated package version, register the reclaimer on a timer using the released API, and add/verify tests for scheduled cleanup and failure behavior. Keep live Bedrock calls blocked until that integration and remaining A0 checks pass. No code change or AWS probe was made for this correction.
+
+---
+
+## 2026-12-02 — Genesis Usage AWS 4.0.5 host wiring
+
+**Branch:** `feature/chat-assistant-phase1-part1`. No commit or push had been made when this entry was recorded.
+
+Added `Pervaxis.Genesis.Usage.AWS` 4.0.5 to generated tenant-ready AWS REST prints using central package management. The generated host registers the DynamoDB client and calls `AddGenesisDynamoDbUsage` with the `Usage` configuration section. Generated settings provide table `pervaxis-tenant-usage` and a positive `ai.chat.tokens` monthly limit of 1. Core dependencies are pinned to 1.9.0 for this provider; generated service projects do not directly reference `Pervaxis.Core.Abstractions`.
+
+Extended generation tests to verify the generated JSON, package/version selection, host registration, and absence of the direct Core Abstractions reference. Both focused generation tests passed, including a build of the rendered print. Updated the A0 report: the Genesis concurrency probe passed, but abandoned reservation reclamation remains a hard gate. No model or Knowledge Base integration was added; generated chat remains stub-only. No AWS usage probe was rerun.
+
+---
+
 ## 2026-11-20 — Workspace PostgreSQL provider casing
 
 **Branch:** `feature/api-workspace-provider-casing`, isolated from fetched develop `867cae6`. Documentation work remains on its separate branch. No commit/push authorized.

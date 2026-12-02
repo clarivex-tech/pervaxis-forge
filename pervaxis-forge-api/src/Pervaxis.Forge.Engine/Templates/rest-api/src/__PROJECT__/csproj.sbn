@@ -52,6 +52,9 @@
     <PackageReference Include="Pervaxis.Core.MultiTenancy" />
     <PackageReference Include="Pervaxis.Core.Data.EntityFrameworkCore" />
 {{- end }}
+{{- if model.manifest.tenant_ready && model.cloud_provider == "AWS" }}
+    <PackageReference Include="Pervaxis.Genesis.Usage.AWS" />
+{{- end }}
     <PackageReference Include="Asp.Versioning.Http" />
     <PackageReference Include="Asp.Versioning.Mvc.ApiExplorer" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />

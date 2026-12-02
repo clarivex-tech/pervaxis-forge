@@ -6,6 +6,24 @@
     }
   },
   "AllowedHosts": "*",
+  "Chat": {
+    "Enabled": false,
+    "ProductName": "{{ model.manifest.product }}",
+    "MaxHistoryTurns": 10,
+    "MaxToolCallsPerTurn": 5,
+    "ConversationTtlHours": 24,
+    "PendingActionTtlMinutes": 15,
+    "DefaultMonthlyTokenLimit": 1,
+    "WarnAtPercent": 80
+  },
+{{- if model.manifest.tenant_ready && model.cloud_provider == "AWS" }}
+  "Usage": {
+    "TableName": "pervaxis-tenant-usage",
+    "MonthlyLimits": {
+      "ai.chat.tokens": 1
+    }
+  },
+{{- end }}
 {{ if model.manifest.observability == null || model.manifest.observability.serilog_enabled }}
   "Serilog": {
     "MinimumLevel": {
