@@ -51,6 +51,9 @@ public sealed class CognitoUserProvisioningService(
         return new ProvisionedUserPage(users, page.PaginationToken);
     }
 
+    /// <summary>The display name for an invited user, taken from the part of the email before the @.</summary>
+    private static string DisplayNameFrom(string email) => email.Split('@')[0].Replace('.', ' ').Replace('_', ' ');
+
     public async Task<ProvisionedUser> InviteAsync(Guid tenantId, string email, string actor, CancellationToken cancellationToken)
     {
         await RequireTenantAsync(tenantId, true, cancellationToken);
@@ -73,6 +76,7 @@ public sealed class CognitoUserProvisioningService(
                 [
                     new AttributeType { Name = "email", Value = email },
                     new AttributeType { Name = "custom:tenant_id", Value = tenantId.ToString("D") },
+                    new AttributeType { Name = "name", Value = DisplayNameFrom(email) },
                 ],
             }, cancellationToken);
             var user = response.User ?? throw new ProvisioningException(503, "Creation outcome is unknown. Retry with the same email.");

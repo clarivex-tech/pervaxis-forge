@@ -140,7 +140,8 @@ public sealed class TenantUserSyncService : ITenantUserSyncService
             {
                 doctype = "User",
                 email,
-                first_name = email.Split('@')[0],
+                first_name = DisplayNameFrom(email),
+                full_name = DisplayNameFrom(email),
                 enabled = 1,
                 send_welcome_email = 0,
             }, cancellationToken).ConfigureAwait(false);
@@ -191,6 +192,9 @@ public sealed class TenantUserSyncService : ITenantUserSyncService
         await Task.CompletedTask.ConfigureAwait(false);
 {{- end }}
     }
+
+    /// <summary>The display name for an invited user, taken from the part of the email before the @.</summary>
+    private static string DisplayNameFrom(string email) => email.Split('@')[0].Replace('.', ' ').Replace('_', ' ');
 
     private static void Mark(PlatformUserLink link, string status, string? error)
     {
