@@ -116,20 +116,20 @@
 
 ### A0 Usage Reservation and Adjustment Contract
 
-**Verdict:** No settled Core or Genesis usage-meter contract exists in the source tree.
+**Verdict:** Core now provides `ITenantUsageLedger` and `UsageReservation`.
 
-- Core/Genesis expose AI invocation token metadata, but no monthly tenant reservation interface.
-- No atomic reserve, adjust-to-actual, limit-read, or 80-percent-warning contract was found.
-- DynamoDB usage persistence exists for other features, but chat-specific semantics are not defined.
+- The tenant is never passed to the ledger; it comes from verified `ITenantContext`.
+- `ReserveAsync(meter, units)` atomically holds capacity for the current tenant.
+- `CommitAsync(reservation, actualUnits)` records actual usage and releases unused units.
+- `ReleaseAsync(reservation)` releases the whole hold after failure.
+- `UsageLimitExceededException` is the over-limit result.
 
-**Coding gate:**
-- Do not add chat code that directly models monthly usage through a provisional Bedrock-specific implementation.
-- Before usage code depends on a contract, Core/Genesis must provide a stable abstraction equivalent to:
-  - reserve estimated input/output capacity atomically;
-  - reject when the remaining tenant limit is insufficient;
-  - adjust reserved usage to actual usage;
-  - read monthly usage and the tenant limit;
-  - fail closed on store failure.
+**A0 verification still required:**
+- Confirm the ledger implementation is atomic in DynamoDB.
+- Confirm reserve, commit, release, expiry, and concurrent-instance behavior.
+- Confirm failures fail closed and do not permit Bedrock or downstream work.
+- Confirm the ledger implementation and version available in generated REST prints.
+- Confirm the warning/usage read contract, if separate from the ledger, is available.
 
 ### A0 Tenant Feature-Switch Contract
 
