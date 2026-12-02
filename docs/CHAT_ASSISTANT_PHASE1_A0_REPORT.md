@@ -150,4 +150,10 @@ No live AWS deployment or Bedrock model was available during source verification
 
 ## Coding Gate
 
+For Part I, tenant identity is sourced only from the verified-token platform tenant context.
+Domain and Chat code must not accept tenant ID parameters or read tenant identity from request
+fields or model text. Usage limits, feature-switch evaluation, conversation state, and audit
+records must all derive tenant identity from the platform tenant context. Bedrock-specific details
+remain deferred to Phase I Part II.
+
 Per the approved scope, implementation should not begin until this A0 report is accepted. The source-level findings are sufficient to proceed with Part 1 interface stubs and deterministic tests only when runtime assumptions are explicitly accepted.
