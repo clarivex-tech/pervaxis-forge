@@ -1,0 +1,75 @@
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+
+using System.Text.Json;
+
+namespace {{ model.names.namespace }}.Domains.Chat.Tools;
+
+/// <summary>Strict readers for model-supplied tool arguments. Anything unexpected is rejected, never coerced.</summary>
+public static class ChatToolArguments
+{
+    /// <summary>Rejects anything that is not a JSON object, and any property not in <paramref name="allowed"/>.</summary>
+    public static void EnsureOnlyKnownProperties(JsonElement arguments, params string[] allowed)
+    {
+        if (arguments.ValueKind != JsonValueKind.Object)
+        {
+            throw new ChatToolRejectedException("Tool arguments must be a JSON object.");
+        }
+
+        foreach (var property in arguments.EnumerateObject())
+        {
+            if (Array.IndexOf(allowed, property.Name) < 0)
+            {
+                throw new ChatToolRejectedException($"Unexpected tool argument '{property.Name}'.");
+            }
+        }
+    }
+
+    /// <summary>Reads an optional integer in the inclusive range, or returns <paramref name="defaultValue"/> when absent.</summary>
+    public static int OptionalInt(JsonElement arguments, string name, int minimum, int maximum, int defaultValue)
+    {
+        if (!arguments.TryGetProperty(name, out var value))
+        {
+            return defaultValue;
+        }
+
+        if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var number))
+        {
+            throw new ChatToolRejectedException($"Tool argument '{name}' must be a whole number.");
+        }
+
+        if (number < minimum || number > maximum)
+        {
+            throw new ChatToolRejectedException($"Tool argument '{name}' must be between {minimum} and {maximum}.");
+        }
+
+        return number;
+    }
+
+    /// <summary>Reads a required GUID string.</summary>
+    public static Guid RequiredGuid(JsonElement arguments, string name)
+    {
+        if (!arguments.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.String
+            || !Guid.TryParse(value.GetString(), out var guid))
+        {
+            throw new ChatToolRejectedException($"Tool argument '{name}' must be a GUID string.");
+        }
+
+        return guid;
+    }
+}

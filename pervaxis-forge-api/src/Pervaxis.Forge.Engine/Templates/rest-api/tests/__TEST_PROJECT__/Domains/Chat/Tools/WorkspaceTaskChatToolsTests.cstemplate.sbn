@@ -1,0 +1,120 @@
+{{ if model.workspace_tasks_enabled }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+
+using System.Text.Json;
+using Moq;
+using {{ model.names.namespace }}.Domains.Chat.Tools;
+using Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Contracts.Requests;
+using Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Contracts.Responses;
+using Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Services;
+using Xunit;
+
+namespace {{ model.names.test_project_name }}.Domains.Chat.Tools;
+
+public sealed class WorkspaceTaskChatToolsTests
+{
+    [Fact]
+    public async Task ListWorkspaceTasks_CallsTheDomainServiceAndOmitsDescriptions()
+    {
+        var service = new Mock<IWorkspaceTaskService>(MockBehavior.Strict);
+        service.Setup(tasks => tasks.ListAsync(
+                It.Is<ListWorkspaceTasksRequest>(request => request.Page == 2 && request.PageSize == 5),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new WorkspaceTaskPageResponse
+            {
+                Items = [NewTask(Guid.Parse("00000000-0000-0000-0000-000000000001"))],
+                Page = 2,
+                PageSize = 5,
+                HasMore = false,
+            });
+        var executor = new ChatToolExecutor([new WorkspaceTaskChatTools.ListWorkspaceTasks(service.Object)]);
+
+        var result = await executor.ExecuteAsync("ListWorkspaceTasks", new Dictionary<string, object?> { ["page"] = 2, ["pageSize"] = 5 });
+
+        var json = JsonSerializer.Serialize(result);
+        Assert.Contains("\"title\"", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret description", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"version\"", json, StringComparison.Ordinal);
+        service.VerifyAll();
+    }
+
+    [Fact]
+    public async Task ListWorkspaceTasks_RejectsOutOfRangeArgumentsWithoutCallingTheService()
+    {
+        var service = new Mock<IWorkspaceTaskService>(MockBehavior.Strict);
+        var executor = new ChatToolExecutor([new WorkspaceTaskChatTools.ListWorkspaceTasks(service.Object)]);
+
+        await Assert.ThrowsAsync<ChatToolRejectedException>(() =>
+            executor.ExecuteAsync("ListWorkspaceTasks", new Dictionary<string, object?> { ["pageSize"] = 1000 }));
+        await Assert.ThrowsAsync<ChatToolRejectedException>(() =>
+            executor.ExecuteAsync("ListWorkspaceTasks", new Dictionary<string, object?> { ["tenantId"] = "other" }));
+    }
+
+    [Fact]
+    public async Task GetWorkspaceTask_ReportsNotFoundWhenTheServiceHasNoTask()
+    {
+        var id = Guid.NewGuid();
+        var service = new Mock<IWorkspaceTaskService>(MockBehavior.Strict);
+        service.Setup(tasks => tasks.GetAsync(id, It.IsAny<CancellationToken>())).ReturnsAsync((WorkspaceTaskResponse?)null);
+        var executor = new ChatToolExecutor([new WorkspaceTaskChatTools.GetWorkspaceTask(service.Object)]);
+
+        var result = await executor.ExecuteAsync("GetWorkspaceTask", new Dictionary<string, object?> { ["id"] = id.ToString("D") });
+
+        Assert.Contains("\"found\":false", JsonSerializer.Serialize(result), StringComparison.Ordinal);
+        service.VerifyAll();
+    }
+
+    [Fact]
+    public async Task GetWorkspaceTask_RejectsInvalidIdsWithoutCallingTheService()
+    {
+        var service = new Mock<IWorkspaceTaskService>(MockBehavior.Strict);
+        var executor = new ChatToolExecutor([new WorkspaceTaskChatTools.GetWorkspaceTask(service.Object)]);
+
+        await Assert.ThrowsAsync<ChatToolRejectedException>(() =>
+            executor.ExecuteAsync("GetWorkspaceTask", new Dictionary<string, object?> { ["id"] = "not-a-guid" }));
+        await Assert.ThrowsAsync<ChatToolRejectedException>(() =>
+            executor.ExecuteAsync("GetWorkspaceTask", new Dictionary<string, object?> { ["id"] = Guid.NewGuid().ToString("D"), ["tenantId"] = "other" }));
+    }
+
+    [Fact]
+    public void Executor_ExposesOnlyTheReadOnlyTools()
+    {
+        var service = new Mock<IWorkspaceTaskService>(MockBehavior.Strict);
+        var executor = new ChatToolExecutor(
+        [
+            new WorkspaceTaskChatTools.ListWorkspaceTasks(service.Object),
+            new WorkspaceTaskChatTools.GetWorkspaceTask(service.Object),
+        ]);
+
+        var names = executor.Definitions.Select(definition => definition.Name).OrderBy(name => name, StringComparer.Ordinal).ToArray();
+        Assert.Equal(new[] { "GetWorkspaceTask", "ListWorkspaceTasks" }, names);
+    }
+
+    private static WorkspaceTaskResponse NewTask(Guid id) => new()
+    {
+        Id = id,
+        Title = "Review loan file",
+        Description = "secret description",
+        IsCompleted = false,
+        CreatedAt = DateTime.UnixEpoch,
+        UpdatedAt = DateTime.UnixEpoch,
+        Version = Guid.NewGuid(),
+    };
+}
+{{ end }}
