@@ -39,5 +39,25 @@ public sealed class GenesisChatUsageLedgerTests
 
         ledger.VerifyAll();
     }
+
+    [Fact]
+    public async Task CommitAndRelease_ForwardTheOriginalReservationToGenesis()
+    {
+        var reservationId = Guid.NewGuid();
+        var expiresAt = DateTimeOffset.UtcNow.AddMinutes(15);
+        var reservation = new ChatUsageReservation(reservationId, "ai.chat.tokens", 100, expiresAt);
+        var genesisReservation = new UsageReservation(reservationId, "ai.chat.tokens", 100, expiresAt);
+        var ledger = new Mock<ITenantUsageLedger>(MockBehavior.Strict);
+        ledger.Setup(value => value.CommitAsync(genesisReservation, 40, It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        ledger.Setup(value => value.ReleaseAsync(genesisReservation, It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        var adapter = new GenesisChatUsageLedger(ledger.Object);
+
+        await adapter.CommitAsync(reservation, 40, CancellationToken.None);
+        await adapter.ReleaseAsync(reservation, CancellationToken.None);
+
+        ledger.VerifyAll();
+    }
 }
 {{ end }}

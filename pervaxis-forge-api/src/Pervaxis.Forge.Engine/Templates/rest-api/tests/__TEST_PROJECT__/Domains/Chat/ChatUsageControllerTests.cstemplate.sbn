@@ -34,9 +34,10 @@ public sealed class ChatUsageControllerTests
     public async Task SendMessage_ReservesEstimatedInputAndOutput_ThenCommitsActualUsage()
     {
         const string message = "12345678";
-        var reservation = NewReservation(514);
+        var reservedUnits = EstimateReservation(message);
+        var reservation = NewReservation(reservedUnits);
         var usage = new Mock<IChatUsageLedger>(MockBehavior.Strict);
-        usage.Setup(ledger => ledger.ReserveAsync("ai.chat.tokens", 514, It.IsAny<CancellationToken>()))
+        usage.Setup(ledger => ledger.ReserveAsync("ai.chat.tokens", reservedUnits, It.IsAny<CancellationToken>()))
             .ReturnsAsync(reservation);
         usage.Setup(ledger => ledger.CommitAsync(reservation, 5, It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
@@ -65,7 +66,7 @@ public sealed class ChatUsageControllerTests
         var usage = new Mock<IChatUsageLedger>(MockBehavior.Strict);
         usage.Setup(ledger => ledger.ReserveAsync(
                 "ai.chat.tokens",
-                It.Is<long>(units => units == ((message.Length + 3L) / 4) + 512),
+                It.Is<long>(units => units == EstimateReservation(message)),
                 It.IsAny<CancellationToken>()))
             .ThrowsAsync(new ChatUsageLimitExceededException("limit reached"));
         var retriever = new Mock<IKnowledgeRetriever>(MockBehavior.Strict);
@@ -104,9 +105,10 @@ public sealed class ChatUsageControllerTests
     [Fact]
     public async Task SendMessage_ModelFailureReleasesReservation()
     {
-        var reservation = NewReservation(513);
+        var reservedUnits = EstimateReservation("x");
+        var reservation = NewReservation(reservedUnits);
         var usage = new Mock<IChatUsageLedger>(MockBehavior.Strict);
-        usage.Setup(ledger => ledger.ReserveAsync("ai.chat.tokens", 513, It.IsAny<CancellationToken>()))
+        usage.Setup(ledger => ledger.ReserveAsync("ai.chat.tokens", reservedUnits, It.IsAny<CancellationToken>()))
             .ReturnsAsync(reservation);
         usage.Setup(ledger => ledger.ReleaseAsync(reservation, It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
@@ -129,9 +131,10 @@ public sealed class ChatUsageControllerTests
     [Fact]
     public async Task SendMessage_CommitFailureDoesNotReturnUnaccountedAnswer()
     {
-        var reservation = NewReservation(513);
+        var reservedUnits = EstimateReservation("x");
+        var reservation = NewReservation(reservedUnits);
         var usage = new Mock<IChatUsageLedger>(MockBehavior.Strict);
-        usage.Setup(ledger => ledger.ReserveAsync("ai.chat.tokens", 513, It.IsAny<CancellationToken>()))
+        usage.Setup(ledger => ledger.ReserveAsync("ai.chat.tokens", reservedUnits, It.IsAny<CancellationToken>()))
             .ReturnsAsync(reservation);
         usage.Setup(ledger => ledger.CommitAsync(reservation, 0, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("commit failed"));
@@ -147,6 +150,32 @@ public sealed class ChatUsageControllerTests
             controller.SendMessage(new ChatMessageRequest(ConversationId, "x"), CancellationToken.None));
 
         Assert.Empty(output.ToArray());
+        usage.VerifyAll();
+        retriever.VerifyAll();
+        model.VerifyAll();
+    }
+
+    [Fact]
+    public async Task SendMessage_UsageAboveReservationDoesNotReleaseHoldOrReturnAnswer()
+    {
+        var reservedUnits = EstimateReservation("x");
+        var reservation = NewReservation(reservedUnits);
+        var usage = new Mock<IChatUsageLedger>(MockBehavior.Strict);
+        usage.Setup(ledger => ledger.ReserveAsync("ai.chat.tokens", reservedUnits, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(reservation);
+        var retriever = new Mock<IKnowledgeRetriever>(MockBehavior.Strict);
+        retriever.Setup(service => service.RetrieveAsync("x", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<KnowledgePassage>());
+        var model = new Mock<IChatModelClient>(MockBehavior.Strict);
+        model.Setup(client => client.SendAsync(It.IsAny<ChatModelRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatModelResponse("Unaccounted answer", [], checked((int)reservedUnits), 1));
+        var controller = CreateController(usage.Object, model.Object, retriever.Object, out var output);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            controller.SendMessage(new ChatMessageRequest(ConversationId, "x"), CancellationToken.None));
+
+        Assert.Empty(output.ToArray());
+        usage.Verify(ledger => ledger.ReleaseAsync(reservation, It.IsAny<CancellationToken>()), Times.Never);
         usage.VerifyAll();
         retriever.VerifyAll();
         model.VerifyAll();
@@ -169,6 +198,11 @@ public sealed class ChatUsageControllerTests
 
     private static ChatUsageReservation NewReservation(long units) =>
         new(Guid.NewGuid(), "ai.chat.tokens", units, DateTimeOffset.UtcNow.AddMinutes(15));
+
+    private static long EstimateReservation(string message) =>
+        ChatUsageEstimator.EstimateReservedTokens(
+            new ChatModelRequest(ConversationId, message, [], []),
+            maxOutputTokens: 512);
 
     private static ChatController CreateController(
         IChatUsageLedger usage,

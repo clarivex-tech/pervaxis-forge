@@ -17,12 +17,27 @@ namespace {{ model.names.namespace }}.Domains.Chat.Services;
 
 public static class ChatUsageEstimator
 {
-    public static long EstimateReservedTokens(string message, int maxOutputTokens)
+    public static long EstimateReservedTokens(ChatModelRequest request, int maxOutputTokens)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(message);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.Message);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxOutputTokens);
 
-        var estimatedInputTokens = ((long)message.Length + 3) / 4;
+        var modelInput = new EstimatedModelInput(
+            request.SystemPrompt,
+            request.Message,
+            request.History,
+            request.Tools,
+            request.KnowledgePassages);
+        var serializedInput = System.Text.Json.JsonSerializer.Serialize(modelInput);
+        var estimatedInputTokens = ((long)serializedInput.Length + 3) / 4;
         return checked(estimatedInputTokens + maxOutputTokens);
     }
+
+    private sealed record EstimatedModelInput(
+        string SystemPrompt,
+        string Message,
+        IReadOnlyList<ChatMessage> History,
+        IReadOnlyList<ChatToolDefinition> Tools,
+        IReadOnlyList<KnowledgePassage> KnowledgePassages);
 }
