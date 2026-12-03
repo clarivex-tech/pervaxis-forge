@@ -1,0 +1,361 @@
+{{ if model.web_admin_layout }}
+import {
+  AfterViewInit,
+  ChangeDetectionStrategy,
+  Component,
+  CUSTOM_ELEMENTS_SCHEMA,
+  ElementRef,
+  EventEmitter,
+  Input,
+  OnDestroy,
+  Output,
+  signal,
+  ViewChild,
+} from '@angular/core';
+import type { DeepChat } from 'deep-chat';
+
+import { ChatApiError, ChatApiService } from './chat-api.service';
+
+type DeepChatHandler = NonNullable<NonNullable<DeepChat['connect']>['handler']>;
+
+@Component({
+  selector: '{{ model.manifest.component_prefix }}-chat-panel',
+  standalone: true,
+  schemas: [CUSTOM_ELEMENTS_SCHEMA],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <section class="chat-panel" aria-label="Pervaxis assistant">
+      <header class="chat-header">
+        <div class="chat-brand-mark" aria-hidden="true"><i class="pi pi-sparkles"></i></div>
+        <div class="chat-heading">
+          <div class="chat-heading-title">
+            <h2 id="pervaxis-chat-title">Pervaxis Assistant</h2>
+            <span class="chat-preview-badge" [class.chat-preview-badge--hidden]="!previewMode">LOCAL PREVIEW</span>
+          </div>
+          <p [textContent]="previewMode ? 'Static visual preview; no backend request is sent.' : 'Ask a question to get started'"></p>
+        </div>
+        <button type="button" class="chat-close" aria-label="Close chat" (click)="close.emit()">
+          <i class="pi pi-times" aria-hidden="true"></i>
+        </button>
+      </header>
+      <deep-chat #chat class="chat-widget" aria-label="Conversation with Pervaxis assistant"></deep-chat>
+      @if (widgetLoadError()) {
+        <p class="chat-widget-error" role="alert" [textContent]="widgetLoadError()"></p>
+      }
+    </section>
+  `,
+  styles: [
+    `
+      :host {
+        display: block;
+        height: 100%;
+        min-height: 0;
+      }
+
+      .chat-panel {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        overflow: hidden;
+        border: 1px solid var(--color-border);
+        border-radius: 1.125rem;
+        background: var(--color-surface);
+        box-shadow: 0 1.25rem 3.5rem color-mix(in srgb, var(--color-text) 20%, transparent);
+      }
+
+      .chat-header {
+        display: flex;
+        align-items: center;
+        gap: 0.875rem;
+        padding: 1rem 1.125rem;
+        color: var(--color-primary-contrast);
+        background: linear-gradient(
+          135deg,
+          var(--color-primary),
+          color-mix(in srgb, var(--color-primary) 76%, var(--color-text))
+        );
+      }
+
+      .chat-brand-mark {
+        display: grid;
+        flex: 0 0 2.75rem;
+        width: 2.75rem;
+        height: 2.75rem;
+        place-items: center;
+        border: 1px solid color-mix(in srgb, var(--color-primary-contrast) 30%, transparent);
+        border-radius: 0.875rem;
+        background: color-mix(in srgb, var(--color-primary-contrast) 14%, transparent);
+        font-size: 1.125rem;
+      }
+
+      .chat-heading {
+        min-width: 0;
+        flex: 1;
+      }
+
+      .chat-heading h2 {
+        margin: 0;
+        font-size: 0.975rem;
+        font-weight: 700;
+        letter-spacing: 0.01em;
+      }
+
+      .chat-heading-title {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+
+      .chat-preview-badge {
+        padding: 0.15rem 0.45rem;
+        border: 1px solid color-mix(in srgb, var(--color-primary-contrast) 32%, transparent);
+        border-radius: 999px;
+        color: var(--color-primary-contrast);
+        background: color-mix(in srgb, var(--color-primary-contrast) 14%, transparent);
+        font-size: 0.6rem;
+        font-weight: 700;
+        letter-spacing: 0.07em;
+      }
+
+      .chat-preview-badge--hidden {
+        display: none;
+      }
+
+      .chat-heading p {
+        margin: 0.2rem 0 0;
+        color: color-mix(in srgb, var(--color-primary-contrast) 82%, transparent);
+        font-size: 0.8rem;
+      }
+
+      .chat-close {
+        display: grid;
+        flex: 0 0 2.5rem;
+        width: 2.5rem;
+        height: 2.5rem;
+        place-items: center;
+        border: 0;
+        border-radius: 0.75rem;
+        color: var(--color-primary-contrast);
+        background: transparent;
+        cursor: pointer;
+        transition: background-color 140ms ease, transform 140ms ease;
+      }
+
+      .chat-close:hover {
+        background: color-mix(in srgb, var(--color-primary-contrast) 16%, transparent);
+      }
+
+      .chat-close:active {
+        transform: scale(0.96);
+      }
+
+      .chat-close:focus-visible {
+        outline: 2px solid var(--color-primary-contrast);
+        outline-offset: 2px;
+      }
+
+      .chat-widget {
+        display: block;
+        flex: 1;
+        min-height: 0;
+        --deep-chat-primary-color: var(--color-primary);
+        --deep-chat-secondary-color: var(--color-surface);
+        --deep-chat-text-color: var(--color-text);
+      }
+
+      .chat-widget-error {
+        margin: 0;
+        padding: 0.875rem 1rem;
+        border-top: 1px solid var(--color-border);
+        color: var(--color-danger);
+        background: var(--color-surface);
+        font-size: 0.875rem;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .chat-close {
+          transition: none;
+        }
+      }
+    `,
+  ],
+})
+export class ChatPanelComponent implements AfterViewInit, OnDestroy {
+  @ViewChild('chat', { static: true }) private chatElement!: ElementRef<DeepChat>;
+  @Output() readonly close = new EventEmitter<void>();
+  @Input() previewMode = false;
+
+  readonly widgetLoadError = signal('');
+  private readonly conversationId = crypto.randomUUID();
+  private destroyed = false;
+  private activeController: AbortController | null = null;
+
+  constructor(private readonly chatApi: ChatApiService) {}
+
+  async ngAfterViewInit(): Promise<void> {
+    try {
+      await import('deep-chat');
+    } catch (error) {
+      this.widgetLoadError.set(error instanceof Error
+        ? `The assistant interface could not be loaded: ${error.message}`
+        : 'The assistant interface could not be loaded.');
+      return;
+    }
+    if (this.destroyed) {
+      return;
+    }
+    const widget = this.chatElement.nativeElement;
+    widget.connect = { handler: this.handleMessage };
+    widget.chatStyle = {
+      backgroundColor: 'var(--color-bg)',
+      border: '0',
+      borderRadius: '0',
+      fontFamily: 'var(--font-family-base)',
+      height: '100%',
+      width: '100%',
+    };
+    widget.messageStyles = {
+      default: {
+        shared: {
+          bubble: {
+            fontSize: '0.925rem',
+            lineHeight: '1.55',
+            overflowWrap: 'anywhere',
+            padding: '0.75rem 1rem',
+          },
+        },
+        user: {
+          bubble: {
+            backgroundColor: 'var(--color-primary)',
+            borderRadius: '1rem 1rem 0.25rem 1rem',
+            color: 'var(--color-primary-contrast)',
+          },
+        },
+        ai: {
+          bubble: {
+            backgroundColor: 'var(--color-surface)',
+            border: '1px solid var(--color-border)',
+            borderRadius: '1rem 1rem 1rem 0.25rem',
+            color: 'var(--color-text)',
+          },
+        },
+      },
+      error: {
+        bubble: {
+          backgroundColor: 'var(--color-danger-bg)',
+          border: '1px solid var(--color-danger-border)',
+          color: 'var(--color-danger)',
+        },
+      },
+      loading: {
+        message: {
+          styles: {
+            bubble: {
+              backgroundColor: 'var(--color-surface)',
+              border: '1px solid var(--color-border)',
+              borderRadius: '1rem',
+              color: 'var(--color-text-muted)',
+            },
+          },
+        },
+      },
+    };
+    widget.textInput = {
+      placeholder: { text: 'Ask a question…' },
+      styles: {
+        container: {
+          backgroundColor: 'var(--color-surface)',
+          border: '1px solid var(--color-border)',
+          borderRadius: '0.875rem',
+        },
+        focus: {
+          border: '1px solid var(--color-primary)',
+          boxShadow: '0 0 0 3px color-mix(in srgb, var(--color-primary) 20%, transparent)',
+        },
+        text: {
+          color: 'var(--color-text)',
+          fontFamily: 'var(--font-family-base)',
+        },
+      },
+    };
+    widget.introMessage = {
+      text: this.previewMode
+        ? 'Welcome! Send a message to see a sample reply in this local preview.'
+        : 'Welcome! Ask a question about this service.',
+    };
+    widget.focusInput();
+  }
+
+  ngOnDestroy(): void {
+    this.destroyed = true;
+    this.activeController?.abort();
+  }
+
+  private readonly handleMessage: DeepChatHandler = async (body: unknown, signals) => {
+    const message = latestUserMessage(body);
+    if (!message) {
+      await signals.onResponse({ error: 'Enter a text message to start chatting.' });
+      return;
+    }
+
+    if (this.previewMode) {
+      signals.onOpen();
+      try {
+        await signals.onResponse({ text: 'This is a local visual preview. Your message was not sent to a backend.' });
+      } finally {
+        signals.onClose();
+      }
+      return;
+    }
+
+    const controller = new AbortController();
+    this.activeController = controller;
+    signals.stopClicked.listener = () => controller.abort();
+    signals.onOpen();
+    try {
+      await this.chatApi.sendMessage(
+        this.conversationId,
+        message,
+        async (text) => signals.onResponse({ text }),
+        controller.signal
+      );
+    } catch (error) {
+      await signals.onResponse({ error: errorMessage(error) });
+    } finally {
+      this.activeController = null;
+      signals.stopClicked.listener = () => undefined;
+      signals.onClose();
+    }
+  };
+}
+
+function latestUserMessage(body: unknown): string | null {
+  if (!isRecord(body) || !Array.isArray(body['messages'])) {
+    return null;
+  }
+
+  const messages = body['messages'];
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (isRecord(message) && message['role'] === 'user' && typeof message['text'] === 'string') {
+      return message['text'].trim() || null;
+    }
+  }
+  return null;
+}
+
+function errorMessage(error: unknown): string {
+  if (error instanceof ChatApiError) {
+    return error.message;
+  }
+  if (error instanceof Error && error.name === 'AbortError') {
+    return 'The chat request was cancelled.';
+  }
+  return error instanceof Error ? error.message : 'The chat request failed unexpectedly.';
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+{{ end }}

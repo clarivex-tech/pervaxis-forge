@@ -1,0 +1,212 @@
+{{ if model.web_admin_layout }}
+/**
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+
+import { Injectable, inject } from '@angular/core';
+import { AppConfigService } from '../core/config/app-config.service';
+import { isApiRequest } from '../core/auth/token-destination';
+import { AuthService } from '../core/auth/auth.service';
+
+export interface ChatConfig {
+  enabled: boolean;
+  productName: string;
+  warning: boolean;
+  defaultMonthlyTokenLimit: number;
+}
+
+export type ChatApiErrorKind = 'authentication' | 'configuration' | 'disabled' | 'limit' | 'protocol' | 'request';
+
+export class ChatApiError extends Error {
+  constructor(
+    readonly kind: ChatApiErrorKind,
+    message: string
+  ) {
+    super(message);
+    this.name = 'ChatApiError';
+  }
+}
+
+@Injectable({ providedIn: 'root' })
+export class ChatApiService {
+  private readonly appConfig = inject(AppConfigService);
+  private readonly auth = inject(AuthService);
+
+  async getConfig(): Promise<ChatConfig> {
+    const url = this.chatUrl('config');
+    const response = await fetch(url, {
+      headers: await this.authorizationHeaders(url),
+      cache: 'no-store',
+    });
+
+    if (!response.ok) {
+      throw this.responseError(response.status);
+    }
+
+    const result: unknown = await response.json();
+    if (!isChatConfig(result)) {
+      throw new ChatApiError('protocol', 'The chat configuration response was invalid.');
+    }
+
+    return result;
+  }
+
+  async sendMessage(
+    conversationId: string,
+    message: string,
+    onText: (text: string) => Promise<void>,
+    signal: AbortSignal
+  ): Promise<void> {
+    const url = this.chatUrl('messages');
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        ...await this.authorizationHeaders(url),
+        Accept: 'text/event-stream',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ conversationId, message }),
+      cache: 'no-store',
+      signal,
+    });
+
+    if (!response.ok) {
+      throw this.responseError(response.status);
+    }
+    if (!response.body) {
+      throw new ChatApiError('protocol', 'The chat response did not contain a stream.');
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while (true) {
+      const chunk = await reader.read();
+      buffer += chunk.done ? decoder.decode() : decoder.decode(chunk.value, { stream: true });
+
+      const events = buffer.split(/\r?\n\r?\n/);
+      buffer = events.pop() ?? '';
+
+      for (const event of events) {
+        if (await this.consumeEvent(event, onText)) {
+          await reader.cancel();
+          return;
+        }
+      }
+
+      if (chunk.done) {
+        if (buffer.trim()) {
+          await this.consumeEvent(buffer, onText);
+        }
+        return;
+      }
+    }
+  }
+
+  private chatUrl(endpoint: 'config' | 'messages'): string {
+    const config = this.appConfig.config();
+    const destination = this.appConfig.apiDestination();
+    if (!config || !destination) {
+      throw new ChatApiError('configuration', 'Chat is unavailable until the API configuration is ready.');
+    }
+
+    const baseUrl = config.apiUrl.replace(/\/+$/, '');
+    const url = new URL(`${baseUrl}/v1/chat/${endpoint}`, document.baseURI);
+    if (!isApiRequest(url.href, destination, document.baseURI)) {
+      throw new ChatApiError('configuration', 'The configured chat URL is not an allowed API destination.');
+    }
+    return url.href;
+  }
+
+  private async authorizationHeaders(url: string): Promise<Record<string, string>> {
+    const destination = this.appConfig.apiDestination();
+    if (!destination || !isApiRequest(url, destination, document.baseURI)) {
+      throw new ChatApiError('configuration', 'The chat request is not an allowed API destination.');
+    }
+
+    const token = await this.auth.getAccessToken();
+    if (!token) {
+      throw new ChatApiError('authentication', 'Sign in again before using chat.');
+    }
+    return { Authorization: `Bearer ${token}` };
+  }
+
+  private responseError(status: number): ChatApiError {
+    if (status === 401) {
+      return new ChatApiError('authentication', 'Your session expired. Sign in again to continue.');
+    }
+    if (status === 403) {
+      return new ChatApiError('disabled', 'Chat is not enabled for this service or account.');
+    }
+    if (status === 429) {
+      return new ChatApiError('limit', 'The monthly chat limit has been reached.');
+    }
+    return new ChatApiError('request', `The chat request failed (HTTP ${status}).`);
+  }
+
+  private async consumeEvent(
+    event: string,
+    onText: (text: string) => Promise<void>
+  ): Promise<boolean> {
+    const data = event
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith('data:'))
+      .map((line) => line.slice(5).trimStart())
+      .join('\n');
+
+    if (!data) {
+      return false;
+    }
+    if (data === '[DONE]') {
+      return true;
+    }
+
+    let payload: unknown;
+    try {
+      payload = JSON.parse(data);
+    } catch {
+      throw new ChatApiError('protocol', 'The chat stream contained invalid JSON.');
+    }
+
+    if (!isTextResponse(payload)) {
+      throw new ChatApiError('protocol', 'The chat stream contained an unsupported response.');
+    }
+
+    await onText(payload.text);
+    return false;
+  }
+}
+
+function isChatConfig(value: unknown): value is ChatConfig {
+  return (
+    isRecord(value) &&
+    typeof value['enabled'] === 'boolean' &&
+    typeof value['productName'] === 'string' &&
+    typeof value['warning'] === 'boolean' &&
+    typeof value['defaultMonthlyTokenLimit'] === 'number'
+  );
+}
+
+function isTextResponse(value: unknown): value is { text: string } {
+  return isRecord(value) && typeof value['text'] === 'string';
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+{{ end }}

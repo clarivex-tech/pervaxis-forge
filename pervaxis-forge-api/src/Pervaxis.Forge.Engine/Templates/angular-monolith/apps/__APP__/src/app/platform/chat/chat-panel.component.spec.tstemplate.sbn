@@ -1,0 +1,46 @@
+{{ if model.web_admin_layout }}
+import { TestBed } from '@angular/core/testing';
+import type { DeepChat } from 'deep-chat';
+
+import { ChatApiService } from './chat-api.service';
+import { ChatPanelComponent } from './chat-panel.component';
+
+type DeepChatHandler = NonNullable<NonNullable<DeepChat['connect']>['handler']>;
+
+describe('Pervaxis chat panel preview', () => {
+  const sendMessage = jasmine.createSpy('sendMessage').and.resolveTo();
+
+  beforeEach(async () => {
+    sendMessage.calls.reset();
+    await TestBed.configureTestingModule({
+      imports: [ChatPanelComponent],
+      providers: [{ provide: ChatApiService, useValue: { sendMessage } }],
+    }).compileComponents();
+  });
+
+  it('returns a fixed local reply without calling the chat API', async () => {
+    const fixture = TestBed.createComponent(ChatPanelComponent);
+    fixture.componentInstance.previewMode = true;
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const widget = fixture.nativeElement.querySelector('deep-chat') as DeepChat;
+    const signals: Parameters<DeepChatHandler>[1] = {
+      onResponse: jasmine.createSpy('onResponse').and.resolveTo(),
+      onOpen: jasmine.createSpy('onOpen'),
+      onClose: jasmine.createSpy('onClose'),
+      stopClicked: { listener: () => undefined },
+      newUserMessage: { listener: () => undefined },
+    };
+
+    await widget.connect?.handler?.({ messages: [{ role: 'user', text: 'Hello' }] }, signals);
+
+    expect(signals.onResponse).toHaveBeenCalledWith({
+      text: 'This is a local visual preview. Your message was not sent to a backend.',
+    });
+    expect(signals.onOpen).toHaveBeenCalled();
+    expect(signals.onClose).toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+});
+{{ end }}
