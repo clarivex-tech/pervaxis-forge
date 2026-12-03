@@ -1,0 +1,254 @@
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+
+using Amazon.BedrockRuntime;
+using Amazon.BedrockRuntime.Model;
+using {{ model.names.namespace }}.Domains.Chat.Services;
+using Xunit;
+
+namespace {{ model.names.test_project_name }}.Domains.Chat;
+
+/// <summary>
+/// Unit tests for <see cref="BedrockNovaMicroModelClient"/> static helpers.
+/// No AWS calls are made — all tests are offline.
+/// </summary>
+public sealed class BedrockNovaMicroModelClientTests
+{
+    // ------------------------------------------------------------------ BuildConverseRequest
+
+    [Fact]
+    public void BuildConverseRequest_PlainMessage_ProducesOneUserMessage()
+    {
+        var request = new ChatModelRequest("c1", "hello", [], []);
+        var converse = BedrockNovaMicroModelClient.BuildConverseRequest(request, 512);
+
+        Assert.Equal(BedrockNovaMicroModelClient.ModelId, converse.ModelId);
+        Assert.Equal(512, converse.InferenceConfig.MaxTokens);
+        var msg = Assert.Single(converse.Messages);
+        Assert.Equal(ConversationRole.User, msg.Role);
+        var block = Assert.Single(msg.Content);
+        Assert.Equal("hello", block.Text);
+    }
+
+    [Fact]
+    public void BuildConverseRequest_SystemPrompt_IsSetOnRequest()
+    {
+        var request = new ChatModelRequest("c1", "hi", [], []) { SystemPrompt = "Be concise." };
+        var converse = BedrockNovaMicroModelClient.BuildConverseRequest(request, 512);
+
+        var sys = Assert.Single(converse.System);
+        Assert.Equal("Be concise.", sys.Text);
+    }
+
+    [Fact]
+    public void BuildConverseRequest_NoSystemPrompt_SystemIsNull()
+    {
+        var request = new ChatModelRequest("c1", "hi", [], []);
+        var converse = BedrockNovaMicroModelClient.BuildConverseRequest(request, 512);
+
+        Assert.Null(converse.System);
+    }
+
+    [Fact]
+    public void BuildConverseRequest_ToolDefinitions_AreIncluded()
+    {
+        var tools = new List<ChatToolDefinition>
+        {
+            new("ListItems", "List things.", new Dictionary<string, object?>
+            {
+                ["type"] = "object",
+                ["additionalProperties"] = false,
+            }),
+        };
+        var request = new ChatModelRequest("c1", "go", tools, []);
+        var converse = BedrockNovaMicroModelClient.BuildConverseRequest(request, 512);
+
+        Assert.NotNull(converse.ToolConfig);
+        var tool = Assert.Single(converse.ToolConfig.Tools);
+        Assert.Equal("ListItems", tool.ToolSpec.Name);
+        Assert.Equal("List things.", tool.ToolSpec.Description);
+    }
+
+    [Fact]
+    public void BuildConverseRequest_NoTools_ToolConfigIsNull()
+    {
+        var request = new ChatModelRequest("c1", "hi", [], []);
+        var converse = BedrockNovaMicroModelClient.BuildConverseRequest(request, 512);
+
+        Assert.Null(converse.ToolConfig);
+    }
+
+    [Fact]
+    public void BuildConverseRequest_ChatTextTurnHistory_MappedToMessages()
+    {
+        var history = new ChatTurn[]
+        {
+            new ChatTextTurn("user", "first question"),
+            new ChatTextTurn("assistant", "first answer"),
+        };
+        var request = new ChatModelRequest("c1", "follow-up", [], history);
+        var converse = BedrockNovaMicroModelClient.BuildConverseRequest(request, 512);
+
+        // 2 history turns + 1 current user message
+        Assert.Equal(3, converse.Messages.Count);
+        Assert.Equal(ConversationRole.User, converse.Messages[0].Role);
+        Assert.Equal("first question", converse.Messages[0].Content[0].Text);
+        Assert.Equal(ConversationRole.Assistant, converse.Messages[1].Role);
+        Assert.Equal("first answer", converse.Messages[1].Content[0].Text);
+        Assert.Equal(ConversationRole.User, converse.Messages[2].Role);
+        Assert.Equal("follow-up", converse.Messages[2].Content[0].Text);
+    }
+
+    [Fact]
+    public void BuildConverseRequest_AssistantToolCallTurn_ProducesToolUseBlocks()
+    {
+        var toolCalls = new List<ChatToolCall>
+        {
+            new("use-id-1", "Echo", new Dictionary<string, object?> { ["text"] = "hi" }),
+        };
+        var history = new ChatTurn[]
+        {
+            new ChatAssistantToolCallTurn("Let me look that up.", toolCalls),
+        };
+        var request = new ChatModelRequest("c1", "continue", [], history);
+        var converse = BedrockNovaMicroModelClient.BuildConverseRequest(request, 512);
+
+        // Assistant message + current user message
+        Assert.Equal(2, converse.Messages.Count);
+        var assistantMsg = converse.Messages[0];
+        Assert.Equal(ConversationRole.Assistant, assistantMsg.Role);
+        // Contains a text block and a tool-use block.
+        Assert.Contains(assistantMsg.Content, b => b.Text == "Let me look that up.");
+        var toolUseBlock = Assert.Single(assistantMsg.Content, b => b.ToolUse is not null);
+        Assert.Equal("use-id-1", toolUseBlock.ToolUse.ToolUseId);
+        Assert.Equal("Echo", toolUseBlock.ToolUse.Name);
+    }
+
+    [Fact]
+    public void BuildConverseRequest_ToolResultTurn_ProducesToolResultBlocks()
+    {
+        var results = new List<ChatToolResult>
+        {
+            new("use-id-1", "Echo", "{\"ok\":true}"),
+        };
+        var history = new ChatTurn[]
+        {
+            new ChatAssistantToolCallTurn(string.Empty,
+                [new ChatToolCall("use-id-1", "Echo", new Dictionary<string, object?>())]),
+            new ChatToolResultTurn(results),
+        };
+        var request = new ChatModelRequest("c1", "got it?", [], history);
+        var converse = BedrockNovaMicroModelClient.BuildConverseRequest(request, 512);
+
+        // Assistant tool-call msg + user tool-result msg + current user msg
+        Assert.Equal(3, converse.Messages.Count);
+        var resultMsg = converse.Messages[1];
+        Assert.Equal(ConversationRole.User, resultMsg.Role);
+        var resultBlock = Assert.Single(resultMsg.Content, b => b.ToolResult is not null);
+        Assert.Equal("use-id-1", resultBlock.ToolResult.ToolUseId);
+        Assert.Equal(ToolResultStatus.Success, resultBlock.ToolResult.Status);
+    }
+
+    [Fact]
+    public void BuildConverseRequest_ToolCallIdPreservedRoundTrip()
+    {
+        const string expectedId = "tool-use-abc123";
+        var toolCalls = new List<ChatToolCall>
+        {
+            new(expectedId, "Lookup", new Dictionary<string, object?>()),
+        };
+        var history = new ChatTurn[]
+        {
+            new ChatAssistantToolCallTurn(string.Empty, toolCalls),
+            new ChatToolResultTurn([new ChatToolResult(expectedId, "Lookup", "{}")]),
+        };
+        var request = new ChatModelRequest("c1", "done", [], history);
+        var converse = BedrockNovaMicroModelClient.BuildConverseRequest(request, 512);
+
+        var assistantMsg = converse.Messages[0];
+        var toolUse = assistantMsg.Content.Single(b => b.ToolUse is not null).ToolUse;
+        Assert.Equal(expectedId, toolUse.ToolUseId);
+
+        var userMsg = converse.Messages[1];
+        var toolResult = userMsg.Content.Single(b => b.ToolResult is not null).ToolResult;
+        Assert.Equal(expectedId, toolResult.ToolUseId);
+    }
+
+    [Fact]
+    public void BuildConverseRequest_KnowledgePassages_PrependedToUserContent()
+    {
+        var request = new ChatModelRequest("c1", "my question", [], [])
+        {
+            KnowledgePassages = [new KnowledgePassage("relevant context", "source1", 0.9)],
+        };
+        var converse = BedrockNovaMicroModelClient.BuildConverseRequest(request, 512);
+
+        var userMsg = Assert.Single(converse.Messages);
+        Assert.Equal(2, userMsg.Content.Count);
+        Assert.Contains("relevant context", userMsg.Content[0].Text, StringComparison.Ordinal);
+        Assert.Equal("my question", userMsg.Content[1].Text);
+    }
+
+    // ------------------------------------------------------------------ ParseConverseResponse
+
+    [Fact]
+    public void ParseConverseResponse_TextOnlyResponse_ReturnsText()
+    {
+        var response = new ConverseResponse
+        {
+            Output = new ConverseOutput
+            {
+                Message = new Message
+                {
+                    Role = ConversationRole.Assistant,
+                    Content = [new ContentBlock { Text = "Hello, world!" }],
+                },
+            },
+            Usage = new TokenUsage { InputTokens = 10, OutputTokens = 5 },
+        };
+
+        var result = BedrockNovaMicroModelClient.ParseConverseResponse(response);
+
+        Assert.Equal("Hello, world!", result.Text);
+        Assert.Empty(result.ToolCalls);
+        Assert.Equal(10, result.InputTokens);
+        Assert.Equal(5, result.OutputTokens);
+    }
+
+    [Fact]
+    public void ParseConverseResponse_NullContentBlocks_ReturnsEmptyResponse()
+    {
+        var response = new ConverseResponse
+        {
+            Output = new ConverseOutput
+            {
+                Message = new Message
+                {
+                    Role = ConversationRole.Assistant,
+                    Content = null!,
+                },
+            },
+            Usage = new TokenUsage { InputTokens = 0, OutputTokens = 0 },
+        };
+
+        var result = BedrockNovaMicroModelClient.ParseConverseResponse(response);
+
+        Assert.Equal(string.Empty, result.Text);
+        Assert.Empty(result.ToolCalls);
+    }
+}

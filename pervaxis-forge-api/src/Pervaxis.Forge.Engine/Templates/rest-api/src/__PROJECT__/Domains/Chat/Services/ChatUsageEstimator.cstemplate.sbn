@@ -37,7 +37,7 @@ public static class ChatUsageEstimator
     private sealed record EstimatedModelInput(
         string SystemPrompt,
         string Message,
-        IReadOnlyList<ChatMessage> History,
+        IReadOnlyList<ChatTurn> History,
         IReadOnlyList<ChatToolDefinition> Tools,
         IReadOnlyList<KnowledgePassage> KnowledgePassages);
 }

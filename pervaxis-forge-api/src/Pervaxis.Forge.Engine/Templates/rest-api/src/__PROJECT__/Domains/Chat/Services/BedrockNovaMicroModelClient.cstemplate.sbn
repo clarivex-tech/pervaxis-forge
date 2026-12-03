@@ -1,0 +1,251 @@
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+
+using Amazon.BedrockRuntime;
+using Amazon.BedrockRuntime.Model;
+using Microsoft.Extensions.Options;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using {{ model.names.namespace }}.Domains.Chat.Models.Configuration;
+
+namespace {{ model.names.namespace }}.Domains.Chat.Services;
+
+/// <summary>
+/// Opt-in Bedrock model client targeting Amazon Nova Micro (us-east-1).
+/// Register via <see cref="BedrockChatOptions.Enabled"/> = true.
+/// Uses standard AWS credential discovery; no credentials in configuration or source.
+/// </summary>
+/// <remarks>
+/// Production-readiness gates not yet cleared: A0 usage, audit persistence, Guardrails,
+/// SSE hosting path, and security review. Do not enable in production until all gates pass.
+/// </remarks>
+public sealed class BedrockNovaMicroModelClient(
+    IAmazonBedrockRuntime bedrockRuntime,
+    IOptions<ChatOptions> chatOptions) : IChatModelClient
+{
+    /// <summary>Nova Micro model ID in us-east-1.</summary>
+    public const string ModelId = "amazon.nova-micro-v1:0";
+
+    private static readonly JsonSerializerOptions _jsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    };
+
+    public async Task<ChatModelResponse> SendAsync(
+        ChatModelRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var converseRequest = BuildConverseRequest(request, chatOptions.Value.MaxOutputTokens);
+        var response = await bedrockRuntime.ConverseAsync(converseRequest, cancellationToken)
+            .ConfigureAwait(false);
+
+        return ParseConverseResponse(response);
+    }
+
+    /// <summary>Visible for testing. Builds a <see cref="ConverseRequest"/> from the domain request model. No AWS calls.</summary>
+    public static ConverseRequest BuildConverseRequest(ChatModelRequest request, int maxOutputTokens)
+    {
+        var messages = new List<Message>();
+
+        // Reconstruct history from structured turns.
+        foreach (var turn in request.History)
+        {
+            switch (turn)
+            {
+                case ChatTextTurn text when text.Role == "user":
+                    messages.Add(new Message
+                    {
+                        Role = ConversationRole.User,
+                        Content = [new ContentBlock { Text = text.Text }],
+                    });
+                    break;
+
+                case ChatTextTurn text when text.Role == "assistant":
+                    messages.Add(new Message
+                    {
+                        Role = ConversationRole.Assistant,
+                        Content = [new ContentBlock { Text = text.Text }],
+                    });
+                    break;
+
+                case ChatAssistantToolCallTurn assistantTurn:
+                    // Assistant message: text (possibly empty) followed by tool-use blocks.
+                    var assistantContent = new List<ContentBlock>();
+                    if (!string.IsNullOrEmpty(assistantTurn.Text))
+                    {
+                        assistantContent.Add(new ContentBlock { Text = assistantTurn.Text });
+                    }
+                    foreach (var call in assistantTurn.ToolCalls)
+                    {
+                        assistantContent.Add(new ContentBlock
+                        {
+                            ToolUse = new ToolUseBlock
+                            {
+                                ToolUseId = call.ToolCallId,
+                                Name = call.Name,
+                                Input = JsonArgumentsToDocument(call.Arguments),
+                            },
+                        });
+                    }
+                    messages.Add(new Message
+                    {
+                        Role = ConversationRole.Assistant,
+                        Content = assistantContent,
+                    });
+                    break;
+
+                case ChatToolResultTurn resultTurn:
+                    // User message: one tool-result block per result.
+                    var resultContent = resultTurn.Results
+                        .Select(r => new ContentBlock
+                        {
+                            ToolResult = new ToolResultBlock
+                            {
+                                ToolUseId = r.ToolCallId,
+                                Content = [new ToolResultContentBlock { Text = r.ResultJson }],
+                                Status = ToolResultStatus.Success,
+                            },
+                        })
+                        .ToList();
+                    messages.Add(new Message
+                    {
+                        Role = ConversationRole.User,
+                        Content = resultContent,
+                    });
+                    break;
+
+                default:
+                    // Unrecognised turn type — omit rather than crash.
+                    break;
+            }
+        }
+
+        // The current user message.
+        messages.Add(new Message
+        {
+            Role = ConversationRole.User,
+            Content = BuildUserContent(request),
+        });
+
+        var converseRequest = new ConverseRequest
+        {
+            ModelId = ModelId,
+            Messages = messages,
+            InferenceConfig = new InferenceConfiguration
+            {
+                MaxTokens = maxOutputTokens,
+            },
+        };
+
+        if (!string.IsNullOrWhiteSpace(request.SystemPrompt))
+        {
+            converseRequest.System = [new SystemContentBlock { Text = request.SystemPrompt }];
+        }
+
+        if (request.Tools.Count > 0)
+        {
+            converseRequest.ToolConfig = new ToolConfiguration
+            {
+                Tools = request.Tools.Select(BuildTool).ToList(),
+            };
+        }
+
+        return converseRequest;
+    }
+
+    private static List<ContentBlock> BuildUserContent(ChatModelRequest request)
+    {
+        var blocks = new List<ContentBlock>();
+
+        if (request.KnowledgePassages.Count > 0)
+        {
+            var passages = string.Join("\n\n", request.KnowledgePassages.Select(p => p.Text));
+            blocks.Add(new ContentBlock
+            {
+                Text = $"Use the following context to help answer the question:\n\n{passages}\n\n",
+            });
+        }
+
+        blocks.Add(new ContentBlock { Text = request.Message });
+        return blocks;
+    }
+
+    private static Tool BuildTool(ChatToolDefinition definition)
+    {
+        var schema = JsonNode.Parse(JsonSerializer.Serialize(definition.InputSchema, _jsonOptions));
+        return new Tool
+        {
+            ToolSpec = new ToolSpecification
+            {
+                Name = definition.Name,
+                Description = definition.Description,
+                InputSchema = new ToolInputSchema
+                {
+                    Json = Amazon.Runtime.Documents.Document.FromObject(schema),
+                },
+            },
+        };
+    }
+
+    private static Amazon.Runtime.Documents.Document JsonArgumentsToDocument(
+        IReadOnlyDictionary<string, object?> arguments)
+    {
+        var json = JsonSerializer.Serialize(arguments, _jsonOptions);
+        var node = JsonNode.Parse(json);
+        return Amazon.Runtime.Documents.Document.FromObject(node);
+    }
+
+    /// <summary>Visible for testing. Parses a <see cref="ConverseResponse"/> into the domain response model. No AWS calls.</summary>
+    public static ChatModelResponse ParseConverseResponse(ConverseResponse response)
+    {
+        var inputTokens = (int)(response.Usage?.InputTokens ?? 0);
+        var outputTokens = (int)(response.Usage?.OutputTokens ?? 0);
+
+        var text = string.Empty;
+        var toolCalls = new List<ChatToolCall>();
+
+        if (response.Output?.Message?.Content is { } contentBlocks)
+        {
+            foreach (var block in contentBlocks)
+            {
+                if (block.Text is not null)
+                {
+                    text = block.Text;
+                }
+                else if (block.ToolUse is { } toolUse)
+                {
+                    var arguments = ParseToolArguments(toolUse.Input);
+                    toolCalls.Add(new ChatToolCall(toolUse.ToolUseId, toolUse.Name, arguments));
+                }
+            }
+        }
+
+        return new ChatModelResponse(text, toolCalls, inputTokens, outputTokens);
+    }
+
+    private static IReadOnlyDictionary<string, object?> ParseToolArguments(
+        Amazon.Runtime.Documents.Document input)
+    {
+        // Serialise the Document back to JSON then parse into a dictionary.
+        var json = JsonSerializer.Serialize(input, _jsonOptions);
+        return JsonSerializer.Deserialize<Dictionary<string, object?>>(json, _jsonOptions)
+            ?? new Dictionary<string, object?>();
+    }
+}

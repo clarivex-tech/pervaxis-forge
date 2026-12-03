@@ -79,7 +79,7 @@ public sealed class ChatController(
 
         // Every model call reserves usage first. Tool results are part of the history, so the estimate for each
         // later call includes them. If a reservation fails, the call and the tool result it would carry are not sent.
-        var history = new List<ChatMessage>();
+        var history = new List<ChatTurn>();
         var toolCallsUsed = 0;
         var retrieved = false;
         while (true)
@@ -155,13 +155,14 @@ public sealed class ChatController(
                 return;
             }
 
-            history.Add(new ChatMessage("assistant", response.Text));
+            history.Add(new ChatAssistantToolCallTurn(response.Text, response.ToolCalls));
+            var toolResults = new List<ChatToolResult>();
             foreach (var call in response.ToolCalls)
             {
                 toolCallsUsed++;
-                history.Add(new ChatMessage("tool_call", JsonSerializer.Serialize(new { name = call.Name, arguments = call.Arguments })));
-                history.Add(new ChatMessage("tool", await RunToolAsync(call, cancellationToken)));
+                toolResults.Add(new ChatToolResult(call.ToolCallId, call.Name, await RunToolAsync(call, cancellationToken)));
             }
+            history.Add(new ChatToolResultTurn(toolResults));
         }
     }
 

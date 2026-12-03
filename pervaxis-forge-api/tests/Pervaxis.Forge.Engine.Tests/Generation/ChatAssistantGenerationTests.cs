@@ -59,10 +59,13 @@ public sealed class ChatAssistantGenerationTests
         Assert.Contains(files.Keys, path => path.EndsWith("/Domains/Chat/Services/NothingFoundKnowledgeRetriever.cs", StringComparison.Ordinal));
         Assert.Contains(files.Keys, path => path.EndsWith("/Domains/Chat/Services/GenesisChatUsageLedger.cs", StringComparison.Ordinal));
         Assert.Contains(files.Keys, path => path.EndsWith("/Domains/Chat/Services/ChatUsageEstimator.cs", StringComparison.Ordinal));
+        Assert.Contains(files.Keys, path => path.EndsWith("/Domains/Chat/Services/BedrockNovaMicroModelClient.cs", StringComparison.Ordinal));
+        Assert.Contains(files.Keys, path => path.EndsWith("/Domains/Chat/Models/Configuration/BedrockChatOptions.cs", StringComparison.Ordinal));
         Assert.Contains(files.Keys, path => path.EndsWith("/Domains/Chat/Controllers/ChatController.cs", StringComparison.Ordinal));
         Assert.Contains(files.Keys, path => path.EndsWith("/Domains/Chat/ChatUsageControllerTests.cs", StringComparison.Ordinal));
         Assert.Contains(files.Keys, path => path.EndsWith("/Domains/Chat/GenesisChatUsageLedgerTests.cs", StringComparison.Ordinal));
         Assert.Contains(files.Keys, path => path.EndsWith("/Domains/Chat/ChatUsageEstimatorTests.cs", StringComparison.Ordinal));
+        Assert.Contains(files.Keys, path => path.EndsWith("/Domains/Chat/BedrockNovaMicroModelClientTests.cs", StringComparison.Ordinal));
 
         var appSettings = files.Single(file => file.Key.EndsWith("/appsettings.json", StringComparison.Ordinal)).Value;
         Assert.Contains("\"Chat\"", appSettings, StringComparison.Ordinal);
@@ -121,7 +124,7 @@ public sealed class ChatAssistantGenerationTests
             await Run(root, "build", "--verbosity", "minimal");
             var testProject = Directory.GetFiles(root, "*.csproj", SearchOption.AllDirectories)
                 .Single(path => Path.GetFileNameWithoutExtension(path).EndsWith(".Tests", StringComparison.Ordinal));
-            await Run(root, "test", testProject, "--no-restore", "--filter", "FullyQualifiedName~ChatUsage|FullyQualifiedName~ChatToolLoopTests|FullyQualifiedName~ChatToolExecutorTests|FullyQualifiedName~WorkspaceTaskChatToolsTests", "--verbosity", "minimal");
+            await Run(root, "test", testProject, "--no-restore", "--filter", "FullyQualifiedName~ChatUsage|FullyQualifiedName~ChatToolLoopTests|FullyQualifiedName~ChatToolExecutorTests|FullyQualifiedName~WorkspaceTaskChatToolsTests|FullyQualifiedName~BedrockNovaMicroModelClientTests", "--verbosity", "minimal");
         }
         finally
         {

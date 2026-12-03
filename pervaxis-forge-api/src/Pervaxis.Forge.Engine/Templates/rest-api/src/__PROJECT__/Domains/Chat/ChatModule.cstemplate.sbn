@@ -16,6 +16,7 @@
  ************************************************************************
  */
 
+using Amazon.BedrockRuntime;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -40,9 +41,24 @@ public sealed class ChatModule : IDomainModule
             .Validate(options => options.MaxToolCallsPerTurn is >= 1 and <= 5,
                 "Chat:MaxToolCallsPerTurn must be between 1 and 5.")
             .ValidateOnStart();
+        services.AddOptions<BedrockChatOptions>()
+            .Bind(configuration.GetSection(BedrockChatOptions.SectionName));
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddScoped<IChatUsageLedger, UnconfiguredChatUsageLedger>();
-        services.TryAddScoped<IChatModelClient, StubChatModelClient>();
+
+        // Model client: Bedrock Nova Micro is opt-in. The stub is the safe default.
+        var bedrockOptions = configuration.GetSection(BedrockChatOptions.SectionName)
+            .Get<BedrockChatOptions>() ?? new BedrockChatOptions();
+        if (bedrockOptions.Enabled)
+        {
+            services.AddAWSService<IAmazonBedrockRuntime>();
+            services.TryAddScoped<IChatModelClient, BedrockNovaMicroModelClient>();
+        }
+        else
+        {
+            services.TryAddScoped<IChatModelClient, StubChatModelClient>();
+        }
+
         services.TryAddScoped<IKnowledgeRetriever, NothingFoundKnowledgeRetriever>();
         services.TryAddScoped<ChatToolExecutor>();
 {{- if model.workspace_tasks_enabled }}

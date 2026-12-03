@@ -31,7 +31,7 @@ public sealed class ChatUsageEstimatorTests
             request with { SystemPrompt = new string('s', 120) },
             512);
         var withHistory = ChatUsageEstimator.EstimateReservedTokens(
-            request with { History = [new ChatMessage("assistant", new string('h', 120))] },
+            request with { History = [new ChatTextTurn("assistant", new string('h', 120))] },
             512);
         var withToolSchema = ChatUsageEstimator.EstimateReservedTokens(
             request with

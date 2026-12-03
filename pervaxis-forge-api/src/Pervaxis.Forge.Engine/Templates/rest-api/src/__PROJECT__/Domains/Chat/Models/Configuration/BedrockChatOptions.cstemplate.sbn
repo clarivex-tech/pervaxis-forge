@@ -1,0 +1,35 @@
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+
+namespace {{ model.names.namespace }}.Domains.Chat.Models.Configuration;
+
+/// <summary>
+/// Opt-in configuration for the Bedrock Nova Micro model client.
+/// When <see cref="Enabled"/> is false (the default) the stub client is used instead.
+/// </summary>
+public sealed class BedrockChatOptions
+{
+    public const string SectionName = "Chat:Bedrock";
+
+    /// <summary>
+    /// Activate the Bedrock Nova Micro client. Requires AWS credentials reachable
+    /// through standard credential discovery (instance profile, environment variables,
+    /// or ~/.aws). Never set credentials in this file or in source.
+    /// </summary>
+    public bool Enabled { get; init; }
+}

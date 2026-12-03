@@ -15,7 +15,10 @@
     "ConversationTtlHours": 24,
     "PendingActionTtlMinutes": 15,
     "DefaultMonthlyTokenLimit": 100000,
-    "WarnAtPercent": 80
+    "WarnAtPercent": 80,
+    "Bedrock": {
+      "Enabled": false
+    }
   },
 {{- if model.manifest.tenant_ready && model.cloud_provider == "AWS" }}
   "Usage": {

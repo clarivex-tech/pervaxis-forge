@@ -29,7 +29,7 @@ public sealed record ChatModelRequest(
     string ConversationId,
     string Message,
     IReadOnlyList<ChatToolDefinition> Tools,
-    IReadOnlyList<ChatMessage> History)
+    IReadOnlyList<ChatTurn> History)
 {
     public string SystemPrompt { get; init; } = string.Empty;
     public IReadOnlyList<KnowledgePassage> KnowledgePassages { get; init; } = [];
@@ -46,8 +46,33 @@ public sealed record ChatToolDefinition(
     string Description,
     IReadOnlyDictionary<string, object?> InputSchema);
 
+/// <summary>
+/// One tool call the model requested. <see cref="ToolCallId"/> is an opaque handle assigned by the model
+/// (for example a Bedrock use-id); preserve it and pass it back verbatim in the corresponding
+/// <see cref="ChatToolResult"/>.
+/// </summary>
 public sealed record ChatToolCall(
+    string ToolCallId,
     string Name,
     IReadOnlyDictionary<string, object?> Arguments);
 
-public sealed record ChatMessage(string Role, string Text);
+/// <summary>Represents one complete exchange turn in the conversation history.</summary>
+public abstract record ChatTurn;
+
+/// <summary>A plain text turn from the user or the assistant.</summary>
+public sealed record ChatTextTurn(string Role, string Text) : ChatTurn;
+
+/// <summary>An assistant turn that requested one or more tool calls.</summary>
+public sealed record ChatAssistantToolCallTurn(
+    string Text,
+    IReadOnlyList<ChatToolCall> ToolCalls) : ChatTurn;
+
+/// <summary>
+/// A user turn that returns the results of tool calls. Each entry maps back to exactly one
+/// <see cref="ChatToolCall.ToolCallId"/>.
+/// </summary>
+public sealed record ChatToolResultTurn(
+    IReadOnlyList<ChatToolResult> Results) : ChatTurn;
+
+/// <summary>The JSON result for one tool call, keyed by the original <see cref="ChatToolCall.ToolCallId"/>.</summary>
+public sealed record ChatToolResult(string ToolCallId, string ToolName, string ResultJson);

@@ -51,7 +51,8 @@ public sealed class ChatToolLoopTests
 
         Assert.Contains("\"text\":\"Done\"", Text(output));
         Assert.Equal(2, model.Requests.Count);
-        Assert.Contains(model.Requests[1].History, message => message.Role == "tool" && message.Text == "{\"ok\":true}");
+        var resultTurn = model.Requests[1].History.OfType<ChatToolResultTurn>().Single();
+        Assert.Contains(resultTurn.Results, r => r.ToolName == "Echo" && r.ResultJson == "{\"ok\":true}");
         Assert.Equal(2, ledger.Reserved.Count);
         Assert.True(ledger.Reserved[1] > ledger.Reserved[0], "The second reservation must include the tool result.");
         Assert.Equal(2, ledger.Committed.Count);
@@ -86,7 +87,7 @@ public sealed class ChatToolLoopTests
         Assert.Contains("monthly chat usage limit", text, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("tool-output-marker", text, StringComparison.Ordinal);
         Assert.Single(model.Requests);
-        Assert.DoesNotContain(model.Requests.SelectMany(request => request.History), message => message.Role == "tool");
+        Assert.DoesNotContain(model.Requests.SelectMany(request => request.History.OfType<ChatToolResultTurn>().SelectMany(t => t.Results)), _ => true);
     }
 
     [Fact]
@@ -99,9 +100,10 @@ public sealed class ChatToolLoopTests
 
         await controller.SendMessage(new ChatMessageRequest(ConversationId, "big"), CancellationToken.None);
 
-        var toolMessage = Assert.Single(model.Requests[1].History, message => message.Role == "tool");
-        Assert.Contains("exceeds the size limit", toolMessage.Text, StringComparison.Ordinal);
-        Assert.DoesNotContain(new string('x', 200), toolMessage.Text, StringComparison.Ordinal);
+        var resultTurn = model.Requests[1].History.OfType<ChatToolResultTurn>().Single();
+        var toolResult = Assert.Single(resultTurn.Results);
+        Assert.Contains("exceeds the size limit", toolResult.ResultJson, StringComparison.Ordinal);
+        Assert.DoesNotContain(new string('x', 200), toolResult.ResultJson, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -114,8 +116,9 @@ public sealed class ChatToolLoopTests
         await controller.SendMessage(new ChatMessageRequest(ConversationId, "delete"), CancellationToken.None);
 
         Assert.Equal(0, tool.Executions);
-        var toolMessage = Assert.Single(model.Requests[1].History, message => message.Role == "tool");
-        Assert.Contains("not available", toolMessage.Text, StringComparison.Ordinal);
+        var resultTurn = model.Requests[1].History.OfType<ChatToolResultTurn>().Single();
+        var toolResult = Assert.Single(resultTurn.Results);
+        Assert.Contains("not available", toolResult.ResultJson, StringComparison.Ordinal);
     }
 
     private static ChatController CreateController(
@@ -149,7 +152,7 @@ public sealed class ChatToolLoopTests
     private static string Text(MemoryStream output) => Encoding.UTF8.GetString(output.ToArray());
 
     private static ChatModelResponse Calls(string name) =>
-        new(string.Empty, [new ChatToolCall(name, new Dictionary<string, object?> { ["x"] = 1 })], 1, 1);
+        new(string.Empty, [new ChatToolCall("tool-id-1", name, new Dictionary<string, object?> { ["x"] = 1 })], 1, 1);
 
     private static ChatModelResponse Answer(string text) => new(text, [], 1, 1);
 
