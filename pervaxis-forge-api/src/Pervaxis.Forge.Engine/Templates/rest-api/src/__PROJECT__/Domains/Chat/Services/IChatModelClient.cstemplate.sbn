@@ -29,7 +29,11 @@ public sealed record ChatModelRequest(
     string ConversationId,
     string Message,
     IReadOnlyList<ChatToolDefinition> Tools,
-    IReadOnlyList<ChatMessage> History);
+    IReadOnlyList<ChatMessage> History)
+{
+    public string SystemPrompt { get; init; } = string.Empty;
+    public IReadOnlyList<KnowledgePassage> KnowledgePassages { get; init; } = [];
+}
 
 public sealed record ChatModelResponse(
     string Text,

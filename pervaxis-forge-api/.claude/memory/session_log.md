@@ -8,6 +8,20 @@
 
 ---
 
+## 2026-12-03 — Agent B usage safety verification
+
+**Branch:** `feature/chat-usage-safety-gates`, created from `origin/develop` at `f128873`. The worktree is `pervaxis-forge.worktrees/chat-usage-safety-gates`; Agent A's `feature/chat-domain-api-readonly` worktree and `Domains/Chat/Tools` files are untouched.
+
+Verified Genesis Usage AWS 4.0.7 against a uniquely named disposable table in the Pervaxis non-production account. Two concurrent 60-unit reservations against a 100-unit limit produced exactly one success and one limit rejection. Committing 40 from a 100-unit hold resulted in `used = 40`, `reserved = 0`; releasing a second hold preserved those values; the reclaimer freed one expired hold. The probe table was deleted and verified absent. The shared `pervaxis-tenant-usage` table was not written. No Bedrock call was made.
+
+Changed `ChatUsageEstimator` to estimate from the same `ChatModelRequest` passed to the model, including system prompt, message, history, tool schemas, and knowledge passages when present. The controller currently populates only message; history, tools, system prompt, and passages remain empty/not passed pending their respective gates. A model response with usage greater than its reservation now returns no answer and leaves the hold for reclamation rather than releasing it immediately.
+
+Added generated tests for each model-input field, output cap accounting, and Genesis commit/release forwarding. The rendered AWS print build and focused generated Chat usage tests pass; both `ChatAssistantGenerationTests` pass. The test harness uses `--no-restore` for the nested generated test run after the first local attempt stalled during nested restore. `git diff --check` passes.
+
+Remaining gates: observe the hosted timer in the target runtime; validate the character estimate against the selected model; implement durable fail-closed audit and confirm storage/idempotency before writes; run tool/prompt-injection tests and poisoned-KB tests before those inputs reach a live model; complete SSE/Guardrail A0 verification. A scratch restore reported low-severity `NU1901` for transitive `AWSSDK.Core` 4.0.0; no package change was made.
+
+---
+
 ## 2026-12-03 — Genesis Usage 4.0.7 and Chat ledger gates
 
 **Branch:** `feature/chat-assistant-angular-monolith` (the local Phase I worktree branch).

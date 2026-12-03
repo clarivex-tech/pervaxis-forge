@@ -74,8 +74,13 @@ public sealed class ChatController(
             return;
         }
 
-        var reservedUnits = ChatUsageEstimator.EstimateReservedTokens(
+        var modelRequest = new ChatModelRequest(
+            request.ConversationId,
             request.Message,
+            [],
+            []);
+        var reservedUnits = ChatUsageEstimator.EstimateReservedTokens(
+            modelRequest,
             chat.MaxOutputTokens);
 
         ChatUsageReservation reservation;
@@ -94,18 +99,13 @@ public sealed class ChatController(
 
         ChatModelResponse response;
         long actualUnits;
-        var modelCallCompleted = false;
+        var modelResponseReceived = false;
         try
         {
             await knowledgeRetriever.RetrieveAsync(request.Message, cancellationToken);
 
-            response = await modelClient.SendAsync(
-                new ChatModelRequest(
-                    request.ConversationId,
-                    request.Message,
-                    [],
-                    []),
-                cancellationToken);
+            response = await modelClient.SendAsync(modelRequest, cancellationToken);
+            modelResponseReceived = true;
 
             if (response.InputTokens < 0 || response.OutputTokens < 0)
             {
@@ -117,12 +117,10 @@ public sealed class ChatController(
             {
                 throw new InvalidOperationException("The chat model usage exceeded the reserved token amount.");
             }
-
-            modelCallCompleted = true;
         }
         finally
         {
-            if (!modelCallCompleted)
+            if (!modelResponseReceived)
             {
                 await usageLedger.ReleaseAsync(reservation, CancellationToken.None);
             }
