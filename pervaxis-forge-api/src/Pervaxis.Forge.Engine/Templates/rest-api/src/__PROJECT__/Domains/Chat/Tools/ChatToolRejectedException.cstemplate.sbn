@@ -1,0 +1,40 @@
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+
+namespace {{ model.names.namespace }}.Domains.Chat.Tools;
+
+/// <summary>Raised when the model asks for a tool that is not allowlisted, or supplies invalid arguments.</summary>
+public sealed class ChatToolRejectedException : Exception
+{
+    /// <summary>Initializes a new instance of the <see cref="ChatToolRejectedException"/> class.</summary>
+    public ChatToolRejectedException()
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="ChatToolRejectedException"/> class.</summary>
+    public ChatToolRejectedException(string message)
+        : base(message)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="ChatToolRejectedException"/> class.</summary>
+    public ChatToolRejectedException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}

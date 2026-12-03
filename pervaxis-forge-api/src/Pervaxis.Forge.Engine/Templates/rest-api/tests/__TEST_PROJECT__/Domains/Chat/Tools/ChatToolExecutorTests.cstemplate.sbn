@@ -1,0 +1,106 @@
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+
+using System.Text.Json;
+using {{ model.names.namespace }}.Domains.Chat.Tools;
+using Xunit;
+
+namespace {{ model.names.test_project_name }}.Domains.Chat.Tools;
+
+public sealed class ChatToolExecutorTests
+{
+    [Fact]
+    public async Task ExecuteAsync_RejectsToolsThatAreNotRegistered()
+    {
+        var executor = new ChatToolExecutor([new EchoTool()]);
+
+        var error = await Assert.ThrowsAsync<ChatToolRejectedException>(() =>
+            executor.ExecuteAsync("DeleteEverything", new Dictionary<string, object?>()));
+
+        Assert.Contains("not available", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Constructor_RejectsDuplicateToolNames()
+    {
+        Assert.Throws<InvalidOperationException>(() => new ChatToolExecutor([new EchoTool(), new EchoTool()]));
+    }
+
+    [Fact]
+    public void Definitions_ListOnlyRegisteredTools()
+    {
+        var executor = new ChatToolExecutor([new EchoTool()]);
+
+        var definition = Assert.Single(executor.Definitions);
+        Assert.Equal("Echo", definition.Name);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_RejectsOversizedArguments()
+    {
+        var executor = new ChatToolExecutor([new EchoTool()]);
+        var arguments = new Dictionary<string, object?> { ["text"] = new string('x', ChatToolExecutor.MaximumArgumentCharacters) };
+
+        await Assert.ThrowsAsync<ChatToolRejectedException>(() => executor.ExecuteAsync("Echo", arguments));
+    }
+
+    [Fact]
+    public async Task ChatToolArguments_RejectUnexpectedAndInvalidValues()
+    {
+        var executor = new ChatToolExecutor([new EchoTool()]);
+
+        await Assert.ThrowsAsync<ChatToolRejectedException>(() =>
+            executor.ExecuteAsync("Echo", new Dictionary<string, object?> { ["text"] = "hi", ["extra"] = 1 }));
+        await Assert.ThrowsAsync<ChatToolRejectedException>(() =>
+            executor.ExecuteAsync("Echo", new Dictionary<string, object?> { ["count"] = 99 }));
+        await Assert.ThrowsAsync<ChatToolRejectedException>(() =>
+            executor.ExecuteAsync("Echo", new Dictionary<string, object?> { ["count"] = "3" }));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_PassesValidArgumentsToTheTool()
+    {
+        var executor = new ChatToolExecutor([new EchoTool()]);
+
+        var result = await executor.ExecuteAsync("Echo", new Dictionary<string, object?> { ["text"] = "hi", ["count"] = 3 });
+
+        Assert.Equal("hi:3", result);
+    }
+
+    /// <summary>Test tool that exercises the strict argument readers.</summary>
+    private sealed class EchoTool : IChatTool
+    {
+        public string Name => "Echo";
+
+        public string Description => "Echo test input.";
+
+        public IReadOnlyDictionary<string, object?> InputSchema { get; } = new Dictionary<string, object?>
+        {
+            ["type"] = "object",
+            ["additionalProperties"] = false,
+        };
+
+        public Task<object> ExecuteAsync(JsonElement arguments, CancellationToken cancellationToken)
+        {
+            ChatToolArguments.EnsureOnlyKnownProperties(arguments, "text", "count");
+            var text = arguments.TryGetProperty("text", out var value) ? value.GetString() ?? string.Empty : string.Empty;
+            var count = ChatToolArguments.OptionalInt(arguments, "count", 0, 10, 1);
+            return Task.FromResult<object>($"{text}:{count}");
+        }
+    }
+}
