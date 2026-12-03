@@ -35,6 +35,7 @@ namespace Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Controllers;
 public sealed class WorkspaceTasksController(IWorkspaceTaskService service) : ControllerBase
 {
     [HttpPost]
+    [ChatEnabled]
     [ProducesResponseType(typeof(WorkspaceTaskResponse), StatusCodes.Status201Created)]
     public async Task<IActionResult> CreateAsync([FromBody] CreateWorkspaceTaskRequest request, CancellationToken cancellationToken)
     {
@@ -45,7 +46,8 @@ public sealed class WorkspaceTasksController(IWorkspaceTaskService service) : Co
     }
 
     [HttpGet]
-    [ProducesResponseType(typeof(WorkspaceTaskPageResponse), StatusCodes.Status200OK)]
+    [ChatEnabled]
+    [ProducesResponseType(typeof(WorkspaceTaskPageResponse), StatusCodes.Status200OK)]]
     public async Task<IActionResult> ListAsync([FromQuery] ListWorkspaceTasksRequest request, CancellationToken cancellationToken)
     {
         if (Request.Query.Any(pair => pair.Key is not ("page" or "pageSize") || pair.Value.Count != 1)) return InvalidQuery();
@@ -53,6 +55,7 @@ public sealed class WorkspaceTasksController(IWorkspaceTaskService service) : Co
     }
 
     [HttpGet("{id:guid}")]
+    [ChatEnabled]
     [ProducesResponseType(typeof(WorkspaceTaskResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetAsync(Guid id, CancellationToken cancellationToken)
