@@ -33,5 +33,27 @@ describe('Pervaxis chat launcher preview', () => {
 
     expect(fixture.nativeElement.querySelector('[role="dialog"]')).not.toBeNull();
   });
+
+  it('supports expanded, maximized, minimized, and closed display modes', () => {
+    const fixture = TestBed.createComponent(ChatLauncherComponent);
+    fixture.detectChanges();
+    const launcher = fixture.componentInstance;
+
+    launcher.open();
+    expect(launcher.displayMode()).toBe('expanded');
+    expect(launcher.panelMounted()).toBeTrue();
+
+    launcher.toggleMaximize();
+    expect(launcher.displayMode()).toBe('maximized');
+
+    launcher.minimize();
+    expect(launcher.displayMode()).toBe('closed');
+    expect(launcher.panelMounted()).toBeTrue();
+
+    launcher.open();
+    launcher.close();
+    expect(launcher.displayMode()).toBe('closed');
+    expect(launcher.panelMounted()).toBeFalse();
+  });
 });
 {{ end }}
