@@ -82,8 +82,17 @@ public sealed class ChatController(
         var history = new List<ChatTurn>();
         var toolCallsUsed = 0;
         var retrieved = false;
+        var originalMessageAdded = false;
         while (true)
         {
+            // On the second+ request (after tool execution), prepend the original user message.
+            // This ensures the model has the full context: [original question, tool call, result, ...]
+            if (!originalMessageAdded && history.Count > 0)
+            {
+                history.Insert(0, new ChatTextTurn("user", request.Message));
+                originalMessageAdded = true;
+            }
+
             var modelRequest = new ChatModelRequest(
                 request.ConversationId,
                 request.Message,

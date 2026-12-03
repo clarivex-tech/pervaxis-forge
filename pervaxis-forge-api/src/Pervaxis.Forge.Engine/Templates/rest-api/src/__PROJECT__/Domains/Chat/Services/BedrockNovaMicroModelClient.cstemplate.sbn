@@ -148,7 +148,7 @@ public sealed class BedrockNovaMicroModelClient(
             }
         }
 
-        // The current user message.
+        // Add the current user message.
         messages.Add(new Message
         {
             Role = ConversationRole.User,
@@ -238,7 +238,7 @@ public sealed class BedrockNovaMicroModelClient(
             {
                 if (block.Text is not null)
                 {
-                    text = block.Text;
+                    text += block.Text;
                 }
                 else if (block.ToolUse is { } toolUse)
                 {

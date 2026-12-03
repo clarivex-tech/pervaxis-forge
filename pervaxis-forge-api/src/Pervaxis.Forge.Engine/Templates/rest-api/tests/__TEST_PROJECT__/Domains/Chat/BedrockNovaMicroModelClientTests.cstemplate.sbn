@@ -204,6 +204,50 @@ public sealed class BedrockNovaMicroModelClientTests
         Assert.Equal("my question", userMsg.Content[1].Text);
     }
 
+    [Fact]
+    public void BuildConverseRequest_SecondRequest_IncludesOriginalMessageToolCallAndResultInOrder()
+    {
+        // This test verifies that when the CONTROLLER adds the original user message
+        // to history before calling the client, the messages are in the correct order.
+        // History: [original user message, assistant tool call, tool result]
+        // Current request message: follow-up question
+        var history = new ChatTurn[]
+        {
+            new ChatTextTurn("user", "What is the capital of France?"),
+            new ChatAssistantToolCallTurn(string.Empty,
+                [new ChatToolCall("call-1", "GetCapital", new Dictionary<string, object?> { ["country"] = "France" })]),
+            new ChatToolResultTurn([new ChatToolResult("call-1", "GetCapital", "{\"capital\":\"Paris\"}")]),
+        };
+        var request = new ChatModelRequest("c1", "And what about Germany?", [], history);
+        var converse = BedrockNovaMicroModelClient.BuildConverseRequest(request, 512);
+
+        // Expected message sequence (from history + current message):
+        // 0: Original user question from history
+        // 1: Assistant tool call from history
+        // 2: Tool result from history
+        // 3: Current follow-up question
+        Assert.Equal(4, converse.Messages.Count);
+
+        // Message 0: Original user question
+        Assert.Equal(ConversationRole.User, converse.Messages[0].Role);
+        Assert.Equal("What is the capital of France?", converse.Messages[0].Content[0].Text);
+
+        // Message 1: Assistant tool call
+        Assert.Equal(ConversationRole.Assistant, converse.Messages[1].Role);
+        var toolUseBlock = Assert.Single(converse.Messages[1].Content, b => b.ToolUse is not null);
+        Assert.Equal("call-1", toolUseBlock.ToolUse.ToolUseId);
+        Assert.Equal("GetCapital", toolUseBlock.ToolUse.Name);
+
+        // Message 2: Tool result
+        Assert.Equal(ConversationRole.User, converse.Messages[2].Role);
+        var toolResultBlock = Assert.Single(converse.Messages[2].Content, b => b.ToolResult is not null);
+        Assert.Equal("call-1", toolResultBlock.ToolResult.ToolUseId);
+
+        // Message 3: Current follow-up question
+        Assert.Equal(ConversationRole.User, converse.Messages[3].Role);
+        Assert.Equal("And what about Germany?", converse.Messages[3].Content[0].Text);
+    }
+
     // ------------------------------------------------------------------ ParseConverseResponse
 
     [Fact]
@@ -228,6 +272,33 @@ public sealed class BedrockNovaMicroModelClientTests
         Assert.Empty(result.ToolCalls);
         Assert.Equal(10, result.InputTokens);
         Assert.Equal(5, result.OutputTokens);
+    }
+
+    [Fact]
+    public void ParseConverseResponse_MultipleTextBlocks_ConcatenatesAll()
+    {
+        var response = new ConverseResponse
+        {
+            Output = new ConverseOutput
+            {
+                Message = new Message
+                {
+                    Role = ConversationRole.Assistant,
+                    Content = new List<ContentBlock>
+                    {
+                        new() { Text = "Hello, " },
+                        new() { Text = "world" },
+                        new() { Text = "!" },
+                    },
+                },
+            },
+            Usage = new TokenUsage { InputTokens = 10, OutputTokens = 5 },
+        };
+
+        var result = BedrockNovaMicroModelClient.ParseConverseResponse(response);
+
+        Assert.Equal("Hello, world!", result.Text);
+        Assert.Empty(result.ToolCalls);
     }
 
     [Fact]

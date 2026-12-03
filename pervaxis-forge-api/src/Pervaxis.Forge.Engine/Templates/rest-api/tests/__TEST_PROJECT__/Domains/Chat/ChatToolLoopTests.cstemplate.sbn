@@ -60,6 +60,45 @@ public sealed class ChatToolLoopTests
     }
 
     [Fact]
+    public async Task SecondRequest_IncludesOriginalMessageInHistoryBeforeToolCallAndResult()
+    {
+        // Verify that on the second request (after tool execution),
+        // the history contains: [original user message, assistant tool call, tool result]
+        var tool = new FakeTool("Echo", new { ok = true });
+        var model = new ScriptedModel(
+            Calls("Echo"),
+            Answer("Done"));
+        var ledger = new RecordingLedger();
+        var controller = CreateController(model, ledger, [tool], out var output);
+
+        await controller.SendMessage(new ChatMessageRequest(ConversationId, "original question"), CancellationToken.None);
+
+        // Verify second request structure
+        Assert.Equal(2, model.Requests.Count);
+        var secondRequest = model.Requests[1];
+        
+        // History should contain exactly 3 turns: [user message, assistant tool call, tool result]
+        var historyTurns = secondRequest.History.ToList();
+        Assert.Equal(3, historyTurns.Count);
+
+        // Turn 0: Original user message (newly prepended by the controller)
+        var userTurn = Assert.IsType<ChatTextTurn>(historyTurns[0]);
+        Assert.Equal("user", userTurn.Role);
+        Assert.Equal("original question", userTurn.Text);
+
+        // Turn 1: Assistant tool call
+        var assistantTurn = Assert.IsType<ChatAssistantToolCallTurn>(historyTurns[1]);
+        Assert.Single(assistantTurn.ToolCalls);
+        Assert.Equal("Echo", assistantTurn.ToolCalls[0].Name);
+
+        // Turn 2: Tool result
+        var resultTurn = Assert.IsType<ChatToolResultTurn>(historyTurns[2]);
+        Assert.Single(resultTurn.Results);
+        Assert.Equal("Echo", resultTurn.Results[0].ToolName);
+        Assert.Equal("{\"ok\":true}", resultTurn.Results[0].ResultJson);
+    }
+
+    [Fact]
     public async Task ToolCallsStopAtTheTurnLimit_AndNoToolRunsPastIt()
     {
         var tool = new FakeTool("Echo", new { ok = true });
