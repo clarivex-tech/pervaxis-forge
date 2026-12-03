@@ -22,6 +22,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Pervaxis.Forge.Contracts.V1;
 using {{ model.names.namespace }}.Domains.Chat.Models.Configuration;
 using {{ model.names.namespace }}.Domains.Chat.Services;
+using {{ model.names.namespace }}.Domains.Chat.Tools;
 
 namespace {{ model.names.namespace }}.Domains.Chat;
 
@@ -43,5 +44,11 @@ public sealed class ChatModule : IDomainModule
         services.TryAddScoped<IChatUsageLedger, UnconfiguredChatUsageLedger>();
         services.TryAddScoped<IChatModelClient, StubChatModelClient>();
         services.TryAddScoped<IKnowledgeRetriever, NothingFoundKnowledgeRetriever>();
+        services.TryAddScoped<ChatToolExecutor>();
+{{- if model.workspace_tasks_enabled }}
+        // Read-only tools only. Add write operations here only through a separate, reviewed change.
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IChatTool, WorkspaceTaskChatTools.ListWorkspaceTasks>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IChatTool, WorkspaceTaskChatTools.GetWorkspaceTask>());
+{{- end }}
     }
 }

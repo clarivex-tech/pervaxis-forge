@@ -79,7 +79,7 @@ public sealed class ChatToolExecutorTests
 
         var result = await executor.ExecuteAsync("Echo", new Dictionary<string, object?> { ["text"] = "hi", ["count"] = 3 });
 
-        Assert.Equal("hi:3", result);
+        Assert.Equal("\"hi:3\"", result);
     }
 
     /// <summary>Test tool that exercises the strict argument readers.</summary>

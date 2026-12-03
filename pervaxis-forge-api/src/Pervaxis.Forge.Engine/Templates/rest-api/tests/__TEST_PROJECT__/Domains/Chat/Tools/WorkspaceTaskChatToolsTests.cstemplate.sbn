@@ -47,7 +47,7 @@ public sealed class WorkspaceTaskChatToolsTests
 
         var result = await executor.ExecuteAsync("ListWorkspaceTasks", new Dictionary<string, object?> { ["page"] = 2, ["pageSize"] = 5 });
 
-        var json = JsonSerializer.Serialize(result);
+        var json = result;
         Assert.Contains("\"title\"", json, StringComparison.Ordinal);
         Assert.DoesNotContain("secret description", json, StringComparison.Ordinal);
         Assert.DoesNotContain("\"version\"", json, StringComparison.Ordinal);
@@ -76,7 +76,7 @@ public sealed class WorkspaceTaskChatToolsTests
 
         var result = await executor.ExecuteAsync("GetWorkspaceTask", new Dictionary<string, object?> { ["id"] = id.ToString("D") });
 
-        Assert.Contains("\"found\":false", JsonSerializer.Serialize(result), StringComparison.Ordinal);
+        Assert.Contains("\"found\":false", result, StringComparison.Ordinal);
         service.VerifyAll();
     }
 

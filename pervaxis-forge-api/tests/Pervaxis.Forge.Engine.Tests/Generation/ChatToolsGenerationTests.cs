@@ -40,6 +40,8 @@ public sealed class ChatToolsGenerationTests
         var tools = files.Single(file => file.Key.EndsWith("/Domains/Chat/Tools/WorkspaceTaskChatTools.cs", StringComparison.Ordinal)).Value;
         Assert.Contains("\"ListWorkspaceTasks\"", tools, StringComparison.Ordinal);
         Assert.Contains("\"GetWorkspaceTask\"", tools, StringComparison.Ordinal);
+        var chatModule = files.Single(file => file.Key.EndsWith("/Domains/Chat/ChatModule.cs", StringComparison.Ordinal)).Value;
+        Assert.Contains("ServiceDescriptor.Scoped<IChatTool, WorkspaceTaskChatTools.ListWorkspaceTasks>()", chatModule, StringComparison.Ordinal);
         Assert.DoesNotContain("CreateAsync", tools, StringComparison.Ordinal);
         Assert.DoesNotContain("UpdateAsync", tools, StringComparison.Ordinal);
         Assert.DoesNotContain("DeleteAsync", tools, StringComparison.Ordinal);

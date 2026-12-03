@@ -22,6 +22,7 @@ using {{ model.names.namespace }}.Domains.Chat.Controllers;
 using {{ model.names.namespace }}.Domains.Chat.Contracts;
 using {{ model.names.namespace }}.Domains.Chat.Models.Configuration;
 using {{ model.names.namespace }}.Domains.Chat.Services;
+using {{ model.names.namespace }}.Domains.Chat.Tools;
 using Xunit;
 
 namespace {{ model.names.test_project_name }}.Domains.Chat;
@@ -221,7 +222,8 @@ public sealed class ChatUsageControllerTests
             }),
             model,
             retriever,
-            usage)
+            usage,
+            new ChatToolExecutor(Array.Empty<IChatTool>()))
         {
             ControllerContext = new ControllerContext
             {

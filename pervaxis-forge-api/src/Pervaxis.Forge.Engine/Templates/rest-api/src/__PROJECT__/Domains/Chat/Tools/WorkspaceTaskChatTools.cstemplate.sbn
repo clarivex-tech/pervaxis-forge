@@ -31,6 +31,9 @@ namespace {{ model.names.namespace }}.Domains.Chat.Tools;
 /// </summary>
 public static class WorkspaceTaskChatTools
 {
+    /// <summary>Most tasks one chat tool call returns. Keeps results well under the executor's size limit.</summary>
+    public const int MaximumToolPageSize = 10;
+
     /// <summary>Lists one page of the caller's tasks.</summary>
     public sealed class ListWorkspaceTasks(IWorkspaceTaskService tasks) : IChatTool
     {
@@ -45,7 +48,7 @@ public static class WorkspaceTaskChatTools
             ["properties"] = new Dictionary<string, object?>
             {
                 ["page"] = new Dictionary<string, object?> { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = WorkspaceTaskConstants.MaximumPage },
-                ["pageSize"] = new Dictionary<string, object?> { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = WorkspaceTaskConstants.MaximumPageSize },
+                ["pageSize"] = new Dictionary<string, object?> { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = MaximumToolPageSize },
             },
         };
 
@@ -55,7 +58,7 @@ public static class WorkspaceTaskChatTools
             var request = new ListWorkspaceTasksRequest
             {
                 Page = ChatToolArguments.OptionalInt(arguments, "page", 1, WorkspaceTaskConstants.MaximumPage, 1),
-                PageSize = ChatToolArguments.OptionalInt(arguments, "pageSize", 1, WorkspaceTaskConstants.MaximumPageSize, 20),
+                PageSize = ChatToolArguments.OptionalInt(arguments, "pageSize", 1, MaximumToolPageSize, MaximumToolPageSize),
             };
 
             var page = await tasks.ListAsync(request, cancellationToken).ConfigureAwait(false);

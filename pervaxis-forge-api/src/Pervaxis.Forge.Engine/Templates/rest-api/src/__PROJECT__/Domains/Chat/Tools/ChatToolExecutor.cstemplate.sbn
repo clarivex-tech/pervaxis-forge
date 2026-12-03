@@ -16,6 +16,7 @@
  ************************************************************************
  */
 
+using System.Text;
 using System.Text.Json;
 using {{ model.names.namespace }}.Domains.Chat.Services;
 
@@ -29,6 +30,9 @@ public sealed class ChatToolExecutor
 {
     /// <summary>Largest serialized argument payload the executor accepts.</summary>
     public const int MaximumArgumentCharacters = 8192;
+
+    /// <summary>Largest UTF-8 JSON result, in bytes, that is sent back to the model.</summary>
+    public const int MaximumResultBytes = 8 * 1024;
 
     private readonly IReadOnlyDictionary<string, IChatTool> _tools;
 
@@ -54,9 +58,12 @@ public sealed class ChatToolExecutor
     /// <summary>The tool definitions to send to the model with each request.</summary>
     public IReadOnlyList<ChatToolDefinition> Definitions { get; }
 
-    /// <summary>Runs an allowlisted tool and returns its trimmed result.</summary>
-    /// <exception cref="ChatToolRejectedException">The tool is not allowlisted, or its arguments are invalid.</exception>
-    public async Task<object> ExecuteAsync(
+    /// <summary>Runs an allowlisted tool and returns its trimmed result as JSON.</summary>
+    /// <exception cref="ChatToolRejectedException">
+    /// The tool is not allowlisted, its arguments are invalid, or its result is larger than <see cref="MaximumResultBytes"/>.
+    /// An oversized result is discarded, never truncated, so none of its contents reach the model.
+    /// </exception>
+    public async Task<string> ExecuteAsync(
         string name,
         IReadOnlyDictionary<string, object?> arguments,
         CancellationToken cancellationToken = default)
@@ -73,6 +80,13 @@ public sealed class ChatToolExecutor
             throw new ChatToolRejectedException("Tool arguments are too large.");
         }
 
-        return await tool.ExecuteAsync(element, cancellationToken).ConfigureAwait(false);
+        var result = await tool.ExecuteAsync(element, cancellationToken).ConfigureAwait(false);
+        var json = JsonSerializer.Serialize(result);
+        if (Encoding.UTF8.GetByteCount(json) > MaximumResultBytes)
+        {
+            throw new ChatToolRejectedException("Tool result exceeds the size limit and was not sent.");
+        }
+
+        return json;
     }
 }
