@@ -189,6 +189,14 @@ public class AngularGenerationTests
         Assert.Contains("@if (auth.isAuthenticated())", shell, StringComparison.Ordinal);
         Assert.Contains("<clv-chat-launcher />", shell, StringComparison.Ordinal);
 
+        using var launcherReader = new StreamReader(archive.GetEntry("apps/claims-web/src/app/platform/chat/chat-launcher.component.ts")!.Open());
+        var chatLauncher = await launcherReader.ReadToEndAsync();
+        Assert.Contains("width: 3.75rem", chatLauncher, StringComparison.Ordinal);
+        Assert.Contains("height: 3.75rem", chatLauncher, StringComparison.Ordinal);
+        Assert.Contains("width: min(26.25rem", chatLauncher, StringComparison.Ordinal);
+        Assert.Contains("height: min(40rem", chatLauncher, StringComparison.Ordinal);
+        Assert.Contains("toggleMaximize()", chatLauncher, StringComparison.Ordinal);
+
         using var chatReader = new StreamReader(archive.GetEntry("apps/claims-web/src/app/platform/chat/chat-api.service.ts")!.Open());
         var chatService = await chatReader.ReadToEndAsync();
         Assert.Contains("isApiRequest", chatService, StringComparison.Ordinal);
@@ -198,6 +206,13 @@ public class AngularGenerationTests
         var chatPanel = await panelReader.ReadToEndAsync();
         Assert.Contains("This is a local visual preview.", chatPanel, StringComparison.Ordinal);
         Assert.Contains("Your message was not sent to a backend.", chatPanel, StringComparison.Ordinal);
+        Assert.Contains("[textContent]=\"previewMode ? 'LOCAL PREVIEW' : 'BETA'\"", chatPanel, StringComparison.Ordinal);
+        Assert.Contains("chat-panel--maximized", chatPanel, StringComparison.Ordinal);
+        Assert.Contains("minimize.emit()", chatPanel, StringComparison.Ordinal);
+        Assert.Contains("maximize.emit()", chatPanel, StringComparison.Ordinal);
+        Assert.Contains("disabled title=\"New conversation coming soon\"", chatPanel, StringComparison.Ordinal);
+        Assert.Contains("Voice input coming soon", chatPanel, StringComparison.Ordinal);
+        Assert.Contains("Responses are AI-generated", chatPanel, StringComparison.Ordinal);
     }
 
     [Fact]

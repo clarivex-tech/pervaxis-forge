@@ -5,6 +5,8 @@ import { environment } from '../../../environments/environment';
 import { ChatApiService } from './chat-api.service';
 import { ChatPanelComponent } from './chat-panel.component';
 
+type ChatDisplayMode = 'closed' | 'expanded' | 'maximized';
+
 @Component({
   selector: '{{ model.manifest.component_prefix }}-chat-launcher',
   standalone: true,
@@ -17,30 +19,41 @@ import { ChatPanelComponent } from './chat-panel.component';
         type="button"
         class="chat-launcher"
         aria-label="Open Pervaxis assistant"
-        aria-haspopup="dialog"
+        title="Ask Pervaxis"
         aria-controls="pervaxis-chat-panel"
-        [attr.aria-expanded]="isOpen()"
-        (click)="toggle()"
+        [attr.aria-expanded]="displayMode() !== 'closed'"
+        (click)="open()"
       >
         <i class="pi pi-comments" aria-hidden="true"></i>
-        <span>Ask Pervaxis</span>
+        <span class="chat-launcher-accent" aria-hidden="true"><i class="pi pi-sparkles"></i></span>
+        <span class="chat-launcher-tooltip" aria-hidden="true">Ask Pervaxis</span>
       </button>
     }
 
-    @if (isOpen()) {
-      <button type="button" class="chat-backdrop" aria-label="Close assistant" (click)="close()"></button>
+    @if (displayMode() !== 'closed') {
+      <button type="button" class="chat-backdrop" aria-label="Minimize assistant" (click)="minimize()"></button>
+    }
+
+    @if (panelMounted()) {
       <aside
         id="pervaxis-chat-panel"
         class="chat-drawer"
+        [class.chat-drawer--hidden]="displayMode() === 'closed'"
+        [class.chat-drawer--maximized]="displayMode() === 'maximized'"
+        [attr.aria-hidden]="displayMode() === 'closed' ? 'true' : null"
+        [attr.aria-modal]="displayMode() !== 'closed' ? 'true' : null"
+        [attr.inert]="displayMode() === 'closed' ? '' : null"
         role="dialog"
-        aria-modal="true"
         aria-labelledby="pervaxis-chat-title"
         (click)="$event.stopPropagation()"
       >
-        @defer (when isOpen()) {
+        @defer (when panelMounted()) {
           <{{ model.manifest.component_prefix }}-chat-panel
             [previewMode]="previewMode()"
+            [maximized]="displayMode() === 'maximized'"
             (close)="close()"
+            (minimize)="minimize()"
+            (maximize)="toggleMaximize()"
           ></{{ model.manifest.component_prefix }}-chat-panel>
         } @placeholder {
           <div class="chat-loading" role="status">
@@ -62,37 +75,77 @@ import { ChatPanelComponent } from './chat-panel.component';
         z-index: 1000;
         right: 1.5rem;
         bottom: 1.5rem;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        gap: 0.625rem;
-        min-height: 3.25rem;
-        padding: 0 1.25rem;
+        display: grid;
+        width: 3.75rem;
+        height: 3.75rem;
+        place-items: center;
         border: 1px solid color-mix(in srgb, var(--color-primary-contrast) 24%, transparent);
-        border-radius: 999px;
+        border-radius: 50%;
         color: var(--color-primary-contrast);
-        background: linear-gradient(
-          135deg,
-          var(--color-primary),
-          color-mix(in srgb, var(--color-primary) 76%, var(--color-text))
-        );
-        box-shadow: 0 0.75rem 1.75rem color-mix(in srgb, var(--color-primary) 30%, transparent);
+        background: radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--color-primary-contrast) 24%, var(--color-primary)), var(--color-primary) 58%, color-mix(in srgb, var(--color-primary) 72%, var(--color-text)));
+        box-shadow: 0 0.75rem 1.75rem color-mix(in srgb, var(--color-primary) 34%, transparent);
         cursor: pointer;
+        isolation: isolate;
+        transition: transform 160ms ease, box-shadow 160ms ease;
+      }
+
+      .chat-launcher > i {
+        font-size: 1.45rem;
+        transition: transform 160ms ease;
+      }
+
+      .chat-launcher-accent {
+        position: absolute;
+        top: -0.15rem;
+        right: -0.1rem;
+        display: grid;
+        width: 1.35rem;
+        height: 1.35rem;
+        place-items: center;
+        border: 2px solid var(--color-surface);
+        border-radius: 50%;
+        color: var(--color-primary-contrast);
+        background: color-mix(in srgb, var(--color-primary) 76%, var(--color-text));
+        font-size: 0.55rem;
+      }
+
+      .chat-launcher-tooltip {
+        position: absolute;
+        right: calc(100% + 0.75rem);
+        top: 50%;
+        padding: 0.45rem 0.7rem;
+        border: 1px solid var(--color-border);
+        border-radius: 0.65rem;
+        color: var(--color-text);
+        background: var(--color-surface);
+        box-shadow: 0 0.4rem 1rem color-mix(in srgb, var(--color-text) 14%, transparent);
         font: inherit;
-        font-size: 0.9rem;
-        font-weight: 700;
-        letter-spacing: 0.01em;
-        transition: transform 160ms ease, box-shadow 160ms ease, filter 160ms ease;
+        font-size: 0.78rem;
+        font-weight: 650;
+        white-space: nowrap;
+        opacity: 0;
+        pointer-events: none;
+        transform: translate(0.25rem, -50%);
+        transition: opacity 140ms ease, transform 140ms ease;
       }
 
       .chat-launcher:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 1rem 2rem color-mix(in srgb, var(--color-primary) 36%, transparent);
-        filter: brightness(1.04);
+        transform: translateY(-2px) scale(1.02);
+        box-shadow: 0 1rem 2rem color-mix(in srgb, var(--color-primary) 38%, transparent);
+      }
+
+      .chat-launcher:hover > i {
+        transform: scale(1.08);
+      }
+
+      .chat-launcher:hover .chat-launcher-tooltip,
+      .chat-launcher:focus-visible .chat-launcher-tooltip {
+        opacity: 1;
+        transform: translate(0, -50%);
       }
 
       .chat-launcher:active {
-        transform: translateY(0) scale(0.98);
+        transform: translateY(0) scale(0.97);
       }
 
       .chat-launcher:focus-visible {
@@ -117,10 +170,21 @@ import { ChatPanelComponent } from './chat-panel.component';
         position: fixed;
         z-index: 1002;
         right: 1.5rem;
-        bottom: 5.5rem;
-        width: min(27rem, calc(100vw - 2rem));
-        height: min(42rem, calc(100dvh - 7rem));
+        bottom: 1.5rem;
+        width: min(26.25rem, calc(100vw - 3rem));
+        height: min(40rem, calc(100dvh - 3rem));
         animation: chat-rise-in 180ms ease-out;
+      }
+
+      .chat-drawer--hidden {
+        display: none;
+      }
+
+      .chat-drawer--maximized {
+        inset: 1.5rem;
+        width: auto;
+        height: auto;
+        animation: chat-fade-in 160ms ease-out;
       }
 
       .chat-loading,
@@ -128,7 +192,7 @@ import { ChatPanelComponent } from './chat-panel.component';
         position: fixed;
         z-index: 1003;
         right: 1.5rem;
-        bottom: 5.5rem;
+        bottom: 1.5rem;
         display: flex;
         align-items: center;
         gap: 0.75rem;
@@ -177,15 +241,19 @@ import { ChatPanelComponent } from './chat-panel.component';
         }
 
         .chat-drawer {
-          right: 0.5rem;
-          bottom: 4.5rem;
-          width: calc(100vw - 1rem);
-          height: calc(100dvh - 5rem);
+          right: 0.75rem;
+          bottom: 0.75rem;
+          width: calc(100vw - 1.5rem);
+          height: calc(100dvh - 1.5rem);
+        }
+
+        .chat-drawer--maximized {
+          inset: 0;
         }
 
         .chat-loading {
           right: 1rem;
-          bottom: 4.5rem;
+          bottom: 1rem;
         }
 
         .chat-load-error {
@@ -196,6 +264,7 @@ import { ChatPanelComponent } from './chat-panel.component';
 
       @media (prefers-reduced-motion: reduce) {
         .chat-launcher,
+        .chat-launcher-tooltip,
         .chat-backdrop,
         .chat-drawer,
         .chat-spinner {
@@ -209,7 +278,8 @@ import { ChatPanelComponent } from './chat-panel.component';
 export class ChatLauncherComponent implements OnInit {
   @ViewChild('launcher') private launcher?: ElementRef<HTMLButtonElement>;
   readonly enabled = signal(false);
-  readonly isOpen = signal(false);
+  readonly displayMode = signal<ChatDisplayMode>('closed');
+  readonly panelMounted = signal(false);
   readonly loadError = signal('');
   readonly previewMode = signal(false);
 
@@ -224,19 +294,30 @@ export class ChatLauncherComponent implements OnInit {
     void this.loadConfig();
   }
 
-  toggle(): void {
-    this.isOpen.update((open) => !open);
+  open(): void {
+    this.panelMounted.set(true);
+    this.displayMode.set('expanded');
+  }
+
+  minimize(): void {
+    this.displayMode.set('closed');
+    queueMicrotask(() => this.launcher?.nativeElement.focus());
   }
 
   close(): void {
-    this.isOpen.set(false);
+    this.displayMode.set('closed');
+    this.panelMounted.set(false);
     queueMicrotask(() => this.launcher?.nativeElement.focus());
+  }
+
+  toggleMaximize(): void {
+    this.displayMode.update((mode) => mode === 'maximized' ? 'expanded' : 'maximized');
   }
 
   @HostListener('document:keydown.escape')
   closeOnEscape(): void {
-    if (this.isOpen()) {
-      this.close();
+    if (this.displayMode() !== 'closed') {
+      this.minimize();
     }
   }
 
