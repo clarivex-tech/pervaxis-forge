@@ -31,5 +31,10 @@ public sealed class BedrockChatOptions
     /// through standard credential discovery (instance profile, environment variables,
     /// or ~/.aws). Never set credentials in this file or in source.
     /// </summary>
+    /// <remarks>
+    /// The client uses the non-streaming Converse API (<c>ConverseAsync</c>). Nova Micro does
+    /// support <c>ConverseStreamAsync</c>, but streaming through Lambda/ALB SSE is an unverified
+    /// A0 gate; it is deferred to Phase 2. See <c>CHAT_ASSISTANT_PHASE1_A0_REPORT.md</c> §A0.7.
+    /// </remarks>
     public bool Enabled { get; init; }
 }

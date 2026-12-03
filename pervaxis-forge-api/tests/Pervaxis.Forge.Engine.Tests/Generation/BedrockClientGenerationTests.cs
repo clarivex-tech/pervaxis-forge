@@ -54,6 +54,20 @@ public sealed class BedrockClientGenerationTests
     }
 
     [Fact]
+    public async Task RestPrint_BedrockClientDocumentsStreamingDeferral()
+    {
+        var files = await GenerateFilesAsync();
+
+        var client = files.Single(f =>
+            f.Key.EndsWith("/Domains/Chat/Services/BedrockNovaMicroModelClient.cs", StringComparison.Ordinal)).Value;
+
+        // Streaming is deliberately deferred (A0.7 gate); the code must say so.
+        Assert.Contains("ConverseAsync", client, StringComparison.Ordinal);
+        Assert.Contains("ConverseStreamAsync", client, StringComparison.Ordinal);  // referenced in comment
+        Assert.Contains("A0.7", client, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task RestPrint_BedrockClientPreservesToolCallIds()
     {
         var files = await GenerateFilesAsync();

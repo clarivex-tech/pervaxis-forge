@@ -31,8 +31,19 @@ namespace {{ model.names.namespace }}.Domains.Chat.Services;
 /// Uses standard AWS credential discovery; no credentials in configuration or source.
 /// </summary>
 /// <remarks>
-/// Production-readiness gates not yet cleared: A0 usage, audit persistence, Guardrails,
+/// <para>
+/// <b>Streaming:</b> This client calls <c>ConverseAsync</c> (non-streaming Converse API) and
+/// buffers the full response before writing to the SSE stream. Nova Micro does support
+/// <c>ConverseStreamAsync</c>, but streaming through the BFF SSE channel is an A0 gate
+/// (see <c>CHAT_ASSISTANT_PHASE1_A0_REPORT.md</c> §A0.7: SSE hosting path not yet verified
+/// through Lambda/ALB end-to-end). Token-by-token streaming is deferred to Phase 2 once that
+/// gate is cleared. The browser SSE experience is unaffected for Phase 1 because the BFF
+/// already streams a single text event after the buffered model response.
+/// </para>
+/// <para>
+/// <b>Production-readiness gates not yet cleared:</b> A0 usage, audit persistence, Guardrails,
 /// SSE hosting path, and security review. Do not enable in production until all gates pass.
+/// </para>
 /// </remarks>
 public sealed class BedrockNovaMicroModelClient(
     IAmazonBedrockRuntime bedrockRuntime,
