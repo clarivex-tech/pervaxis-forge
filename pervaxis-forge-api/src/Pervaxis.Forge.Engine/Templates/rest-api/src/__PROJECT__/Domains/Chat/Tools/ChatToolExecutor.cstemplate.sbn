@@ -1,0 +1,78 @@
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+
+using System.Text.Json;
+using {{ model.names.namespace }}.Domains.Chat.Services;
+
+namespace {{ model.names.namespace }}.Domains.Chat.Tools;
+
+/// <summary>
+/// Runs only the tools registered here. The registry is the allowlist: a name that is not registered is rejected, and
+/// nothing is looked up by URL or HTTP method.
+/// </summary>
+public sealed class ChatToolExecutor
+{
+    /// <summary>Largest serialized argument payload the executor accepts.</summary>
+    public const int MaximumArgumentCharacters = 8192;
+
+    private readonly IReadOnlyDictionary<string, IChatTool> _tools;
+
+    /// <summary>Initializes a new instance of the <see cref="ChatToolExecutor"/> class.</summary>
+    public ChatToolExecutor(IEnumerable<IChatTool> tools)
+    {
+        ArgumentNullException.ThrowIfNull(tools);
+        var byName = new Dictionary<string, IChatTool>(StringComparer.Ordinal);
+        foreach (var tool in tools)
+        {
+            if (!byName.TryAdd(tool.Name, tool))
+            {
+                throw new InvalidOperationException($"Chat tool '{tool.Name}' is registered more than once.");
+            }
+        }
+
+        _tools = byName;
+        Definitions = byName.Values
+            .Select(tool => new ChatToolDefinition(tool.Name, tool.Description, tool.InputSchema))
+            .ToArray();
+    }
+
+    /// <summary>The tool definitions to send to the model with each request.</summary>
+    public IReadOnlyList<ChatToolDefinition> Definitions { get; }
+
+    /// <summary>Runs an allowlisted tool and returns its trimmed result.</summary>
+    /// <exception cref="ChatToolRejectedException">The tool is not allowlisted, or its arguments are invalid.</exception>
+    public async Task<object> ExecuteAsync(
+        string name,
+        IReadOnlyDictionary<string, object?> arguments,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        if (!_tools.TryGetValue(name, out var tool))
+        {
+            throw new ChatToolRejectedException($"Tool '{name}' is not available.");
+        }
+
+        var element = JsonSerializer.SerializeToElement(arguments);
+        if (element.GetRawText().Length > MaximumArgumentCharacters)
+        {
+            throw new ChatToolRejectedException("Tool arguments are too large.");
+        }
+
+        return await tool.ExecuteAsync(element, cancellationToken).ConfigureAwait(false);
+    }
+}

@@ -120,7 +120,7 @@ public sealed class ChatAssistantGenerationTests
             await Run(root, "build", "--verbosity", "minimal");
             var testProject = Directory.GetFiles(root, "*.csproj", SearchOption.AllDirectories)
                 .Single(path => Path.GetFileNameWithoutExtension(path).EndsWith(".Tests", StringComparison.Ordinal));
-            await Run(root, "test", testProject, "--filter", "FullyQualifiedName~ChatUsage", "--verbosity", "minimal");
+            await Run(root, "test", testProject, "--filter", "FullyQualifiedName~ChatUsage|FullyQualifiedName~ChatToolExecutorTests|FullyQualifiedName~WorkspaceTaskChatToolsTests", "--verbosity", "minimal");
         }
         finally
         {
