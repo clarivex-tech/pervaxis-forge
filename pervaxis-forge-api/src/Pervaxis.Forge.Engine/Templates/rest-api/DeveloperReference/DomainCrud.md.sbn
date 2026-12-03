@@ -1,0 +1,78 @@
+# Domain CRUD: API and UI
+
+This page is the standard every domain follows when it adds a business entity with list, read, create, update and delete (CRUD) screens. Follow it so every domain has the same routes, errors, Frappe behaviour and UI states. Copy the shape of the reference module, [Workspace tasks](WorkspaceTasks.md), and keep the names in your own domain.
+
+## 1. Layout
+
+API, under `src/{{ model.names.namespace }}/Domains/<Name>/`:
+
+| Folder | Holds |
+|---|---|
+| `Contracts/Requests` and `Contracts/Responses` | Request and response records. Never return entities. |
+| `Controllers` | Thin HTTP mapping only. No business rules. |
+| `Services` | Business rules, tenant checks and calls to repositories or Frappe. |
+| `Data` | Entity, EF configuration and repository. |
+| `Validators` | Input rules. |
+| `Mappings` | Entity to response mapping. |
+
+UI, under `apps/<app>/src/app/domains/<name>/`:
+
+| Folder | Holds |
+|---|---|
+| `api` | The one service that calls the API. Components never call `HttpClient` directly. |
+| `state` | Signals and loading, error and empty state for the feature. |
+| pages | List, detail and form pages. |
+
+## 2. Routes
+
+Use the same routes for every entity. `{name}` is the plural, lower-case, kebab-case resource name.
+
+| Action | Route | Success |
+|---|---|---|
+| List | `GET /api/v1/{name}` | `200` with a page of results |
+| Read | `GET /api/v1/{name}/{id}` | `200`, or `404` |
+| Create | `POST /api/v1/{name}` | `201` with the new resource |
+| Update | `PUT /api/v1/{name}/{id}` | `200`; send the ETag from the read, or `412` |
+| Delete | `DELETE /api/v1/{name}/{id}` | `204`, or `404` |
+
+- List takes `page`, `pageSize`, a fixed set of filters and one sort field. Set a maximum page size.
+- Errors use the platform error envelope, with `errorId`, `correlationId` and `traceId`. Never return stack traces or internal messages.
+- Validation failures are `400`. A missing or foreign record is `404`, never `403`, so IDs from other tenants are not revealed.
+
+## 3. Tenancy and access
+
+- The tenant comes only from the verified token, through the tenant context. Never accept a tenant ID in a route, body or query.
+- Every repository query filters by tenant. Read [TenancyQuickStart](TenancyQuickStart.md) before the first entity.
+- Each endpoint declares its policy. Reads, creates and deletes each need a named policy. Do not use anonymous endpoints for domain data.
+
+## 4. Frappe
+
+- A domain never calls Frappe with its own `HttpClient`, its own keys, or its own retry logic.
+- All Frappe calls go through the platform's shared Frappe client (the Genesis Frappe connector). It reads credentials from Secrets Manager, applies timeouts and retries, and maps Frappe errors to platform errors.
+- Decide per entity whether Frappe or the service database is the source of truth, and write that in the domain's README. If the database is the source of truth, Frappe is updated by a separate, idempotent sync, not inline with the request.
+- Frappe errors reach the caller as platform errors. Do not return Frappe's raw response body.
+
+## 5. UI behaviour
+
+- Every list, detail and form has four states: loading, error, empty, and loaded. Show each one.
+- Use the shared notifications for success and error, and the shared confirm dialog before delete.
+- Forms show field errors from the API next to the field, and keep the user's input when a save fails.
+- Do not store tokens or tenant IDs in components. Read them from the platform services.
+
+## 6. Tests and definition of done
+
+Minimum for each new entity:
+
+- Unit tests for the service: happy path, not-found, validation failure, and tenant isolation (another tenant's ID returns `404`).
+- Controller test for each route and its status codes.
+- Generation check that the module is present in a generated print when the feature is selected.
+- UI: one component test per page for the four states.
+
+Before opening a pull request, confirm:
+
+- [ ] The routes and status codes match section 2.
+- [ ] No route or body accepts a tenant ID.
+- [ ] Every Frappe call goes through the shared client.
+- [ ] Every page shows loading, error, empty and loaded states.
+- [ ] The domain README says which system is the source of truth.
+- [ ] Tests from section 6 are in the same pull request.
