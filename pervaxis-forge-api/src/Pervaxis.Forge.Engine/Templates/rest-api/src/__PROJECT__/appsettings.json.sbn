@@ -11,16 +11,18 @@
     "ProductName": "{{ model.manifest.product }}",
     "MaxHistoryTurns": 10,
     "MaxToolCallsPerTurn": 5,
+    "MaxOutputTokens": 512,
     "ConversationTtlHours": 24,
     "PendingActionTtlMinutes": 15,
-    "DefaultMonthlyTokenLimit": 1,
+    "DefaultMonthlyTokenLimit": 100000,
     "WarnAtPercent": 80
   },
 {{- if model.manifest.tenant_ready && model.cloud_provider == "AWS" }}
   "Usage": {
     "TableName": "pervaxis-tenant-usage",
+    "ReclamationIntervalSeconds": 300,
     "MonthlyLimits": {
-      "ai.chat.tokens": 1
+      "ai.chat.tokens": 100000
     }
   },
 {{- end }}

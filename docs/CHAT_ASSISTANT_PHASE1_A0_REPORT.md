@@ -1,7 +1,7 @@
 # Pervaxis AI Chat Assistant - Phase I A0 Verification Report
 
-**Branch:** `feature/chat-assistant-phase1-part1`
-**Status:** Source verification complete; usage ledger v4.0.5 is available; live chat checks remain blocked
+**Branch:** `feature/chat-assistant-angular-monolith`
+**Status:** Genesis Usage AWS 4.0.7, reclaim scheduling, and fail-closed Chat ledger integration are implemented and the generated AWS print plus focused ledger tests pass. Live chat checks remain blocked.
 
 ## A0.1 IAIAssistant Streaming, Tools, and Guardrails
 
@@ -101,16 +101,19 @@
 
 ## A0.8 Minimum Genesis Version
 
-**Verdict:** The Genesis DynamoDB usage provider is available as `Pervaxis.Genesis.Usage.AWS` 4.0.5.
+**Verdict:** Stable `Pervaxis.Genesis.Usage.AWS` 4.0.7 is available.
 
 - The provider exposes `AddGenesisDynamoDbUsage` and consumes the Core usage-ledger contract.
 - Generated tenant-ready AWS prints pin Core dependencies to 1.9.0 and register the provider through the Genesis package.
+- The generated package pin is updated to 4.0.7. The host now schedules `DynamoDbUsageHoldReclaimer` through a hosted service, using a configurable 300-second default interval.
+- Chat reserves `ceil(message characters / 4) + MaxOutputTokens` before retrieval/model work, commits returned usage before emitting the answer, and releases the hold if retrieval/model work fails. The configured output cap is 512 tokens.
 - `IAIAssistant` in the source abstraction has no streaming or tool-use API.
 
 **Implementation decision:**
 - Use the Genesis provider for usage accounting; do not reference `Pervaxis.Core.Abstractions` directly from generated service projects.
 - Keep all model calls stubbed in Part I. The package registration does not enable Bedrock calls.
-- The Genesis reclamation job is merged, but the currently referenced 4.0.5 package does not include it. Do not rely on reservation expiry or enable real-model calls until the 4.0.6 package is referenced, the job is registered on a timer, and reclamation is verified.
+- Do not rely on reservation expiry or enable real-model calls until the generated print builds and the scheduled reclaimer is verified.
+- The default per-tenant monthly limit is 100,000 tokens; a configured value of zero blocks chat rather than meaning unlimited.
 
 ## Blocked Items
 
@@ -125,14 +128,16 @@
 - `UsageLimitExceededException` is the over-limit result.
 
 **Verified:**
-- Genesis Usage AWS 4.0.5 provides `ITenantUsageLedger` through `AddGenesisDynamoDbUsage`.
+- Genesis Usage AWS 4.0.7 provides `ITenantUsageLedger` through `AddGenesisDynamoDbUsage`.
 - The A0 DynamoDB probe passed the concurrent reservation-at-limit scenario.
 - The provider derives tenant identity from verified `ITenantContext`; chat does not pass tenant IDs.
+- The generated Chat controller now reserves before retrieval/model work, commits actual stub/model usage before returning text, and releases reservations when retrieval/model work fails.
+- Generated tests cover quota rejection (including an injected "bypass limits" prompt), ledger outage, reserve sizing, release, zero-limit blocking, and commit failure without returning an unaccounted answer.
 
 **Still required before live model calls:**
-- Once Genesis Usage AWS 4.0.6 is available on NuGet, update the package, register the merged reclaimer on a timer, and test abandoned-hold recovery. DynamoDB TTL alone is not hold reclamation.
-- Verify reserve, commit, release, and failure behavior with the provider and confirm all failures fail closed.
-- Repeat injection/security tests after Knowledge Base passages become model input.
+- Complete generated-print build and focused test verification, then verify scheduled abandoned-hold recovery. DynamoDB TTL alone is not hold reclamation.
+- The current estimate covers only the user message because Part I does not yet add system instructions, history, tools, or retrieved passages to model input. Expand the estimate to cover the full model request before connecting Bedrock.
+- Run the full prompt-injection suite through the orchestrator; repeat it with poisoned Knowledge Base passages once retrieved passages become model input.
 - Verify the separate warning/usage read contract if required by the UI.
 
 ### A0 Tenant Feature-Switch Contract
@@ -156,7 +161,7 @@ No live Bedrock model or end-to-end chat deployment was available during source 
 
 ### A0 Final Verification Status
 
-### DynamoDB Usage Verification and Hold-Reclamation Blocker
+### DynamoDB Usage Verification and Hold-Reclamation Status
 
 **Verified blocker and probe result**
 
@@ -164,10 +169,10 @@ No live Bedrock model or end-to-end chat deployment was available during source 
   - default identity: account `198452822669`, user `anand-clarivex-admin`;
   - Pervaxis nonprod profile: account `801290477300`, region `us-east-1`.
 - The table `pervaxis-tenant-usage` is now active in `us-east-1`, account `801290477300`, with on-demand billing and TTL `expiresAt`.
-- Genesis Usage AWS 4.0.5 provides the DynamoDB ledger implementation.
+- Genesis Usage AWS 4.0.7 provides the DynamoDB ledger and hold reclaimer.
 - The Genesis probe passed: two concurrent 2-unit holds against 8 used of 10 units produced exactly one success and one `UsageLimitExceededException`.
 - Final state after the probe: `used = 8`, `reserved = 2`, `monthlyLimit = 10`.
-- Forge currently references Genesis Usage AWS 4.0.5, which does not include the merged Genesis reclamation job. Do not rely on `expiresAt`/DynamoDB TTL for reclamation.
+- Forge's generated package pin, hosted reclaimer schedule, and Chat ledger flow are updated in the working tree. The generated AWS print builds; six controller tests and one Genesis adapter test pass. No live reclaimer operation was run. Do not rely on `expiresAt`/DynamoDB TTL alone.
 
 **Concurrency probe scenario (verified)**
 
@@ -177,7 +182,7 @@ No live Bedrock model or end-to-end chat deployment was available during source 
 4. One call succeeds and the other throws `UsageLimitExceededException`.
 5. Verify the winning row has `used = 8`, `reserved = 2`, and the losing row remains unchanged.
 
-Commit, release, and failure-path checks remain required before live model calls.
+The existing DynamoDB probe covered concurrent reserve only; no live commit, release, or reclaimer operation was run during this code change.
 
 **Required ledger behavior**
 
@@ -187,7 +192,7 @@ Commit, release, and failure-path checks remain required before live model calls
 - Do not use DynamoDB arithmetic between stored numeric attributes in a condition expression.
 - Commit: subtract reservation, add actual usage atomically.
 - Release: subtract the reservation atomically.
-- Reclamation: integrate the merged Genesis job from 4.0.6 on a timer and verify it releases abandoned holds; DynamoDB TTL deletion alone is not sufficient.
+- Reclamation: schedule the Genesis 4.0.7 job and verify it releases abandoned holds; DynamoDB TTL deletion alone is not sufficient.
 
 **Created table**
 
@@ -202,17 +207,17 @@ Commit, release, and failure-path checks remain required before live model calls
 
 | Verification item | Source result | Implementation status |
 |---|---|---|
-| Usage reserve/commit/release contract | Genesis Usage AWS 4.0.5 implements the Core 1.9.0 ledger contract; tenant is implicit and not passed. | Concurrent reservation-at-limit probe passed. Upgrade to 4.0.6, schedule and verify the merged reclaimer, and complete reserve/commit/release failure-path checks before live model calls. |
+| Usage reserve/commit/release contract | Genesis Usage AWS 4.0.7 implements the Core 1.9.0 ledger contract; tenant is implicit and not passed. | Concurrent reservation-at-limit probe passed. Package pin and reclaimer schedule are implemented; generated build, six Chat controller tests, and one Genesis adapter test pass. Live abandoned-hold verification remains required before model calls. |
 | Tenant feature switch | Core `ITenantFeatureFlags` and Genesis tenant filter exist. | Confirmed that chat may read `chat.enabled` through the tenant context. Runtime backend-gate test and default-off configuration remain required. |
 | Tenant context | `ClaimsTenantResolver` reads the authenticated principal and never consults request headers. | Confirmed. Domain and Chat must use `ITenantContext`/`ICurrentUserContext`; no tenant parameter or model/request tenant field may be accepted. |
 | Stub model | `IChatModelClient` and `StubChatModelClient` are generated in the Part I print. | No Bedrock call is permitted in Part I. Keep the stub deterministic and test endpoint/tool behavior only. |
 
 **Remaining provider and release-gate checks**
 
-- Reserve: hold estimated units atomically; reject the call when the monthly limit would be exceeded; make no Bedrock or downstream call after failure.
-- Commit: record actual units and release unused reserved units; commit is the only path that adds actual usage.
-- Release: restore the full hold after model failure or pre-model failure; never count the released hold as actual usage.
-- Reclamation: upgrade to 4.0.6, schedule and test the merged recovery job before enabling live model calls; TTL alone is insufficient.
+- Reserve: hold estimated units atomically; reject the call when the monthly limit would be exceeded; make no retrieval or model call after failure. The generated stub-path tests pass.
+- Commit: record actual units and release unused reserved units; commit is the only path that adds actual usage. The generated stub-path tests pass, but no live DynamoDB commit was run.
+- Release: restore the full hold after retrieval/model failure; never count the released hold as actual usage. The generated stub-path tests pass, but no live DynamoDB release was run.
+- Reclamation: verify the scheduled 4.0.7 recovery job before enabling live model calls; TTL alone is insufficient.
 - Fail closed: ledger or audit outage prevents chat execution; no request fails open.
 
 **Stub model test report**
@@ -228,4 +233,4 @@ fields or model text. Usage limits, feature-switch evaluation, conversation stat
 records must all derive tenant identity from the platform tenant context. Bedrock-specific details
 remain deferred to Phase I Part II.
 
-Part I remains stub-only. The usage provider can be registered in the generated tenant-ready AWS host, but no chat path should use live model calls until the 4.0.6 reclaimer is scheduled and verified and the remaining A0 gates are cleared. The A0 report is accepted for stub-only Part I work; the live-model gates remain.
+Part I remains stub-only. The usage provider, reclaimer schedule, and fail-closed Chat ledger path are generated; the rendered AWS print, six Chat controller tests, and one Genesis adapter test pass. The retriever result is still not passed to the model. No chat path should use live model calls until abandoned-hold reclamation is verified, the estimate covers the full model request, all required security tests pass, and the remaining A0 gates are cleared.

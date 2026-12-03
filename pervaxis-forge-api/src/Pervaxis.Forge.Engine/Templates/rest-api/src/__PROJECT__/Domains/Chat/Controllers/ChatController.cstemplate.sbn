@@ -32,8 +32,11 @@ namespace {{ model.names.namespace }}.Domains.Chat.Controllers;
 public sealed class ChatController(
     IOptions<ChatOptions> options,
     IChatModelClient modelClient,
-    IKnowledgeRetriever knowledgeRetriever) : ControllerBase
+    IKnowledgeRetriever knowledgeRetriever,
+    IChatUsageLedger usageLedger) : ControllerBase
 {
+    private const string UsageLimitReachedText = "You've reached the monthly chat usage limit.";
+
     [HttpGet("config")]
     public ActionResult<ChatConfigResponse> GetConfig()
     {
@@ -64,22 +67,77 @@ public sealed class ChatController(
             return;
         }
 
-        await knowledgeRetriever.RetrieveAsync(
+        var chat = options.Value;
+        if (chat.DefaultMonthlyTokenLimit == 0)
+        {
+            await WriteTextEventAsync(UsageLimitReachedText, cancellationToken);
+            return;
+        }
+
+        var reservedUnits = ChatUsageEstimator.EstimateReservedTokens(
             request.Message,
-            cancellationToken);
+            chat.MaxOutputTokens);
 
-        var response = await modelClient.SendAsync(
-            new ChatModelRequest(
-                request.ConversationId,
-                request.Message,
-                [],
-                []),
-            cancellationToken);
+        ChatUsageReservation reservation;
+        try
+        {
+            reservation = await usageLedger.ReserveAsync(
+                "ai.chat.tokens",
+                reservedUnits,
+                cancellationToken);
+        }
+        catch (ChatUsageLimitExceededException)
+        {
+            await WriteTextEventAsync(UsageLimitReachedText, cancellationToken);
+            return;
+        }
 
+        ChatModelResponse response;
+        long actualUnits;
+        var modelCallCompleted = false;
+        try
+        {
+            await knowledgeRetriever.RetrieveAsync(request.Message, cancellationToken);
+
+            response = await modelClient.SendAsync(
+                new ChatModelRequest(
+                    request.ConversationId,
+                    request.Message,
+                    [],
+                    []),
+                cancellationToken);
+
+            if (response.InputTokens < 0 || response.OutputTokens < 0)
+            {
+                throw new InvalidOperationException("The chat model returned negative token usage.");
+            }
+
+            actualUnits = (long)response.InputTokens + response.OutputTokens;
+            if (actualUnits > reservation.ReservedUnits)
+            {
+                throw new InvalidOperationException("The chat model usage exceeded the reserved token amount.");
+            }
+
+            modelCallCompleted = true;
+        }
+        finally
+        {
+            if (!modelCallCompleted)
+            {
+                await usageLedger.ReleaseAsync(reservation, CancellationToken.None);
+            }
+        }
+
+        await usageLedger.CommitAsync(reservation, actualUnits, cancellationToken);
+        await WriteTextEventAsync(response.Text, cancellationToken);
+    }
+
+    private async Task WriteTextEventAsync(string text, CancellationToken cancellationToken)
+    {
         HttpContext.Response.Headers.CacheControl = "no-store";
         HttpContext.Response.ContentType = "text/event-stream";
         await HttpContext.Response.WriteAsync(
-            "data: " + JsonSerializer.Serialize(new { text = response.Text }) + "\n\n",
+            "data: " + JsonSerializer.Serialize(new { text }) + "\n\n",
             cancellationToken);
         await HttpContext.Response.WriteAsync("data: [DONE]\n\n", cancellationToken);
     }

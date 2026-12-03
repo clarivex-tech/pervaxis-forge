@@ -26,8 +26,9 @@ public sealed class ChatOptions
     public string ProductName { get; init; } = "Pervaxis";
     public int MaxHistoryTurns { get; init; } = 10;
     public int MaxToolCallsPerTurn { get; init; } = 5;
+    public int MaxOutputTokens { get; init; } = 512;
     public int ConversationTtlHours { get; init; } = 24;
     public int PendingActionTtlMinutes { get; init; } = 15;
-    public int DefaultMonthlyTokenLimit { get; init; } = 1;
+    public int DefaultMonthlyTokenLimit { get; init; } = 100000;
     public int WarnAtPercent { get; init; } = 80;
 }

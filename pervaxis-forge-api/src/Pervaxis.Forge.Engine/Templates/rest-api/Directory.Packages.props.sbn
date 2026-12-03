@@ -61,7 +61,7 @@
     <PackageVersion Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.50.3" />
 {{- end }}
 {{- if model.manifest.tenant_ready && model.cloud_provider == "AWS" }}
-    <PackageVersion Include="Pervaxis.Genesis.Usage.AWS" Version="4.0.5" />
+    <PackageVersion Include="Pervaxis.Genesis.Usage.AWS" Version="4.0.7" />
 {{- end }}
     <PackageVersion Include="AngleSharp" Version="1.7.2" />
     <PackageVersion Include="HtmlSanitizer" Version="9.2.1039" />

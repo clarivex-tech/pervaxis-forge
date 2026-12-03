@@ -65,6 +65,8 @@ using {{ model.names.namespace }}.Platform.Services;
 {{- if model.manifest.tenant_ready && model.cloud_provider == "AWS" }}
 using Amazon.DynamoDBv2;
 using Pervaxis.Genesis.Usage.AWS.Extensions;
+using {{ model.names.namespace }}.Platform.Infrastructure.Usage;
+using {{ model.names.namespace }}.Domains.Chat.Services;
 {{- end }}
 
 namespace {{ model.names.namespace }}.Platform.Hosting;
@@ -87,6 +89,8 @@ public static class ForgeHost
 {{- if model.manifest.tenant_ready && model.cloud_provider == "AWS" }}
         builder.Services.AddAWSService<IAmazonDynamoDB>();
         builder.Services.AddGenesisDynamoDbUsage(builder.Configuration.GetSection("Usage"));
+        builder.Services.AddScoped<IChatUsageLedger, GenesisChatUsageLedger>();
+        builder.Services.AddHostedService<UsageHoldReclaimerService>();
 {{- end }}
 {{- has_sanitization = false }}
 {{- has_odata = false }}

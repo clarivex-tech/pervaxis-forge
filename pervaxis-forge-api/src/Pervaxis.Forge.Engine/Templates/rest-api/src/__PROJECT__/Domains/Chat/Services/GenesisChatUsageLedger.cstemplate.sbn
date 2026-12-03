@@ -1,0 +1,64 @@
+{{ if model.manifest.tenant_ready && model.cloud_provider == "AWS" }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ ************************************************************************
+ */
+
+using Pervaxis.Core.Abstractions.Usage;
+
+namespace {{ model.names.namespace }}.Domains.Chat.Services;
+
+public sealed class GenesisChatUsageLedger(ITenantUsageLedger ledger) : IChatUsageLedger
+{
+    public async Task<ChatUsageReservation> ReserveAsync(
+        string meter,
+        long units,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var reservation = await ledger.ReserveAsync(meter, units, cancellationToken);
+            return new ChatUsageReservation(
+                reservation.ReservationId,
+                reservation.Meter,
+                reservation.ReservedUnits,
+                reservation.ExpiresAt);
+        }
+        catch (UsageLimitExceededException exception)
+        {
+            throw new ChatUsageLimitExceededException(exception.Message, exception);
+        }
+    }
+
+    public Task CommitAsync(
+        ChatUsageReservation reservation,
+        long actualUnits,
+        CancellationToken cancellationToken = default) =>
+        ledger.CommitAsync(
+            ToGenesisReservation(reservation),
+            actualUnits,
+            cancellationToken);
+
+    public Task ReleaseAsync(
+        ChatUsageReservation reservation,
+        CancellationToken cancellationToken = default) =>
+        ledger.ReleaseAsync(ToGenesisReservation(reservation), cancellationToken);
+
+    private static UsageReservation ToGenesisReservation(ChatUsageReservation reservation) =>
+        new(
+            reservation.ReservationId,
+            reservation.Meter,
+            reservation.ReservedUnits,
+            reservation.ExpiresAt);
+}
+{{ end }}
