@@ -169,10 +169,20 @@ public class AngularGenerationTests
         Assert.Contains("apps/claims-web/src/app/platform/chat/chat-api.service.ts", entries);
         Assert.Contains("apps/claims-web/src/app/platform/chat/chat-launcher.component.ts", entries);
         Assert.Contains("apps/claims-web/src/app/platform/chat/chat-panel.component.ts", entries);
+        Assert.Contains("apps/claims-web/src/app/platform/chat/chat-launcher.component.spec.ts", entries);
+        Assert.Contains("apps/claims-web/src/app/platform/chat/chat-panel.component.spec.ts", entries);
 
         using var packageReader = new StreamReader(archive.GetEntry("package.json")!.Open());
         var packageJson = await packageReader.ReadToEndAsync();
         Assert.Contains("\"deep-chat\": \"2.5.1\"", packageJson, StringComparison.Ordinal);
+
+        using var developmentEnvironmentReader = new StreamReader(archive.GetEntry("apps/claims-web/src/environments/environment.ts")!.Open());
+        var developmentEnvironment = await developmentEnvironmentReader.ReadToEndAsync();
+        Assert.Contains("chatPreview: true", developmentEnvironment, StringComparison.Ordinal);
+
+        using var productionEnvironmentReader = new StreamReader(archive.GetEntry("apps/claims-web/src/environments/environment.prod.ts")!.Open());
+        var productionEnvironment = await productionEnvironmentReader.ReadToEndAsync();
+        Assert.Contains("chatPreview: false", productionEnvironment, StringComparison.Ordinal);
 
         using var shellReader = new StreamReader(archive.GetEntry("apps/claims-web/src/app/platform/shell/app.component.html")!.Open());
         var shell = await shellReader.ReadToEndAsync();
@@ -183,6 +193,11 @@ public class AngularGenerationTests
         var chatService = await chatReader.ReadToEndAsync();
         Assert.Contains("isApiRequest", chatService, StringComparison.Ordinal);
         Assert.Contains("getAccessToken()", chatService, StringComparison.Ordinal);
+
+        using var panelReader = new StreamReader(archive.GetEntry("apps/claims-web/src/app/platform/chat/chat-panel.component.ts")!.Open());
+        var chatPanel = await panelReader.ReadToEndAsync();
+        Assert.Contains("This is a local visual preview.", chatPanel, StringComparison.Ordinal);
+        Assert.Contains("Your message was not sent to a backend.", chatPanel, StringComparison.Ordinal);
     }
 
     [Fact]

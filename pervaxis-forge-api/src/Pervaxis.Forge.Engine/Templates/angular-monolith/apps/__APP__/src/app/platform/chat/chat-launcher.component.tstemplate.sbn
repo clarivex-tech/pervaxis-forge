@@ -1,6 +1,7 @@
 {{ if model.web_admin_layout }}
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnInit, ViewChild, signal } from '@angular/core';
 
+import { environment } from '../../../environments/environment';
 import { ChatApiService } from './chat-api.service';
 import { ChatPanelComponent } from './chat-panel.component';
 
@@ -37,7 +38,10 @@ import { ChatPanelComponent } from './chat-panel.component';
         (click)="$event.stopPropagation()"
       >
         @defer (when isOpen()) {
-          <{{ model.manifest.component_prefix }}-chat-panel (close)="close()"></{{ model.manifest.component_prefix }}-chat-panel>
+          <{{ model.manifest.component_prefix }}-chat-panel
+            [previewMode]="previewMode()"
+            (close)="close()"
+          ></{{ model.manifest.component_prefix }}-chat-panel>
         } @placeholder {
           <div class="chat-loading" role="status">
             <span class="chat-spinner" aria-hidden="true"></span>
@@ -207,10 +211,16 @@ export class ChatLauncherComponent implements OnInit {
   readonly enabled = signal(false);
   readonly isOpen = signal(false);
   readonly loadError = signal('');
+  readonly previewMode = signal(false);
 
   constructor(private readonly chatApi: ChatApiService) {}
 
   ngOnInit(): void {
+    if (environment.chatPreview) {
+      this.previewMode.set(true);
+      this.enabled.set(true);
+      return;
+    }
     void this.loadConfig();
   }
 

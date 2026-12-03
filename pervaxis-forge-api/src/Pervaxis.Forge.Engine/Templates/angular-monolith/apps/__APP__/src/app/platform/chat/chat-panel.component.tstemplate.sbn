@@ -6,6 +6,7 @@ import {
   CUSTOM_ELEMENTS_SCHEMA,
   ElementRef,
   EventEmitter,
+  Input,
   OnDestroy,
   Output,
   signal,
@@ -27,8 +28,11 @@ type DeepChatHandler = NonNullable<NonNullable<DeepChat['connect']>['handler']>;
       <header class="chat-header">
         <div class="chat-brand-mark" aria-hidden="true"><i class="pi pi-sparkles"></i></div>
         <div class="chat-heading">
-          <h2 id="pervaxis-chat-title">Pervaxis Assistant</h2>
-          <p>Ask a question to get started</p>
+          <div class="chat-heading-title">
+            <h2 id="pervaxis-chat-title">Pervaxis Assistant</h2>
+            <span class="chat-preview-badge" [class.chat-preview-badge--hidden]="!previewMode">LOCAL PREVIEW</span>
+          </div>
+          <p [textContent]="previewMode ? 'Static visual preview; no backend request is sent.' : 'Ask a question to get started'"></p>
         </div>
         <button type="button" class="chat-close" aria-label="Close chat" (click)="close.emit()">
           <i class="pi pi-times" aria-hidden="true"></i>
@@ -96,6 +100,28 @@ type DeepChatHandler = NonNullable<NonNullable<DeepChat['connect']>['handler']>;
         letter-spacing: 0.01em;
       }
 
+      .chat-heading-title {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+
+      .chat-preview-badge {
+        padding: 0.15rem 0.45rem;
+        border: 1px solid color-mix(in srgb, var(--color-primary-contrast) 32%, transparent);
+        border-radius: 999px;
+        color: var(--color-primary-contrast);
+        background: color-mix(in srgb, var(--color-primary-contrast) 14%, transparent);
+        font-size: 0.6rem;
+        font-weight: 700;
+        letter-spacing: 0.07em;
+      }
+
+      .chat-preview-badge--hidden {
+        display: none;
+      }
+
       .chat-heading p {
         margin: 0.2rem 0 0;
         color: color-mix(in srgb, var(--color-primary-contrast) 82%, transparent);
@@ -158,6 +184,7 @@ type DeepChatHandler = NonNullable<NonNullable<DeepChat['connect']>['handler']>;
 export class ChatPanelComponent implements AfterViewInit, OnDestroy {
   @ViewChild('chat', { static: true }) private chatElement!: ElementRef<DeepChat>;
   @Output() readonly close = new EventEmitter<void>();
+  @Input() previewMode = false;
 
   readonly widgetLoadError = signal('');
   private readonly conversationId = crypto.randomUUID();
@@ -252,6 +279,11 @@ export class ChatPanelComponent implements AfterViewInit, OnDestroy {
         },
       },
     };
+    widget.introMessage = {
+      text: this.previewMode
+        ? 'Welcome! Send a message to see a sample reply in this local preview.'
+        : 'Welcome! Ask a question about this service.',
+    };
     widget.focusInput();
   }
 
@@ -264,6 +296,16 @@ export class ChatPanelComponent implements AfterViewInit, OnDestroy {
     const message = latestUserMessage(body);
     if (!message) {
       await signals.onResponse({ error: 'Enter a text message to start chatting.' });
+      return;
+    }
+
+    if (this.previewMode) {
+      signals.onOpen();
+      try {
+        await signals.onResponse({ text: 'This is a local visual preview. Your message was not sent to a backend.' });
+      } finally {
+        signals.onClose();
+      }
       return;
     }
 

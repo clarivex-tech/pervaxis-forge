@@ -641,7 +641,7 @@ Route: `/verticals/:slug/generate`
 
 New Angular Monolithic prints targeting web include an optional Pervaxis Assistant launcher, styled with the generated Pervaxis theme tokens. The widget gets its access token from the generated Cognito `AuthService` and sends it only to the configured API destination.
 
-- Chat remains disabled by default and uses the existing `/api/v1/chat` configuration and SSE message contract.
+- Development builds show a local visual preview with a fixed reply and no backend requests. Production remains hidden until chat is enabled by the existing `/api/v1/chat` configuration; enabled production builds use its SSE message contract.
 - The generated backend remains on its stub model and "nothing found" knowledge retriever; this UI does not make live Bedrock or Knowledge Base calls.
 - The integration is limited to web-only Monolithic prints. Angular Shell, Ionic, and combined web/mobile output keep their existing behavior.
 - Confirmation cards remain out of scope until the backend event contract is agreed.
