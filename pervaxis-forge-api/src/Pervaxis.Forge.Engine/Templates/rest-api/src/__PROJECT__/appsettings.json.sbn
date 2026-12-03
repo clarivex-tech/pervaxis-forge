@@ -7,6 +7,7 @@
   },
   "AllowedHosts": "*",
   "Chat": {
+    "ModelId": "us.anthropic.claude-3-5-sonnet-20241022",
     "Enabled": false,
     "ProductName": "{{ model.manifest.product }}",
     "MaxHistoryTurns": 10,

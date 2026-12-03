@@ -113,10 +113,11 @@ public sealed class ChatController(
             try
             {
                 if (!retrieved)
-                {
-                    await knowledgeRetriever.RetrieveAsync(request.Message, cancellationToken);
-                    retrieved = true;
-                }
+            {
+                var passages = await knowledgeRetriever.RetrieveAsync(request.Message, cancellationToken);
+                modelRequest = modelRequest with { KnowledgePassages = passages };
+                retrieved = true;
+            }
 
                 response = await modelClient.SendAsync(modelRequest, cancellationToken);
                 modelResponseReceived = true;

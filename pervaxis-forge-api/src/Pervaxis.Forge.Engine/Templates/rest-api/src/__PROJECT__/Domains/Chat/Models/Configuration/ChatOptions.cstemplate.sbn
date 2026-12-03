@@ -24,6 +24,8 @@ public sealed class ChatOptions
 
     public bool Enabled { get; init; }
     public string ProductName { get; init; } = "Pervaxis";
+    public string? ModelId { get; init; } = "us.anthropic.claude-3-5-sonnet-20241022";
+    public string? KnowledgeBaseId { get; init; }
     public int MaxHistoryTurns { get; init; } = 10;
     public int MaxToolCallsPerTurn { get; init; } = 5;
     public int MaxOutputTokens { get; init; } = 512;

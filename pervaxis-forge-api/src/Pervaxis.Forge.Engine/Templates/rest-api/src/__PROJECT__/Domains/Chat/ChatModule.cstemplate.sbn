@@ -43,7 +43,18 @@ public sealed class ChatModule : IDomainModule
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddScoped<IChatUsageLedger, UnconfiguredChatUsageLedger>();
         services.TryAddScoped<IChatModelClient, StubChatModelClient>();
-        services.TryAddScoped<IKnowledgeRetriever, NothingFoundKnowledgeRetriever>();
+        services.TryAddAwsService<IAmazonBedrockRuntime>();
+        services.AddScoped<IKnowledgeRetriever>(provider =>
+        {
+            var kbId = provider.GetRequiredService<IOptions<ChatOptions>>().Value.KnowledgeBaseId;
+            if (!string.IsNullOrWhiteSpace(kbId))
+            {
+                return provider.GetRequiredService<BedrockKnowledgeBaseRetriever>();
+            }
+            return provider.GetRequiredService<NothingFoundKnowledgeRetriever>();
+        });
+        services.TryAddScoped<BedrockKnowledgeBaseRetriever>();
+        services.TryAddScoped<NothingFoundKnowledgeRetriever>();
         services.TryAddScoped<ChatToolExecutor>();
 {{- if model.workspace_tasks_enabled }}
         // Read-only tools only. Add write operations here only through a separate, reviewed change.
