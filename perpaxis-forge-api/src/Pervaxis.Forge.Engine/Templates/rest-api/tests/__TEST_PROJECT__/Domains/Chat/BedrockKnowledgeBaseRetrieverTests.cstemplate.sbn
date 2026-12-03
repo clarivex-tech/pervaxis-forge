@@ -1,0 +1,183 @@
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+
+using Amazon.BedrockRuntime;
+using Amazon.BedrockRuntime.Model;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Moq;
+using Xunit;
+
+namespace {{ model.names.test_namespace }}.Domains.Chat;
+
+public sealed class BedrockKnowledgeBaseRetrieverTests
+{
+    [Fact]
+    public async Task RetrieveAsync_ReturnsEmptyPassages_WhenKnowledgeBaseIdNotConfigured()
+    {
+        // Arrange
+        var options = Options.Create(new ChatOptions { KnowledgeBaseId = null });
+        var bedrockMock = new Mock<IAmazonBedrockRuntime>();
+        var loggerMock = new Mock<ILogger<BedrockKnowledgeBaseRetriever>>();
+
+        var retriever = new BedrockKnowledgeBaseRetriever(bedrockMock.Object, options, loggerMock.Object);
+
+        // Act
+        var result = await retriever.RetrieveAsync("What is the product?");
+
+        // Assert
+        Assert.Empty(result);
+        bedrockMock.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task RetrieveAsync_ReturnsPassages_WhenRetrieveSucceeds()
+    {
+        // Arrange
+        var options = Options.Create(new ChatOptions { KnowledgeBaseId = "test-kb-id" });
+        var bedrockMock = new Mock<IAmazonBedrockRuntime>();
+        var loggerMock = new Mock<ILogger<BedrockKnowledgeBaseRetriever>>();
+
+        var retrieveResponse = new RetrieveResponse
+        {
+            RetrievalResults = new List<RetrievalResultItem>
+            {
+                new RetrievalResultItem
+                {
+                    Content = new ContentBlock { Text = "This is the first passage" },
+                    Location = new RetrievalResultLocation { S3Location = new S3Location { Uri = "s3://bucket/doc1.pdf" } },
+                    Score = 0.95,
+                },
+                new RetrievalResultItem
+                {
+                    Content = new ContentBlock { Text = "This is the second passage" },
+                    Location = new RetrievalResultLocation { S3Location = new S3Location { Uri = "s3://bucket/doc2.pdf" } },
+                    Score = 0.85,
+                },
+            },
+        };
+
+        bedrockMock
+            .Setup(x => x.RetrieveAsync(It.IsAny<RetrieveRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(retrieveResponse);
+
+        var retriever = new BedrockKnowledgeBaseRetriever(bedrockMock.Object, options, loggerMock.Object);
+
+        // Act
+        var result = await retriever.RetrieveAsync("What is the product?");
+
+        // Assert
+        Assert.Equal(2, result.Count);
+        Assert.Equal("This is the first passage", result[0].Text);
+        Assert.Equal("s3://bucket/doc1.pdf", result[0].Source);
+        Assert.Equal(0.95, result[0].Score);
+        Assert.Equal("This is the second passage", result[1].Text);
+        Assert.Equal("s3://bucket/doc2.pdf", result[1].Source);
+        Assert.Equal(0.85, result[1].Score);
+    }
+
+    [Fact]
+    public async Task RetrieveAsync_FiltersOutEmptyPassages()
+    {
+        // Arrange
+        var options = Options.Create(new ChatOptions { KnowledgeBaseId = "test-kb-id" });
+        var bedrockMock = new Mock<IAmazonBedrockRuntime>();
+        var loggerMock = new Mock<ILogger<BedrockKnowledgeBaseRetriever>>();
+
+        var retrieveResponse = new RetrieveResponse
+        {
+            RetrievalResults = new List<RetrievalResultItem>
+            {
+                new RetrievalResultItem { Content = new ContentBlock { Text = "Valid passage" } },
+                new RetrievalResultItem { Content = new ContentBlock { Text = "" } }, // Should be filtered
+                new RetrievalResultItem { Content = new ContentBlock { Text = null } }, // Should be filtered
+            },
+        };
+
+        bedrockMock
+            .Setup(x => x.RetrieveAsync(It.IsAny<RetrieveRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(retrieveResponse);
+
+        var retriever = new BedrockKnowledgeBaseRetriever(bedrockMock.Object, options, loggerMock.Object);
+
+        // Act
+        var result = await retriever.RetrieveAsync("What is the product?");
+
+        // Assert
+        Assert.Single(result);
+        Assert.Equal("Valid passage", result[0].Text);
+    }
+
+    [Fact]
+    public async Task RetrieveAsync_ReturnsEmptyPassages_WhenRetrieveFails()
+    {
+        // Arrange
+        var options = Options.Create(new ChatOptions { KnowledgeBaseId = "test-kb-id" });
+        var bedrockMock = new Mock<IAmazonBedrockRuntime>();
+        var loggerMock = new Mock<ILogger<BedrockKnowledgeBaseRetriever>>();
+
+        bedrockMock
+            .Setup(x => x.RetrieveAsync(It.IsAny<RetrieveRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new Exception("Bedrock service error"));
+
+        var retriever = new BedrockKnowledgeBaseRetriever(bedrockMock.Object, options, loggerMock.Object);
+
+        // Act
+        var result = await retriever.RetrieveAsync("What is the product?");
+
+        // Assert
+        Assert.Empty(result);
+        loggerMock.Verify(
+            x => x.Log(
+                LogLevel.Error,
+                It.IsAny<EventId>(),
+                It.IsAny<It.IsAnyType>(),
+                It.IsAny<Exception>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task RetrieveAsync_UsesCorrectRetrieveRequest()
+    {
+        // Arrange
+        var options = Options.Create(new ChatOptions { KnowledgeBaseId = "test-kb-id" });
+        var bedrockMock = new Mock<IAmazonBedrockRuntime>();
+        var loggerMock = new Mock<ILogger<BedrockKnowledgeBaseRetriever>>();
+
+        var capturedRequest = (RetrieveRequest?)null;
+        bedrockMock
+            .Setup(x => x.RetrieveAsync(It.IsAny<RetrieveRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<RetrieveRequest, CancellationToken>((req, _) => capturedRequest = req)
+            .ReturnsAsync(new RetrieveResponse { RetrievalResults = new List<RetrievalResultItem>() });
+
+        var retriever = new BedrockKnowledgeBaseRetriever(bedrockMock.Object, options, loggerMock.Object);
+        var query = "What is the product?";
+
+        // Act
+        await retriever.RetrieveAsync(query);
+
+        // Assert
+        Assert.NotNull(capturedRequest);
+        Assert.Equal("test-kb-id", capturedRequest!.KnowledgeBaseId);
+        Assert.Equal(query, capturedRequest.Text);
+        Assert.NotNull(capturedRequest.RetrievalConfiguration?.VectorSearchConfiguration);
+        Assert.Equal(5, capturedRequest.RetrievalConfiguration!.VectorSearchConfiguration!.NumberOfResults);
+        Assert.Equal(20, capturedRequest.RetrievalConfiguration.VectorSearchConfiguration.OverlapPercentage);
+    }
+}
