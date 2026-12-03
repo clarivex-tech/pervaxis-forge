@@ -8,6 +8,18 @@
 
 ---
 
+## 2026-12-03 — Genesis Usage 4.0.7 and Chat ledger gates
+
+**Branch:** `feature/chat-assistant-angular-monolith` (the local Phase I worktree branch).
+
+Updated generated tenant-ready AWS REST prints to pin `Pervaxis.Genesis.Usage.AWS` 4.0.7 and register `DynamoDbUsageHoldReclaimer` as a hosted background service. The schedule defaults to five minutes and can be configured through `Usage:ReclamationIntervalSeconds`; invalid non-positive values fail startup.
+
+Added a Chat-owned usage-ledger adapter over Genesis, and wired reserve-before-work, commit-before-response, and release-on-retrieval/model-failure behavior into the stub chat route. The approved policy is `ceil(message characters / 4) + 512` reserved output tokens, with a 100,000-token monthly default; zero blocks chat. Generated tests cover reserve sizing, quota rejection against an injected bypass prompt, ledger outage, release, zero-limit blocking, and commit failure without returning unaccounted output. The estimate currently covers only the user message; it must include system instructions, history, tools, and KB passages before Bedrock is connected.
+
+Added `docs/CHAT_ASSISTANT_EVENT_CONTRACT.md` for text and confirmation SSE events and updated the A0 report. The generated tenant-ready AWS print built successfully; all six `ChatUsageControllerTests` and the Genesis limit-exception adapter test passed. No live AWS/DynamoDB operation was run; Bedrock remains stubbed. Poisoned-KB tests are still required after passages become model input. UI commit/PR remains pending the user's print review.
+
+---
+
 ## 2026-12-02 — Generated chat UI in Shell and Ionic prints
 
 **Branch:** `feature/chat-assistant-phase1-part1`. Commit and PR to `develop` are authorized.

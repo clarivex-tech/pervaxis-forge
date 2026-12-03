@@ -32,12 +32,15 @@ public sealed class ChatModule : IDomainModule
     {
         services.AddOptions<ChatOptions>()
             .Bind(configuration.GetSection(ChatOptions.SectionName))
-            .Validate(options => options.DefaultMonthlyTokenLimit > 0,
-                "Chat:DefaultMonthlyTokenLimit must be greater than zero.")
+            .Validate(options => options.DefaultMonthlyTokenLimit >= 0,
+                "Chat:DefaultMonthlyTokenLimit cannot be negative.")
+            .Validate(options => options.MaxOutputTokens > 0,
+                "Chat:MaxOutputTokens must be greater than zero.")
             .Validate(options => options.MaxToolCallsPerTurn is >= 1 and <= 5,
                 "Chat:MaxToolCallsPerTurn must be between 1 and 5.")
             .ValidateOnStart();
         services.TryAddSingleton(TimeProvider.System);
+        services.TryAddScoped<IChatUsageLedger, UnconfiguredChatUsageLedger>();
         services.TryAddScoped<IChatModelClient, StubChatModelClient>();
         services.TryAddScoped<IKnowledgeRetriever, NothingFoundKnowledgeRetriever>();
     }

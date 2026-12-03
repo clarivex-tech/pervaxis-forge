@@ -57,23 +57,32 @@ public sealed class ChatAssistantGenerationTests
         Assert.Contains(files.Keys, path => path.EndsWith("/Domains/Chat/Services/IKnowledgeRetriever.cs", StringComparison.Ordinal));
         Assert.Contains(files.Keys, path => path.EndsWith("/Domains/Chat/Services/StubChatModelClient.cs", StringComparison.Ordinal));
         Assert.Contains(files.Keys, path => path.EndsWith("/Domains/Chat/Services/NothingFoundKnowledgeRetriever.cs", StringComparison.Ordinal));
+        Assert.Contains(files.Keys, path => path.EndsWith("/Domains/Chat/Services/GenesisChatUsageLedger.cs", StringComparison.Ordinal));
+        Assert.Contains(files.Keys, path => path.EndsWith("/Domains/Chat/Services/ChatUsageEstimator.cs", StringComparison.Ordinal));
         Assert.Contains(files.Keys, path => path.EndsWith("/Domains/Chat/Controllers/ChatController.cs", StringComparison.Ordinal));
+        Assert.Contains(files.Keys, path => path.EndsWith("/Domains/Chat/ChatUsageControllerTests.cs", StringComparison.Ordinal));
+        Assert.Contains(files.Keys, path => path.EndsWith("/Domains/Chat/GenesisChatUsageLedgerTests.cs", StringComparison.Ordinal));
 
         var appSettings = files.Single(file => file.Key.EndsWith("/appsettings.json", StringComparison.Ordinal)).Value;
         Assert.Contains("\"Chat\"", appSettings, StringComparison.Ordinal);
         Assert.Contains("\"Enabled\": false", appSettings, StringComparison.Ordinal);
-        Assert.Contains("\"DefaultMonthlyTokenLimit\": 1", appSettings, StringComparison.Ordinal);
+        Assert.Contains("\"DefaultMonthlyTokenLimit\": 100000", appSettings, StringComparison.Ordinal);
+        Assert.Contains("\"MaxOutputTokens\": 512", appSettings, StringComparison.Ordinal);
+        Assert.Contains("\"ReclamationIntervalSeconds\": 300", appSettings, StringComparison.Ordinal);
         using (var appSettingsDocument = System.Text.Json.JsonDocument.Parse(appSettings))
         {
             var usage = appSettingsDocument.RootElement.GetProperty("Usage");
             Assert.Equal("pervaxis-tenant-usage", usage.GetProperty("TableName").GetString());
-            Assert.Equal(1, usage.GetProperty("MonthlyLimits").GetProperty("ai.chat.tokens").GetInt32());
+            Assert.Equal(100000, usage.GetProperty("MonthlyLimits").GetProperty("ai.chat.tokens").GetInt32());
         }
 
         var host = files.Single(file => file.Key.EndsWith("/Platform/Hosting/ForgeHost.cs", StringComparison.Ordinal)).Value;
         Assert.Contains("options.OperationFilter<ChatEnabledOperationFilter>()", host, StringComparison.Ordinal);
         Assert.Contains("AddAWSService<IAmazonDynamoDB>()", host, StringComparison.Ordinal);
         Assert.Contains("AddGenesisDynamoDbUsage(builder.Configuration.GetSection(\"Usage\"))", host, StringComparison.Ordinal);
+        Assert.Contains("AddHostedService<UsageHoldReclaimerService>()", host, StringComparison.Ordinal);
+        Assert.Contains("using Pervaxis.Loans.LoanApi.Domains.Chat.Services;", host, StringComparison.Ordinal);
+        Assert.Contains(files.Keys, path => path.EndsWith("/Platform/Infrastructure/Usage/UsageHoldReclaimerService.cs", StringComparison.Ordinal));
 
         var project = files.Single(file => file.Key.EndsWith(".csproj", StringComparison.Ordinal)
             && !file.Key.Contains("tests/", StringComparison.Ordinal)).Value;
@@ -81,7 +90,7 @@ public sealed class ChatAssistantGenerationTests
         Assert.DoesNotContain("Pervaxis.Core.Abstractions", project, StringComparison.Ordinal);
 
         var packageVersions = files.Single(file => file.Key.EndsWith("Directory.Packages.props", StringComparison.Ordinal)).Value;
-        Assert.Contains("PackageVersion Include=\"Pervaxis.Genesis.Usage.AWS\" Version=\"4.0.5\"", packageVersions, StringComparison.Ordinal);
+        Assert.Contains("PackageVersion Include=\"Pervaxis.Genesis.Usage.AWS\" Version=\"4.0.7\"", packageVersions, StringComparison.Ordinal);
         Assert.Contains("PackageVersion Include=\"Pervaxis.Core.Abstractions\" Version=\"1.9.0\"", packageVersions, StringComparison.Ordinal);
     }
 
@@ -109,6 +118,9 @@ public sealed class ChatAssistantGenerationTests
             using var zip = new ZipArchive(new MemoryStream(await new PrintGenerator().GenerateAsync(manifest, "AWS")));
             zip.ExtractToDirectory(root);
             await Run(root, "build", "--verbosity", "minimal");
+            var testProject = Directory.GetFiles(root, "*.csproj", SearchOption.AllDirectories)
+                .Single(path => Path.GetFileNameWithoutExtension(path).EndsWith(".Tests", StringComparison.Ordinal));
+            await Run(root, "test", testProject, "--filter", "FullyQualifiedName~ChatUsage", "--verbosity", "minimal");
         }
         finally
         {
