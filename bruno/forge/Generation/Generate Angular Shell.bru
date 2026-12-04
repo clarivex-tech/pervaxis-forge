@@ -1,0 +1,38 @@
+meta {
+  name: Generate Angular Shell
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/v1/generate
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+  X-Api-Key: {{apiKey}}
+}
+
+body:json {
+  {
+    "verticalSlug": "clarivolt",
+    "name": "intakea-shell",
+    "displayName": "Intake Shell",
+    "description": "Angular shell app",
+    "version": "1.0.0",
+    "type": "AngularShell",
+    "uiTargets": [],
+    "genesisModules": [],
+    "canvasModules": [
+      "Workspace",
+      "Shell",
+      "Layout",
+      "Navigation"
+    ],
+    "database": null,
+    "createGitHubRepo": false
+  }
+}

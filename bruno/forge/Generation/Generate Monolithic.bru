@@ -1,0 +1,41 @@
+meta {
+  name: Generate Monolithic
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/v1/generate
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+  X-Api-Key: {{apiKey}}
+}
+
+body:json {
+  {
+    "verticalSlug": "clarivolt",
+    "name": "sfdfgdsfg",
+    "displayName": "fdsgsdfg",
+    "description": "sdfg sdfg sdfg sdfgsdfg",
+    "version": "1.0.0",
+    "type": "Monolithic",
+    "uiTargets": [
+      "web"
+    ],
+    "genesisModules": [],
+    "canvasModules": [
+      "Shell",
+      "Layout",
+      "Navigation",
+      "Auth",
+      "Workspace"
+    ],
+    "database": null,
+    "createGitHubRepo": false
+  }
+}

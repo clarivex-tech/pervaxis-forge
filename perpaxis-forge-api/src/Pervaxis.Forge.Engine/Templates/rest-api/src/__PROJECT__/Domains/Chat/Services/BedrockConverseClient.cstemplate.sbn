@@ -20,18 +20,20 @@ using Amazon.BedrockRuntime;
 using Amazon.BedrockRuntime.Model;
 using Microsoft.Extensions.Options;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace {{ model.names.namespace }}.Domains.Chat.Services;
 
 /// <summary>
 /// Production chat model client using AWS Bedrock Converse API.
-/// Sends requests to Claude via the Bedrock runtime service.
+/// Implements tool calling for Claude integration with multi-turn conversations.
 /// </summary>
 public sealed class BedrockConverseClient : IChatModelClient
 {
     private readonly IAmazonBedrockRuntime _bedrockClient;
     private readonly ChatOptions _options;
     private readonly ILogger<BedrockConverseClient> _logger;
+    private const int MaxToolCallsPerTurn = 5;
 
     public BedrockConverseClient(
         IAmazonBedrockRuntime bedrockClient,
@@ -53,34 +55,53 @@ public sealed class BedrockConverseClient : IChatModelClient
         try
         {
             var messages = BuildMessages(request);
-            var toolConfig = BuildToolConfig(request.Tools);
+            var toolDefinitions = BuildToolDefinitions(request.Tools);
+            var text = string.Empty;
+            var toolCalls = new List<ChatToolCall>();
+            var totalInputTokens = 0;
+            var totalOutputTokens = 0;
 
-            var converseRequest = new ConverseRequest
-            {
-                ModelId = _options.ModelId,
-                Messages = messages,
-                MaxTokens = _options.MaxOutputTokens,
-            };
-
-            if (!string.IsNullOrWhiteSpace(request.SystemPrompt))
-            {
-                converseRequest.System = new List<SystemContentBlock>
-                {
-                    new SystemContentBlock
-                    {
-                        Text = request.SystemPrompt
-                    }
-                };
-            }
-
-            if (toolConfig != null)
-            {
-                converseRequest.ToolConfig = toolConfig;
-            }
-
+            // Single-turn: send message with tools, capture response
+            var converseRequest = BuildConverseRequest(request, messages, toolDefinitions);
             var response = await _bedrockClient.ConverseAsync(converseRequest, cancellationToken);
 
-            return BuildChatModelResponse(response);
+            totalInputTokens = response.Usage?.InputTokens ?? 0;
+            totalOutputTokens = response.Usage?.OutputTokens ?? 0;
+
+            // Extract text and tool calls from response
+            foreach (var block in response.Output?.ContentBlocks ?? [])
+            {
+                if (block.Text != null)
+                {
+                    text += block.Text;
+                }
+                else if (block.ToolUse != null)
+                {
+                    // Validate tool call against allowed tools
+                    if (IsToolCallAllowed(block.ToolUse.Name, request.Tools))
+                    {
+                        // Parse tool input
+                        var toolInput = ParseToolInput(block.ToolUse.Input);
+                        toolCalls.Add(new ChatToolCall(block.ToolUse.Name, toolInput));
+                    }
+                    else
+                    {
+                        _logger.LogWarning("Tool call blocked: {ToolName} not in allowlist",
+                            block.ToolUse.Name);
+                    }
+                }
+            }
+
+            // Enforce max tool calls per turn to prevent runaway loops
+            if (toolCalls.Count > MaxToolCallsPerTurn)
+            {
+                _logger.LogWarning(
+                    "Tool call limit exceeded: {Count} > {Max} for conversation {ConversationId}",
+                    toolCalls.Count, MaxToolCallsPerTurn, request.ConversationId);
+                toolCalls = toolCalls.Take(MaxToolCallsPerTurn).ToList();
+            }
+
+            return new ChatModelResponse(text, toolCalls, totalInputTokens, totalOutputTokens);
         }
         catch (OperationCanceledException)
         {
@@ -94,25 +115,83 @@ public sealed class BedrockConverseClient : IChatModelClient
         }
     }
 
+    private ConverseRequest BuildConverseRequest(
+        ChatModelRequest request,
+        List<Message> messages,
+        List<ToolSpecification> toolDefinitions)
+    {
+        var converseRequest = new ConverseRequest
+        {
+            ModelId = _options.ModelId,
+            Messages = messages,
+            MaxTokens = _options.MaxOutputTokens,
+        };
+
+        // Add system prompt
+        if (!string.IsNullOrWhiteSpace(request.SystemPrompt))
+        {
+            converseRequest.System = new List<SystemContentBlock>
+            {
+                new SystemContentBlock { Text = request.SystemPrompt }
+            };
+        }
+
+        // Add tools if available
+        if (toolDefinitions.Count > 0)
+        {
+            converseRequest.ToolConfig = new ToolConfiguration
+            {
+                Tools = toolDefinitions
+            };
+        }
+
+        return converseRequest;
+    }
+
     private static List<Message> BuildMessages(ChatModelRequest request)
     {
         var messages = new List<Message>();
 
-        // Add conversation history
-        foreach (var msg in request.History)
+        // Add conversation history (up to N recent messages for context)
+        foreach (var msg in request.History ?? [])
         {
             var role = msg.Role.Equals("user", StringComparison.OrdinalIgnoreCase)
                 ? ConversationRole.User
                 : ConversationRole.Assistant;
 
-            messages.Add(new Message
+            var contentBlocks = new List<ContentBlock>();
+
+            // Add text content
+            if (!string.IsNullOrWhiteSpace(msg.Text))
             {
-                Role = role,
-                Content = new List<ContentBlock>
+                contentBlocks.Add(new ContentBlock { Text = msg.Text });
+            }
+
+            // Add tool use blocks if present (for assistant turns that called tools)
+            if (msg.ToolCalls?.Count > 0)
+            {
+                foreach (var toolCall in msg.ToolCalls)
                 {
-                    new ContentBlock { Text = msg.Text }
+                    contentBlocks.Add(new ContentBlock
+                    {
+                        ToolUse = new ToolUseBlock
+                        {
+                            ToolUseId = toolCall.Id ?? Guid.NewGuid().ToString(),
+                            Name = toolCall.Name,
+                            Input = toolCall.Arguments ?? new Dictionary<string, object>()
+                        }
+                    });
                 }
-            });
+            }
+
+            if (contentBlocks.Count > 0)
+            {
+                messages.Add(new Message
+                {
+                    Role = role,
+                    Content = contentBlocks
+                });
+            }
         }
 
         // Add current user message
@@ -128,52 +207,80 @@ public sealed class BedrockConverseClient : IChatModelClient
         return messages;
     }
 
-    private static ToolUseBlock? BuildToolConfig(IReadOnlyList<ChatToolDefinition> tools)
+    private static List<ToolSpecification> BuildToolDefinitions(IReadOnlyList<ChatToolDefinition>? tools)
     {
+        var toolSpecs = new List<ToolSpecification>();
+
         if (tools == null || tools.Count == 0)
-            return null;
+            return toolSpecs;
 
-        var toolSpecs = tools.Select(t => new ToolSpecification
+        foreach (var tool in tools)
         {
-            Name = t.Name,
-            Description = t.Description,
-            InputSchema = new ToolInputSchema
+            var toolSpec = new ToolSpecification
             {
-                Json = t.InputSchema
-            }
-        }).ToList();
+                Name = tool.Name,
+                Description = tool.Description ?? string.Empty,
+                InputSchema = new ToolInputSchema()
+            };
 
-        return new ToolUseBlock
-        {
-            ToolUseId = Guid.NewGuid().ToString(),
-            Name = toolSpecs.FirstOrDefault()?.Name ?? "unknown",
-            Input = new Dictionary<string, object>()
-        };
+            // Parse input schema
+            if (!string.IsNullOrWhiteSpace(tool.InputSchema))
+            {
+                try
+                {
+                    toolSpec.InputSchema.Json = JsonNode.Parse(tool.InputSchema);
+                }
+                catch (JsonException ex)
+                {
+                    throw new InvalidOperationException(
+                        $"Invalid JSON schema for tool {tool.Name}: {ex.Message}", ex);
+                }
+            }
+
+            toolSpecs.Add(toolSpec);
+        }
+
+        return toolSpecs;
     }
 
-    private static ChatModelResponse BuildChatModelResponse(ConverseResponse response)
+    private static bool IsToolCallAllowed(string toolName, IReadOnlyList<ChatToolDefinition>? allowedTools)
     {
-        var text = string.Empty;
-        var toolCalls = new List<ChatToolCall>();
-        var inputTokens = response.Usage?.InputTokens ?? 0;
-        var outputTokens = response.Usage?.OutputTokens ?? 0;
+        if (allowedTools == null || allowedTools.Count == 0)
+            return false;
 
-        foreach (var contentBlock in response.Output?.ContentBlocks ?? [])
+        return allowedTools.Any(t =>
+            t.Name.Equals(toolName, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static IReadOnlyDictionary<string, object?> ParseToolInput(object? input)
+    {
+        if (input == null)
+            return new Dictionary<string, object?>();
+
+        // If already a dictionary, return as-is
+        if (input is IReadOnlyDictionary<string, object?> dict)
+            return dict;
+
+        // If it's a JSON string, parse it
+        if (input is string jsonString)
         {
-            if (contentBlock.Text != null)
+            try
             {
-                text += contentBlock.Text;
+                var jsonNode = JsonNode.Parse(jsonString);
+                if (jsonNode is JsonObject jsonObject)
+                {
+                    return jsonObject.ToDictionary(
+                        kvp => kvp.Key,
+                        kvp => (object?)kvp.Value,
+                        StringComparer.OrdinalIgnoreCase);
+                }
             }
-            else if (contentBlock.ToolUse != null)
+            catch (JsonException)
             {
-                var toolCall = new ChatToolCall(
-                    contentBlock.ToolUse.Name,
-                    contentBlock.ToolUse.Input as IReadOnlyDictionary<string, object?> ?? 
-                        new Dictionary<string, object?>());
-                toolCalls.Add(toolCall);
+                return new Dictionary<string, object?> { { "raw", jsonString } };
             }
         }
 
-        return new ChatModelResponse(text, toolCalls, inputTokens, outputTokens);
+        return new Dictionary<string, object?>();
     }
 }
