@@ -24,6 +24,7 @@ using Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Contracts;
 using Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Contracts.Requests;
 using Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Contracts.Responses;
 using Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Services;
+using {{ model.names.namespace }}.Domains.Chat;
 
 namespace Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Controllers;
 
@@ -47,7 +48,7 @@ public sealed class WorkspaceTasksController(IWorkspaceTaskService service) : Co
 
     [HttpGet]
     [ChatEnabled]
-    [ProducesResponseType(typeof(WorkspaceTaskPageResponse), StatusCodes.Status200OK)]]
+    [ProducesResponseType(typeof(WorkspaceTaskPageResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> ListAsync([FromQuery] ListWorkspaceTasksRequest request, CancellationToken cancellationToken)
     {
         if (Request.Query.Any(pair => pair.Key is not ("page" or "pageSize") || pair.Value.Count != 1)) return InvalidQuery();
