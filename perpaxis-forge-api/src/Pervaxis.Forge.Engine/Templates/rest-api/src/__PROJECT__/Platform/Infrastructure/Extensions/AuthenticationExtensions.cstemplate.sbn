@@ -1,0 +1,226 @@
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.IdentityModel.Tokens;
+{{- if model.manifest.tenant_ready }}
+using Microsoft.IdentityModel.JsonWebTokens;
+using Pervaxis.Core.MultiTenancy;
+{{- end }}
+using Microsoft.OpenApi.Models;
+using {{ model.names.namespace }}.Platform.Models.Configuration;
+using {{ model.names.namespace }}.Platform.Auth;
+
+namespace {{ model.names.namespace }}.Platform.Infrastructure.Extensions;
+
+public static class AuthenticationExtensions
+{
+    public static IServiceCollection AddForgeAuthentication(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        var oidcOptions = new ForgeOidcOptions();
+        configuration.GetSection(ForgeOidcOptions.SectionName).Bind(oidcOptions);
+
+        var authOptions = new ForgeAuthenticationOptions();
+        configuration.GetSection(ForgeAuthenticationOptions.SectionName).Bind(authOptions);
+
+        var authorizationOptions = new ForgeAuthorizationOptions();
+        configuration.GetSection(ForgeAuthorizationOptions.SectionName).Bind(authorizationOptions);
+{{- if model.manifest.tenant_ready }}
+
+        var tenantOptions = new ClaimsTenantOptions();
+        configuration.GetSection("Forge:Tenant").Bind(tenantOptions);
+{{- end }}
+
+        // Fail closed: a typo such as "bearer" must stop the service, not fall back to a weaker scheme.
+        var scheme = authOptions.Scheme?.Trim();
+        if (scheme is not ("Bearer" or "Both"))
+        {
+            throw new InvalidOperationException(
+                $"Configuration key '{ForgeAuthenticationOptions.SectionName}:Scheme' must be 'Bearer' or 'Both'. Multi-tenant mode does not support API key authentication.");
+        }
+
+        var isCognito = string.Equals(oidcOptions.Provider?.Trim(), "Cognito", StringComparison.OrdinalIgnoreCase);
+        var cognitoClientIds = ResolveCognitoClientIds(oidcOptions);
+
+        // Validate OIDC config (JWT is required in multi-tenant mode)
+        if (string.IsNullOrEmpty(oidcOptions.Authority))
+            throw new InvalidOperationException(
+                $"Configuration key '{ForgeOidcOptions.SectionName}:Authority' is required for Cognito authentication.");
+
+        if (isCognito)
+        {
+            if (cognitoClientIds.Count == 0)
+                throw new InvalidOperationException(
+                    $"Configuration key '{ForgeOidcOptions.SectionName}:ClientIds' needs at least one Cognito app client ID.");
+        }
+        else if (string.IsNullOrEmpty(oidcOptions.Audience))
+        {
+            throw new InvalidOperationException(
+                $"Configuration key '{ForgeOidcOptions.SectionName}:Audience' is required for JWT authentication.");
+        }
+
+        var authBuilder = services.AddAuthentication(options =>
+        {
+            options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+            options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+        });
+
+{{- if model.manifest.tenant_ready }}
+        services.AddHttpContextAccessor();
+        services.AddScoped<Pervaxis.Forge.Contracts.V1.IUserContext, ValidatedUserContext>();
+{{- end }}
+
+        // Register JwtBearer authentication (required for all modes)
+        authBuilder.AddJwtBearer(options =>
+        {
+            options.Authority = oidcOptions.Authority;
+            // Keep the accepted token only in this request's authentication properties. /me checks
+            // scalar user identity in its original payload; nothing is persisted or returned.
+            options.SaveToken = true;
+
+            // Issuer, signature and expiry are always validated.
+            var validation = new TokenValidationParameters
+            {
+                ValidateIssuer = true,
+                // Preserve existing Cognito behavior: check client_id below, without enforcing
+                // resource binding even when a resource-bound token additionally carries aud.
+                ValidateAudience = !isCognito,
+                ValidateLifetime = true,
+                ValidateIssuerSigningKey = true,
+            };
+
+            if (isCognito)
+            {
+                // Keep Cognito claim names as issued (token_use, client_id, cognito:groups, username).
+                options.MapInboundClaims = false;
+                validation.NameClaimType = "username";
+
+                options.Events = new JwtBearerEvents
+                {
+                    OnTokenValidated = context =>
+                    {
+                        var reason = CognitoTokenValidator.GetRejectionReason(context.Principal, cognitoClientIds);
+                        if (reason is not null)
+                        {
+                            // Log why, never the token.
+                            context.HttpContext.RequestServices
+                                .GetRequiredService<ILoggerFactory>()
+                                .CreateLogger("Forge.Authentication")
+                                .LogWarning("Cognito token rejected: {Reason}", reason);
+
+                            context.Fail("The Cognito token must be an access token issued to an allowed app client.");
+                        }
+{{- if model.manifest.tenant_ready }}
+                        else
+                        {
+                            // Raw-payload check: the principal cannot reveal arrays or duplicate JSON properties.
+                            // Enforce tenant_id claim in multi-tenant mode.
+                            var payload = context.SecurityToken is JsonWebToken jwt ? Base64UrlEncoder.Decode(jwt.EncodedPayload) : null;
+                            if (!TenantClaimGuard.Enforce(context.Principal, payload, tenantOptions.ClaimType))
+                            {
+                                context.HttpContext.RequestServices
+                                    .GetRequiredService<ILoggerFactory>()
+                                    .CreateLogger("Forge.Authentication")
+                                    .LogWarning("Tenant claim rejected: it is not a single valid tenant GUID string.");
+                                context.Fail("The token must carry a valid tenant_id claim for multi-tenant deployments.");
+                            }
+                        }
+{{- end }}
+
+                        return Task.CompletedTask;
+                    }
+                };
+            }
+            else
+            {
+                options.Audience = oidcOptions.Audience;
+            }
+
+            options.TokenValidationParameters = validation;
+        });
+
+        // Authorization policies
+        services.AddAuthorization(options =>
+        {
+            options.FallbackPolicy = new AuthorizationPolicyBuilder()
+                .AddAuthenticationSchemes(JwtBearerDefaults.AuthenticationScheme)
+                .RequireAuthenticatedUser()
+                .Build();
+
+            // AdminOnly plus any policies a service defines under Forge:Authorization:Policies.
+            options.AddForgePolicies(authorizationOptions, oidcOptions.Provider);
+{{- if model.manifest.tenant_ready }}
+
+            options.AddPolicy(AuthorizationPolicyExtensions.SelfProfilePolicy, policy =>
+            {
+                policy.AddAuthenticationSchemes(JwtBearerDefaults.AuthenticationScheme);
+                policy.RequireAuthenticatedUser();
+                policy.RequireAssertion(_ => isCognito);
+            });
+{{- end }}
+        });
+
+        // Add Swagger Bearer security definition
+        services.ConfigureSwaggerGen(options =>
+        {
+            options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+            {
+                Name = "Authorization",
+                Type = SecuritySchemeType.Http,
+                Scheme = "bearer",
+                BearerFormat = "JWT",
+                In = ParameterLocation.Header,
+                Description = "Enter your Cognito JWT token"
+            });
+
+            options.AddSecurityRequirement(new OpenApiSecurityRequirement
+            {
+                {
+                    new OpenApiSecurityScheme
+                    {
+                        Reference = new OpenApiReference
+                        {
+                            Type = ReferenceType.SecurityScheme,
+                            Id = "Bearer"
+                        }
+                    },
+                    Array.Empty<string>()
+                }
+            });
+        });
+
+        return services;
+    }
+
+    /// <summary>
+    /// The allowed Cognito app client IDs. All configured client IDs must be explicitly listed in ClientIds;
+    /// the Audience fallback is not used in multi-tenant mode.
+    /// </summary>
+    private static IReadOnlyList<string> ResolveCognitoClientIds(ForgeOidcOptions oidcOptions)
+    {
+        return oidcOptions.ClientIds
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+    }
+}

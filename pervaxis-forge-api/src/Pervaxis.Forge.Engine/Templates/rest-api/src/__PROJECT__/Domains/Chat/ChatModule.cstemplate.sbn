@@ -16,9 +16,12 @@
  ************************************************************************
  */
 
+using Amazon.BedrockAgentRuntime;
+using Amazon.BedrockRuntime;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 using Pervaxis.Forge.Contracts.V1;
 using {{ model.names.namespace }}.Domains.Chat.Models.Configuration;
 using {{ model.names.namespace }}.Domains.Chat.Services;
@@ -41,9 +44,21 @@ public sealed class ChatModule : IDomainModule
                 "Chat:MaxToolCallsPerTurn must be between 1 and 5.")
             .ValidateOnStart();
         services.TryAddSingleton(TimeProvider.System);
+{{- if model.manifest.tenant_ready && model.cloud_provider == "AWS" }}
+        // GenesisChatUsageLedger is registered by ForgeHost for multi-tenant AWS deployments
+{{- else }}
+        // For single-tenant or non-AWS deployments, use the unconfigured ledger
         services.TryAddScoped<IChatUsageLedger, UnconfiguredChatUsageLedger>();
+{{- end }}
+{{- if model.environment == "Development" }}
+        // Development stub: responds with deterministic fallback message
         services.TryAddScoped<IChatModelClient, StubChatModelClient>();
-        services.TryAddAwsService<IAmazonBedrockRuntime>();
+{{- else }}
+        // Production: use Bedrock Converse API for Claude integration
+        services.TryAddScoped<IChatModelClient, BedrockConverseClient>();
+{{- end }}
+        services.AddAWSService<IAmazonBedrockRuntime>();
+        services.AddAWSService<IAmazonBedrockAgentRuntime>();
         services.AddScoped<IKnowledgeRetriever>(provider =>
         {
             var kbId = provider.GetRequiredService<IOptions<ChatOptions>>().Value.KnowledgeBaseId;

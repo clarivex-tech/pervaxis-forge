@@ -1,0 +1,180 @@
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+
+using Amazon.BedrockRuntime;
+using Amazon.BedrockRuntime.Model;
+using Microsoft.Extensions.Options;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace {{ model.names.namespace }}.Domains.Chat.Services;
+
+/// <summary>
+/// Production chat model client using AWS Bedrock Converse API.
+/// Sends requests to Claude via the Bedrock runtime service.
+/// </summary>
+public sealed class BedrockConverseClient : IChatModelClient
+{
+    private readonly IAmazonBedrockRuntime _bedrockClient;
+    private readonly ChatOptions _options;
+    private readonly ILogger<BedrockConverseClient> _logger;
+
+    public BedrockConverseClient(
+        IAmazonBedrockRuntime bedrockClient,
+        IOptions<ChatOptions> options,
+        ILogger<BedrockConverseClient> logger)
+    {
+        _bedrockClient = bedrockClient ?? throw new ArgumentNullException(nameof(bedrockClient));
+        _options = (options ?? throw new ArgumentNullException(nameof(options))).Value;
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    }
+
+    public async Task<ChatModelResponse> SendAsync(
+        ChatModelRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        try
+        {
+            var messages = BuildMessages(request);
+            var toolConfig = BuildToolConfig(request.Tools);
+
+            var converseRequest = new ConverseRequest
+            {
+                ModelId = _options.ModelId,
+                Messages = messages,
+                MaxTokens = _options.MaxOutputTokens,
+            };
+
+            if (!string.IsNullOrWhiteSpace(request.SystemPrompt))
+            {
+                converseRequest.System = new List<SystemContentBlock>
+                {
+                    new SystemContentBlock
+                    {
+                        Text = request.SystemPrompt
+                    }
+                };
+            }
+
+            if (toolConfig != null)
+            {
+                converseRequest.ToolConfig = toolConfig;
+            }
+
+            var response = await _bedrockClient.ConverseAsync(converseRequest, cancellationToken);
+
+            return BuildChatModelResponse(response);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Bedrock Converse API call failed for conversation {ConversationId}",
+                request.ConversationId);
+            throw;
+        }
+    }
+
+    private static List<Message> BuildMessages(ChatModelRequest request)
+    {
+        var messages = new List<Message>();
+
+        // Add conversation history
+        foreach (var msg in request.History)
+        {
+            var role = msg.Role.Equals("user", StringComparison.OrdinalIgnoreCase)
+                ? ConversationRole.User
+                : ConversationRole.Assistant;
+
+            messages.Add(new Message
+            {
+                Role = role,
+                Content = new List<ContentBlock>
+                {
+                    new ContentBlock { Text = msg.Text }
+                }
+            });
+        }
+
+        // Add current user message
+        messages.Add(new Message
+        {
+            Role = ConversationRole.User,
+            Content = new List<ContentBlock>
+            {
+                new ContentBlock { Text = request.Message }
+            }
+        });
+
+        return messages;
+    }
+
+    private static ToolUseBlock? BuildToolConfig(IReadOnlyList<ChatToolDefinition> tools)
+    {
+        if (tools == null || tools.Count == 0)
+            return null;
+
+        var toolSpecs = tools.Select(t => new ToolSpecification
+        {
+            Name = t.Name,
+            Description = t.Description,
+            InputSchema = new ToolInputSchema
+            {
+                Json = t.InputSchema
+            }
+        }).ToList();
+
+        return new ToolUseBlock
+        {
+            ToolUseId = Guid.NewGuid().ToString(),
+            Name = toolSpecs.FirstOrDefault()?.Name ?? "unknown",
+            Input = new Dictionary<string, object>()
+        };
+    }
+
+    private static ChatModelResponse BuildChatModelResponse(ConverseResponse response)
+    {
+        var text = string.Empty;
+        var toolCalls = new List<ChatToolCall>();
+        var inputTokens = response.Usage?.InputTokens ?? 0;
+        var outputTokens = response.Usage?.OutputTokens ?? 0;
+
+        foreach (var contentBlock in response.Output?.ContentBlocks ?? [])
+        {
+            if (contentBlock.Text != null)
+            {
+                text += contentBlock.Text;
+            }
+            else if (contentBlock.ToolUse != null)
+            {
+                var toolCall = new ChatToolCall(
+                    contentBlock.ToolUse.Name,
+                    contentBlock.ToolUse.Input as IReadOnlyDictionary<string, object?> ?? 
+                        new Dictionary<string, object?>());
+                toolCalls.Add(toolCall);
+            }
+        }
+
+        return new ChatModelResponse(text, toolCalls, inputTokens, outputTokens);
+    }
+}

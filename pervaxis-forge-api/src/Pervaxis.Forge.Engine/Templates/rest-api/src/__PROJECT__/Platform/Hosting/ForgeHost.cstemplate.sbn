@@ -322,6 +322,15 @@ public static class ForgeHost
 
         var app = builder.Build();
 
+{{- if model.manifest.tenant_ready }}
+        // Initialize default tenant if not already seeded
+        using (var scope = app.Services.CreateScope())
+        {
+            var tenantMgmt = scope.ServiceProvider.GetRequiredService<ITenantManagementService>();
+            await tenantMgmt.InitializeDefaultTenantAsync();
+        }
+{{- end }}
+
         // -- Middleware pipeline (order is critical) ------------------------------------------
         // 1. Correlation ID first -- establishes request identity for all downstream
 {{ if model.manifest.observability == null || model.manifest.observability.correlation_id_enabled }}

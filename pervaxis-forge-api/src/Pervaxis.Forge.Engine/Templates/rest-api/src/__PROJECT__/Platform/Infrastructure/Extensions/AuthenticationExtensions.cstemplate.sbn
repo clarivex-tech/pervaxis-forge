@@ -95,11 +95,17 @@ public static class AuthenticationExtensions
 {{- if model.manifest.tenant_ready }}
         services.AddHttpContextAccessor();
         services.AddScoped<Pervaxis.Forge.Contracts.V1.IUserContext, ValidatedUserContext>();
+
+        // Multi-tenant mode: JWT/Bearer only. API key scheme is not registered.
+        if (scheme == "ApiKey")
+            throw new InvalidOperationException("Multi-tenant mode requires 'Bearer' or 'Both' scheme, not 'ApiKey'.");
 {{- end }}
 
-        // Always register ForgeApiKey scheme
+        // Register ForgeApiKey scheme only in single-tenant mode
+{{- if !model.manifest.tenant_ready }}
         authBuilder.AddScheme<AuthenticationSchemeOptions, ForgeApiKeyAuthenticationHandler>(
             "ForgeApiKey", _ => { });
+{{- end }}
 
         // Register JwtBearer when needed
         if (scheme is "Bearer" or "Both")
@@ -143,10 +149,11 @@ public static class AuthenticationExtensions
 
                                 context.Fail("The Cognito token must be an access token issued to an allowed app client.");
                             }
-{{- if model.manifest.multi_tenancy }}
+{{- if model.manifest.tenant_ready }}
                             else
                             {
                                 // Raw-payload check: the principal cannot reveal arrays or duplicate JSON properties.
+                                // Enforce tenant_id claim in multi-tenant mode.
                                 var payload = context.SecurityToken is JsonWebToken jwt ? Base64UrlEncoder.Decode(jwt.EncodedPayload) : null;
                                 if (!TenantClaimGuard.Enforce(context.Principal, payload, tenantOptions.ClaimType))
                                 {
@@ -154,6 +161,7 @@ public static class AuthenticationExtensions
                                         .GetRequiredService<ILoggerFactory>()
                                         .CreateLogger("Forge.Authentication")
                                         .LogWarning("Tenant claim rejected: it is not a single valid tenant GUID string.");
+                                    context.Fail("The token must carry a valid tenant_id claim.");
                                 }
                             }
 {{- end }}
@@ -254,20 +262,15 @@ public static class AuthenticationExtensions
     }
 
     /// <summary>
-    /// The allowed Cognito app client IDs. Services created before ClientIds existed stored the
-    /// client ID in Audience, so Audience is used when ClientIds is empty. That fallback is deprecated.
+    /// The allowed Cognito app client IDs. All configured client IDs must be explicitly listed in ClientIds;
+    /// the Audience fallback is not used in multi-tenant mode.
     /// </summary>
     private static IReadOnlyList<string> ResolveCognitoClientIds(ForgeOidcOptions oidcOptions)
     {
-        var configured = oidcOptions.ClientIds
+        return oidcOptions.ClientIds
             .Where(id => !string.IsNullOrWhiteSpace(id))
             .Select(id => id.Trim())
             .Distinct(StringComparer.Ordinal)
             .ToList();
-
-        if (configured.Count == 0 && !string.IsNullOrWhiteSpace(oidcOptions.Audience))
-            configured.Add(oidcOptions.Audience.Trim());
-
-        return configured;
     }
 }
