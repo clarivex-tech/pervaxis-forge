@@ -44,7 +44,9 @@ public sealed record TemplateModel
     /// <summary>JSON-escaped public runtime settings for an explicit Cognito selection.</summary>
     public string AngularAppConfigJson => System.Text.Json.JsonSerializer.Serialize(new
     {
-        apiUrl = "/api",
+        // Local default: the generated REST API's documented local URL (port 5080) plus its /api route prefix.
+        // Each deployment replaces this with its own API URL.
+        apiUrl = "http://localhost:5080/api",
         auth = Manifest.AngularAuth is { Provider: "Cognito" } auth ? new
         {
             cognitoDomain = auth.Domain,

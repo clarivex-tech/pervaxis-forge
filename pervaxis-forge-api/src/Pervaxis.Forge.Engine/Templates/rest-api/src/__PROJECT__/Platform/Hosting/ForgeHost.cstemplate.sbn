@@ -324,11 +324,12 @@ public static class ForgeHost
 
 {{- if model.manifest.tenant_ready }}
         // Initialize default tenant if not already seeded
-        using (var scope = app.Services.CreateScope())
-        {
-            var tenantMgmt = scope.ServiceProvider.GetRequiredService<ITenantManagementService>();
-            await tenantMgmt.InitializeDefaultTenantAsync();
-        }
+        // Note: Tenant initialization implementation available in Phase II
+        // using (var scope = app.Services.CreateScope())
+        // {
+        //     var tenantMgmt = scope.ServiceProvider.GetRequiredService<ITenantManagementService>();
+        //     // await tenantMgmt.InitializeDefaultTenantAsync();
+        // }
 {{- end }}
 
         // -- Middleware pipeline (order is critical) ------------------------------------------

@@ -80,6 +80,22 @@ $env:Forge__Provisioning__Enabled = 'true'
 
 The pool/region must match token-validation Authority. The AWS principal needs pool-scoped `cognito-idp:ListUsers`, `cognito-idp:AdminGetUser`, and `cognito-idp:AdminCreateUser` permissions for the implemented list/invite/resend operations. The pool schema, trusted attribute assignment, email delivery and first PlatformAdmin bootstrap must already be configured. Endpoint caller authorization is also required; IAM alone does not grant API access. Enabling this flag authorizes real Cognito mutations when those endpoints are called; it is not a local mock. No provisioning action is needed for readiness.
 {{ end }}
+{{- if model.manifest.tenant_ready && model.cloud_provider == "AWS" }}
+
+## Chat assistant (optional)
+
+Chat is off by default (`Chat:Enabled = false`). Before enabling it, prepare these once per AWS account and region:
+
+- **Usage table.** Every chat call reserves token usage in the DynamoDB table named by `Usage:TableName` (default `pervaxis-tenant-usage`). Create it with partition key `tenantId` (String) and sort key `meterMonth` (String); on-demand capacity is enough, and no indexes or TTL are needed. These key names are required by Genesis Usage and are case-sensitive: a table with other key names fails with "The provided key element does not match the schema". Prints in the same account can share this table; usage is counted per tenant and meter.
+- **Bedrock model.** `Chat:ModelId` (default `us.amazon.nova-micro-v1:0`) must be an inference profile available in your account and region (`aws bedrock list-inference-profiles`), with model access granted.
+- **Permissions.** The AWS principal needs read and transactional write access to the usage table, and `bedrock:InvokeModel` for the model. A new AWS account can also be blocked by Bedrock until AWS finishes account verification.
+
+```powershell
+# Optional; omit this block unless you are testing chat.
+$env:Chat__Enabled = 'true'
+$env:AIAssistance__UseLocalStack = 'false'   # only if the AIAssistance module is selected
+```
+{{- end }}
 
 ## Build and start
 
@@ -102,7 +118,7 @@ Liveness `/health` does not touch the database. Readiness `/health/ready`{{ if m
 
 ## Pair with a UI
 
-For a UI served at `http://localhost:4200`, keep the CORS origin above and set its runtime `apiUrl` to `http://localhost:5080` (the API origin, without an extra `/api/v1` suffix). If the UI or API port changes, update the corresponding CORS origin or `apiUrl` too. Origin includes scheme, hostname and port, with no path/trailing slash. Configure any additional allowed origins deliberately; .NET configuration arrays can retain other indexed entries from JSON. CORS does not replace API authentication.{{ if model.manifest.tenant_ready }} Align the UI's Cognito pool/client with the API's allowed clients; see [TrustedProvisioning.md](TrustedProvisioning.md).{{ end }}
+For a UI served at `http://localhost:4200`, keep the CORS origin above and set its runtime `apiUrl` to `http://localhost:5080/api` (the API origin plus the `/api` prefix; the UI adds `/v1/...` itself). Generated UI prints use this value by default. If the UI or API port changes, update the corresponding CORS origin or `apiUrl` too. Origin includes scheme, hostname and port, with no path/trailing slash. Configure any additional allowed origins deliberately; .NET configuration arrays can retain other indexed entries from JSON. CORS does not replace API authentication.{{ if model.manifest.tenant_ready }} Align the UI's Cognito pool/client with the API's allowed clients; see [TrustedProvisioning.md](TrustedProvisioning.md).{{ end }}
 
 ## Common startup failures
 

@@ -40,7 +40,7 @@ Sign-in uses Amazon Cognito (authorization code + PKCE). Without a valid `app-co
 starts with sign-in unavailable. See **[AUTHENTICATION.md](AUTHENTICATION.md)** for the Cognito
 setup, configuration keys, token handling and tenancy rules.
 {{ if model.angular_auth_configured }}
-Your wizard settings are already written to the runtime configuration. Set apiUrl for your backend (default /api), and update callback/logout URLs for each deployment. Those URLs must be registered on the Cognito app client.
+Your wizard settings are already written to the runtime configuration. apiUrl defaults to the generated REST API's local URL, http://localhost:5080/api; set it for your backend in each deployment, and update callback/logout URLs for each deployment. Those URLs must be registered on the Cognito app client.
 {{ end }}
 {{ else }}
 Authentication is disabled. Routes are public and no Cognito dependency is included. Configure your backend URL in assets/app-config.json (default /api).

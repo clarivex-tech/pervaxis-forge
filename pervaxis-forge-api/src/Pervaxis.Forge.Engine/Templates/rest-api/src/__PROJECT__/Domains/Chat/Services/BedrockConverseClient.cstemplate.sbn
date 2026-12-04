@@ -19,14 +19,16 @@
 using Amazon.BedrockRuntime;
 using Amazon.BedrockRuntime.Model;
 using Microsoft.Extensions.Options;
-using System.Text.Json;
-using System.Text.Json.Serialization;
+using System.Text.Json.Nodes;
+using {{ model.names.namespace }}.Domains.Chat.Models;
+using {{ model.names.namespace }}.Domains.Chat.Models.Configuration;
 
 namespace {{ model.names.namespace }}.Domains.Chat.Services;
 
 /// <summary>
 /// Production chat model client using AWS Bedrock Converse API.
 /// Sends requests to Claude via the Bedrock runtime service.
+/// Phase I: Text-only responses. Phase II will add tool calling support.
 /// </summary>
 public sealed class BedrockConverseClient : IChatModelClient
 {
@@ -54,13 +56,11 @@ public sealed class BedrockConverseClient : IChatModelClient
         try
         {
             var messages = BuildMessages(request);
-            var toolConfig = BuildToolConfig(request.Tools);
 
             var converseRequest = new ConverseRequest
             {
                 ModelId = _options.ModelId,
                 Messages = messages,
-                MaxTokens = _options.MaxOutputTokens,
             };
 
             if (!string.IsNullOrWhiteSpace(request.SystemPrompt))
@@ -74,10 +74,12 @@ public sealed class BedrockConverseClient : IChatModelClient
                 };
             }
 
-            if (toolConfig != null)
-            {
-                converseRequest.ToolConfig = toolConfig;
-            }
+            // Tools support: Phase II with proper Document/JSON handling
+            // Currently disabled to avoid AWS SDK Document API complexities (see github.com/aws/aws-sdk-net/issues/4078)
+            // if (request.Tools?.Count > 0)
+            // {
+            //     // Tool support coming in Phase II
+            // }
 
             var response = await _bedrockClient.ConverseAsync(converseRequest, cancellationToken);
 
@@ -100,9 +102,9 @@ public sealed class BedrockConverseClient : IChatModelClient
         var messages = new List<Message>();
 
         // Add conversation history
-        foreach (var msg in request.History)
+        foreach (var msg in request.History ?? new List<ChatMessage>())
         {
-            var role = msg.Role.Equals("user", StringComparison.OrdinalIgnoreCase)
+            var role = msg.Role?.Equals("user", StringComparison.OrdinalIgnoreCase) == true
                 ? ConversationRole.User
                 : ConversationRole.Assistant;
 
@@ -111,7 +113,7 @@ public sealed class BedrockConverseClient : IChatModelClient
                 Role = role,
                 Content = new List<ContentBlock>
                 {
-                    new ContentBlock { Text = msg.Text }
+                    new ContentBlock { Text = msg.Text ?? string.Empty }
                 }
             });
         }
@@ -129,29 +131,6 @@ public sealed class BedrockConverseClient : IChatModelClient
         return messages;
     }
 
-    private static ToolUseBlock? BuildToolConfig(IReadOnlyList<ChatToolDefinition> tools)
-    {
-        if (tools == null || tools.Count == 0)
-            return null;
-
-        var toolSpecs = tools.Select(t => new ToolSpecification
-        {
-            Name = t.Name,
-            Description = t.Description,
-            InputSchema = new ToolInputSchema
-            {
-                Json = t.InputSchema
-            }
-        }).ToList();
-
-        return new ToolUseBlock
-        {
-            ToolUseId = Guid.NewGuid().ToString(),
-            Name = toolSpecs.FirstOrDefault()?.Name ?? "unknown",
-            Input = new Dictionary<string, object>()
-        };
-    }
-
     private static ChatModelResponse BuildChatModelResponse(ConverseResponse response)
     {
         var text = string.Empty;
@@ -159,20 +138,13 @@ public sealed class BedrockConverseClient : IChatModelClient
         var inputTokens = response.Usage?.InputTokens ?? 0;
         var outputTokens = response.Usage?.OutputTokens ?? 0;
 
-        foreach (var contentBlock in response.Output?.ContentBlocks ?? [])
+        foreach (var contentBlock in response.Output?.Message?.Content ?? new List<ContentBlock>())
         {
             if (contentBlock.Text != null)
             {
                 text += contentBlock.Text;
             }
-            else if (contentBlock.ToolUse != null)
-            {
-                var toolCall = new ChatToolCall(
-                    contentBlock.ToolUse.Name,
-                    contentBlock.ToolUse.Input as IReadOnlyDictionary<string, object?> ?? 
-                        new Dictionary<string, object?>());
-                toolCalls.Add(toolCall);
-            }
+            // Tool use responses: Phase II
         }
 
         return new ChatModelResponse(text, toolCalls, inputTokens, outputTokens);

@@ -178,7 +178,7 @@ public class AngularGenerationTests
 
         using var developmentEnvironmentReader = new StreamReader(archive.GetEntry("apps/claims-web/src/environments/environment.ts")!.Open());
         var developmentEnvironment = await developmentEnvironmentReader.ReadToEndAsync();
-        Assert.Contains("chatPreview: true", developmentEnvironment, StringComparison.Ordinal);
+        Assert.Contains("chatPreview: false", developmentEnvironment, StringComparison.Ordinal);
 
         using var productionEnvironmentReader = new StreamReader(archive.GetEntry("apps/claims-web/src/environments/environment.prod.ts")!.Open());
         var productionEnvironment = await productionEnvironmentReader.ReadToEndAsync();

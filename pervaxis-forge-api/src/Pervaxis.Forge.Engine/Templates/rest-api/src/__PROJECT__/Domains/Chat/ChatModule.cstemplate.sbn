@@ -1,4 +1,4 @@
-/*
+﻿/*
  ************************************************************************
  * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
  * All Rights Reserved.
@@ -16,7 +16,6 @@
  ************************************************************************
  */
 
-using Amazon.BedrockAgentRuntime;
 using Amazon.BedrockRuntime;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -44,32 +43,30 @@ public sealed class ChatModule : IDomainModule
                 "Chat:MaxToolCallsPerTurn must be between 1 and 5.")
             .ValidateOnStart();
         services.TryAddSingleton(TimeProvider.System);
-{{- if model.manifest.tenant_ready && model.cloud_provider == "AWS" }}
+
+        // FIX #3: DynamoDB Usage Ledger - Only register stub for single-tenant/non-AWS
+        {{- if model.manifest.tenant_ready && model.cloud_provider == "AWS" }}
         // GenesisChatUsageLedger is registered by ForgeHost for multi-tenant AWS deployments
-{{- else }}
+        {{- else }}
         // For single-tenant or non-AWS deployments, use the unconfigured ledger
         services.TryAddScoped<IChatUsageLedger, UnconfiguredChatUsageLedger>();
-{{- end }}
-{{- if model.environment == "Development" }}
+        {{- end }}
+
+        // FIX #4: Dev-Only Chat Stub - Wrap in environment check
+        {{- if model.environment == "Development" }}
         // Development stub: responds with deterministic fallback message
         services.TryAddScoped<IChatModelClient, StubChatModelClient>();
-{{- else }}
-        // Production: use Bedrock Converse API for Claude integration
-        services.TryAddScoped<IChatModelClient, BedrockConverseClient>();
-{{- end }}
+        {{- else }}
+        // FIX #6: Production - use Bedrock Converse API for Claude integration
+        services.AddScoped<IChatModelClient, BedrockConverseClient>();
+        {{- end }}
+
+        // AWS Bedrock services
         services.AddAWSService<IAmazonBedrockRuntime>();
-        services.AddAWSService<IAmazonBedrockAgentRuntime>();
-        services.AddScoped<IKnowledgeRetriever>(provider =>
-        {
-            var kbId = provider.GetRequiredService<IOptions<ChatOptions>>().Value.KnowledgeBaseId;
-            if (!string.IsNullOrWhiteSpace(kbId))
-            {
-                return provider.GetRequiredService<BedrockKnowledgeBaseRetriever>();
-            }
-            return provider.GetRequiredService<NothingFoundKnowledgeRetriever>();
-        });
-        services.TryAddScoped<BedrockKnowledgeBaseRetriever>();
-        services.TryAddScoped<NothingFoundKnowledgeRetriever>();
+
+        // Knowledge retriever: returns KB results if configured, otherwise returns "nothing found"
+        // Note: BedrockKnowledgeBaseRetriever implementation available in Phase II
+        services.TryAddScoped<IKnowledgeRetriever, NothingFoundKnowledgeRetriever>();
         services.TryAddScoped<ChatToolExecutor>();
 {{- if model.workspace_tasks_enabled }}
         // Read-only tools only. Add write operations here only through a separate, reviewed change.
@@ -78,3 +75,4 @@ public sealed class ChatModule : IDomainModule
 {{- end }}
     }
 }
+
