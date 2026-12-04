@@ -16,8 +16,9 @@
  ************************************************************************
  */
 
-using Amazon.BedrockRuntime;
-using Amazon.BedrockRuntime.Model;
+using Amazon.BedrockAgentRuntime;
+using Amazon.BedrockAgentRuntime.Model;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace {{ model.names.namespace }}.Domains.Chat.Services;
@@ -28,16 +29,16 @@ namespace {{ model.names.namespace }}.Domains.Chat.Services;
 /// </summary>
 public sealed class BedrockKnowledgeBaseRetriever : IKnowledgeRetriever
 {
-    private readonly IAmazonBedrockRuntime _bedrockClient;
+    private readonly IAmazonBedrockAgentRuntime _bedrockAgent;
     private readonly ChatOptions _options;
     private readonly ILogger<BedrockKnowledgeBaseRetriever> _logger;
 
     public BedrockKnowledgeBaseRetriever(
-        IAmazonBedrockRuntime bedrockClient,
+        IAmazonBedrockAgentRuntime bedrockAgent,
         IOptions<ChatOptions> options,
         ILogger<BedrockKnowledgeBaseRetriever> logger)
     {
-        _bedrockClient = bedrockClient;
+        _bedrockAgent = bedrockAgent;
         _options = options.Value;
         _logger = logger;
     }
@@ -55,27 +56,19 @@ public sealed class BedrockKnowledgeBaseRetriever : IKnowledgeRetriever
         // If no knowledge base is configured, return empty passages
         if (string.IsNullOrWhiteSpace(_options.KnowledgeBaseId))
         {
-            return Array.Empty<KnowledgePassage>();
+            return [];
         }
 
         try
         {
-            // Call Bedrock Retrieve API
+            // Call Bedrock Agents Runtime Retrieve API
             var request = new RetrieveRequest
             {
                 KnowledgeBaseId = _options.KnowledgeBaseId,
-                Text = query,
-                RetrievalConfiguration = new RetrievalConfiguration
-                {
-                    VectorSearchConfiguration = new VectorSearchConfiguration
-                    {
-                        NumberOfResults = 5,
-                        OverlapPercentage = 20,
-                    },
-                },
+                RetrievalQuery = new KnowledgeBaseQuery { Text = query }
             };
 
-            var response = await _bedrockClient.RetrieveAsync(request, cancellationToken);
+            var response = await _bedrockAgent.RetrieveAsync(request, cancellationToken);
 
             // Convert Bedrock results to KnowledgePassage records
             var passages = response.RetrievalResults
@@ -100,7 +93,7 @@ public sealed class BedrockKnowledgeBaseRetriever : IKnowledgeRetriever
                 ex,
                 "Failed to retrieve knowledge base passages for query");
 
-            return Array.Empty<KnowledgePassage>();
+            return [];
         }
     }
 }
