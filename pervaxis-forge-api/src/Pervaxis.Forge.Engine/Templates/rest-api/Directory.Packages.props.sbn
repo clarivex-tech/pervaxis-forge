@@ -16,6 +16,8 @@
     <PackageVersion Include="AWSSDK.CognitoIdentityProvider" Version="4.0.106.6" />
 {{- end }}
     <PackageVersion Include="AWSSDK.Extensions.NETCore.Setup" Version="4.0.4.4" />
+    <!-- Chat (Domains/Chat) uses the Bedrock Converse API in every print. Same version Genesis AIAssistance resolves. -->
+    <PackageVersion Include="AWSSDK.BedrockRuntime" Version="4.0.0" />
     <PackageVersion Include="AWSSDK.SecurityToken" Version="4.0.7.1" />
     <PackageVersion Include="AWSSDK.SQS" Version="4.0.3.1" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.8" />

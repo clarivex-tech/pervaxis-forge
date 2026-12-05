@@ -14,6 +14,8 @@
     <PackageReference Include="Swashbuckle.AspNetCore" />
     <PackageReference Include="AWSSDK.SecretsManager" />
     <PackageReference Include="AWSSDK.Extensions.NETCore.Setup" />
+    <!-- Chat (Domains/Chat) calls Bedrock directly, so it cannot rely on the optional AIAssistance module for this package. -->
+    <PackageReference Include="AWSSDK.BedrockRuntime" />
     <PackageReference Include="AWSSDK.SecurityToken" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
