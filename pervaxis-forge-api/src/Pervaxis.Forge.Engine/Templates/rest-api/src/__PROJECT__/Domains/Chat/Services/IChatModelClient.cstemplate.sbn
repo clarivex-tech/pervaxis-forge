@@ -46,8 +46,15 @@ public sealed record ChatToolDefinition(
     string Description,
     IReadOnlyDictionary<string, object?> InputSchema);
 
+/// <summary>A tool the model asked to run. <paramref name="Id"/> is the model's ID for the call, when it supplies one.</summary>
 public sealed record ChatToolCall(
     string Name,
-    IReadOnlyDictionary<string, object?> Arguments);
+    IReadOnlyDictionary<string, object?> Arguments,
+    string? Id = null);
 
-public sealed record ChatMessage(string Role, string Text);
+/// <summary>
+/// One entry of the current turn's history. Roles: <c>assistant</c> (model text), <c>tool_call</c> (a call the model made,
+/// as JSON <c>{ name, arguments }</c>) and <c>tool</c> (the result sent back). Tool entries share
+/// <paramref name="ToolCallId"/> so each result is paired with its call.
+/// </summary>
+public sealed record ChatMessage(string Role, string Text, string? ToolCallId = null);

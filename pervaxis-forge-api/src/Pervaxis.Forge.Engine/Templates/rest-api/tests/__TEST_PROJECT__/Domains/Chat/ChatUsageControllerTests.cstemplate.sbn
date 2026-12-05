@@ -200,9 +200,13 @@ public sealed class ChatUsageControllerTests
     private static ChatUsageReservation NewReservation(long units) =>
         new(Guid.NewGuid(), "ai.chat.tokens", units, DateTimeOffset.UtcNow.AddMinutes(15));
 
+    // The controller sends the guardrail system prompt with every call, so the reservation estimate includes it.
     private static long EstimateReservation(string message) =>
         ChatUsageEstimator.EstimateReservedTokens(
-            new ChatModelRequest(ConversationId, message, [], []),
+            new ChatModelRequest(ConversationId, message, [], [])
+            {
+                SystemPrompt = ChatGuardrail.BuildSystemPrompt(new ChatOptions()),
+            },
             maxOutputTokens: 512);
 
     private static ChatController CreateController(
@@ -219,6 +223,8 @@ public sealed class ChatUsageControllerTests
                 Enabled = true,
                 DefaultMonthlyTokenLimit = monthlyLimit,
                 MaxOutputTokens = 512,
+                // These tests cover usage accounting with a tool-less model; the guardrail is covered in ChatToolLoopTests.
+                GroundedAnswersOnly = false,
             }),
             model,
             retriever,

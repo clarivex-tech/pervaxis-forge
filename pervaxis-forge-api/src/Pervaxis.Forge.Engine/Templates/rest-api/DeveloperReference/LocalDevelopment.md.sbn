@@ -90,6 +90,8 @@ Chat is off by default (`Chat:Enabled = false`). Before enabling it, prepare the
 - **Bedrock model.** `Chat:ModelId` (default `us.amazon.nova-micro-v1:0`) must be an inference profile available in your account and region (`aws bedrock list-inference-profiles`), with model access granted.
 - **Permissions.** The AWS principal needs read and transactional write access to the usage table, and `bedrock:InvokeModel` for the model. A new AWS account can also be blocked by Bedrock until AWS finishes account verification.
 
+- **Tools and guardrail.** Chat answers through allowlisted, read-only tools (for example `ListWorkspaceTasks`). With `Chat:GroundedAnswersOnly = true` (default) an answer is shown only when a tool returned a result or a knowledge passage was found in the same turn; any other answer, including general-knowledge replies and greetings, is replaced with a fixed refusal.
+
 ```powershell
 # Optional; omit this block unless you are testing chat.
 $env:Chat__Enabled = 'true'

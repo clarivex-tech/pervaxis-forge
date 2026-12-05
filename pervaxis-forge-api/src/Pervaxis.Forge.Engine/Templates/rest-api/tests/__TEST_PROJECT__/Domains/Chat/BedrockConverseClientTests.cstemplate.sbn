@@ -1,0 +1,129 @@
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+
+using System.Text.Json;
+using Amazon.BedrockRuntime;
+using Amazon.BedrockRuntime.Model;
+using Amazon.Runtime.Documents;
+using {{ model.names.namespace }}.Domains.Chat.Services;
+using Xunit;
+
+namespace {{ model.names.test_project_name }}.Domains.Chat;
+
+/// <summary>Checks the Converse message shapes the client builds and reads. No Bedrock call is made.</summary>
+public sealed class BedrockConverseClientTests
+{
+    [Fact]
+    public void BuildMessages_UserFirst_ThenToolCallAsAssistant_ThenResultAsUser_PairedById()
+    {
+        var request = new ChatModelRequest(
+            "conversation-1",
+            "list my tasks",
+            [],
+            [
+                new ChatMessage("assistant", string.Empty),
+                new ChatMessage("tool_call", """{"name":"ListWorkspaceTasks","arguments":{"page":1}}""", "id-1"),
+                new ChatMessage("tool", """{"items":[]}""", "id-1"),
+            ]);
+
+        var messages = BedrockConverseClient.BuildMessages(request);
+
+        Assert.Equal(3, messages.Count);
+        Assert.Equal(ConversationRole.User, messages[0].Role);
+        Assert.Equal("list my tasks", Assert.Single(messages[0].Content).Text);
+
+        Assert.Equal(ConversationRole.Assistant, messages[1].Role);
+        var toolUse = Assert.Single(messages[1].Content).ToolUse;
+        Assert.Equal("id-1", toolUse.ToolUseId);
+        Assert.Equal("ListWorkspaceTasks", toolUse.Name);
+        Assert.Equal(1L, BedrockConverseClient.ToObject(toolUse.Input.AsDictionary()["page"]));
+
+        Assert.Equal(ConversationRole.User, messages[2].Role);
+        var toolResult = Assert.Single(messages[2].Content).ToolResult;
+        Assert.Equal("id-1", toolResult.ToolUseId);
+        Assert.Equal("""{"items":[]}""", Assert.Single(toolResult.Content).Text);
+    }
+
+    [Fact]
+    public void BuildChatModelResponse_ReadsTextToolCallsAndUsage()
+    {
+        var response = new ConverseResponse
+        {
+            Output = new ConverseOutput
+            {
+                Message = new Message
+                {
+                    Role = ConversationRole.Assistant,
+                    Content =
+                    [
+                        new ContentBlock { Text = "Checking." },
+                        new ContentBlock
+                        {
+                            ToolUse = new ToolUseBlock
+                            {
+                                ToolUseId = "id-7",
+                                Name = "GetWorkspaceTask",
+                                Input = new Document(new Dictionary<string, Document> { ["id"] = new Document("abc") }),
+                            },
+                        },
+                    ],
+                },
+            },
+            Usage = new TokenUsage { InputTokens = 12, OutputTokens = 3 },
+        };
+
+        var result = BedrockConverseClient.BuildChatModelResponse(response);
+
+        Assert.Equal("Checking.", result.Text);
+        var call = Assert.Single(result.ToolCalls);
+        Assert.Equal("GetWorkspaceTask", call.Name);
+        Assert.Equal("id-7", call.Id);
+        Assert.Equal("abc", call.Arguments["id"]);
+        Assert.Equal(12, result.InputTokens);
+        Assert.Equal(3, result.OutputTokens);
+    }
+
+    [Fact]
+    public void StripReasoning_RemovesThinkingSectionsOnly()
+    {
+        var text = "<thinking>The user wants tasks.\nI will call a tool.</thinking>\nYou have 2 tasks.";
+
+        Assert.Equal("You have 2 tasks.", BedrockConverseClient.StripReasoning(text));
+        Assert.Equal("No tags here.", BedrockConverseClient.StripReasoning("No tags here."));
+    }
+
+    [Fact]
+    public void DocumentConversion_RoundTripsToolSchemasAndArguments()
+    {
+        var schema = new Dictionary<string, object?>
+        {
+            ["type"] = "object",
+            ["additionalProperties"] = false,
+            ["required"] = new[] { "id" },
+            ["properties"] = new Dictionary<string, object?>
+            {
+                ["page"] = new Dictionary<string, object?> { ["type"] = "integer", ["minimum"] = 1 },
+            },
+        };
+
+        var document = BedrockConverseClient.ToDocument(JsonSerializer.SerializeToElement(schema));
+        var back = BedrockConverseClient.ToObject(document);
+
+        Assert.Equal(JsonSerializer.Serialize(schema), JsonSerializer.Serialize(back));
+    }
+}

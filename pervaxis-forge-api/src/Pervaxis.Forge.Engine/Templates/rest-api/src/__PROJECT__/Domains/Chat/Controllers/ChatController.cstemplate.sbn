@@ -82,13 +82,21 @@ public sealed class ChatController(
         var history = new List<ChatMessage>();
         var toolCallsUsed = 0;
         var retrieved = false;
+        var systemPrompt = ChatGuardrail.BuildSystemPrompt(chat);
+        IReadOnlyList<KnowledgePassage> passages = [];
+        // Set when a tool returns a result. Together with knowledge passages, this is what an answer may rest on.
+        var toolResultReceived = false;
         while (true)
         {
             var modelRequest = new ChatModelRequest(
                 request.ConversationId,
                 request.Message,
                 toolExecutor.Definitions,
-                history.ToArray());
+                history.ToArray())
+            {
+                SystemPrompt = systemPrompt,
+                KnowledgePassages = passages,
+            };
             var reservedUnits = ChatUsageEstimator.EstimateReservedTokens(
                 modelRequest,
                 chat.MaxOutputTokens);
@@ -114,7 +122,7 @@ public sealed class ChatController(
             {
                 if (!retrieved)
             {
-                var passages = await knowledgeRetriever.RetrieveAsync(request.Message, cancellationToken);
+                passages = await knowledgeRetriever.RetrieveAsync(request.Message, cancellationToken);
                 modelRequest = modelRequest with { KnowledgePassages = passages };
                 retrieved = true;
             }
@@ -145,7 +153,12 @@ public sealed class ChatController(
 
             if (response.ToolCalls.Count == 0)
             {
-                await WriteTextEventAsync(response.Text, cancellationToken);
+                // Guardrail: an answer with no tool result or knowledge passage behind it is never shown.
+                var grounded = toolResultReceived || passages.Count > 0;
+                var answer = chat.GroundedAnswersOnly && !grounded
+                    ? ChatGuardrail.UngroundedAnswerText
+                    : response.Text;
+                await WriteTextEventAsync(answer, cancellationToken);
                 return;
             }
 
@@ -160,22 +173,32 @@ public sealed class ChatController(
             foreach (var call in response.ToolCalls)
             {
                 toolCallsUsed++;
-                history.Add(new ChatMessage("tool_call", JsonSerializer.Serialize(new { name = call.Name, arguments = call.Arguments })));
-                history.Add(new ChatMessage("tool", await RunToolAsync(call, cancellationToken)));
+                // The model's call ID pairs the result with its call. A client that sends none gets a local one.
+                var callId = string.IsNullOrWhiteSpace(call.Id) ? $"call-{toolCallsUsed}" : call.Id;
+                history.Add(new ChatMessage(
+                    "tool_call",
+                    JsonSerializer.Serialize(new { name = call.Name, arguments = call.Arguments }),
+                    callId));
+                var (result, succeeded) = await RunToolAsync(call, cancellationToken);
+                toolResultReceived |= succeeded;
+                history.Add(new ChatMessage("tool", result, callId));
             }
         }
     }
 
-    /// <summary>Runs one allowlisted tool. A rejected call returns a short error to the model instead of its contents.</summary>
-    private async Task<string> RunToolAsync(ChatToolCall call, CancellationToken cancellationToken)
+    /// <summary>
+    /// Runs one allowlisted tool. A rejected call returns a short error to the model instead of its contents, and does
+    /// not count as a result an answer can rest on.
+    /// </summary>
+    private async Task<(string Result, bool Succeeded)> RunToolAsync(ChatToolCall call, CancellationToken cancellationToken)
     {
         try
         {
-            return await toolExecutor.ExecuteAsync(call.Name, call.Arguments, cancellationToken);
+            return (await toolExecutor.ExecuteAsync(call.Name, call.Arguments, cancellationToken), true);
         }
         catch (ChatToolRejectedException error)
         {
-            return JsonSerializer.Serialize(new { error = error.Message });
+            return (JsonSerializer.Serialize(new { error = error.Message }), false);
         }
     }
 

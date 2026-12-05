@@ -39,7 +39,9 @@ public static class WorkspaceTaskChatTools
     {
         public string Name => "ListWorkspaceTasks";
 
-        public string Description => "List the signed-in user's workspace tasks, one page at a time.";
+        public string Description =>
+            "List the signed-in user's workspace tasks, one page at a time. Omit pageSize to get up to 10 tasks; "
+            + "if hasMore is true, call again with the next page.";
 
         public IReadOnlyDictionary<string, object?> InputSchema { get; } = new Dictionary<string, object?>
         {

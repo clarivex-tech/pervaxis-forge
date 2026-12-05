@@ -118,6 +118,57 @@ public sealed class ChatToolLoopTests
         Assert.Contains("not available", toolMessage.Text, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task AnswerWithoutAnyToolResult_IsReplacedByTheGuardrailText()
+    {
+        var model = new ScriptedModel(Answer("Paris is the capital of France."));
+        var controller = CreateController(model, new RecordingLedger(), [new FakeTool("Echo", new { ok = true })], out var output);
+
+        await controller.SendMessage(new ChatMessageRequest(ConversationId, "What is the capital of France?"), CancellationToken.None);
+
+        var text = Text(output);
+        Assert.Contains(JsonSerializer.Serialize(ChatGuardrail.UngroundedAnswerText), text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Paris", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RejectedToolCall_DoesNotGroundTheAnswer()
+    {
+        var model = new ScriptedModel(Calls("DeleteEverything"), Answer("All deleted."));
+        var controller = CreateController(model, new RecordingLedger(), [new FakeTool("Echo", new { ok = true })], out var output);
+
+        await controller.SendMessage(new ChatMessageRequest(ConversationId, "delete"), CancellationToken.None);
+
+        var text = Text(output);
+        Assert.Contains(JsonSerializer.Serialize(ChatGuardrail.UngroundedAnswerText), text, StringComparison.Ordinal);
+        Assert.DoesNotContain("All deleted", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task EveryModelCall_CarriesTheGuardrailSystemPrompt()
+    {
+        var model = new ScriptedModel(Calls("Echo"), Answer("Done"));
+        var controller = CreateController(model, new RecordingLedger(), [new FakeTool("Echo", new { ok = true })], out _);
+
+        await controller.SendMessage(new ChatMessageRequest(ConversationId, "check it"), CancellationToken.None);
+
+        var expected = ChatGuardrail.BuildSystemPrompt(new ChatOptions());
+        Assert.All(model.Requests, request => Assert.Equal(expected, request.SystemPrompt));
+    }
+
+    [Fact]
+    public async Task ToolCallAndItsResult_ShareTheModelsCallId()
+    {
+        var model = new ScriptedModel(Calls("Echo", id: "tooluse-123"), Answer("Done"));
+        var controller = CreateController(model, new RecordingLedger(), [new FakeTool("Echo", new { ok = true })], out _);
+
+        await controller.SendMessage(new ChatMessageRequest(ConversationId, "check it"), CancellationToken.None);
+
+        var history = model.Requests[1].History;
+        Assert.Equal("tooluse-123", Assert.Single(history, message => message.Role == "tool_call").ToolCallId);
+        Assert.Equal("tooluse-123", Assert.Single(history, message => message.Role == "tool").ToolCallId);
+    }
+
     private static ChatController CreateController(
         ScriptedModel model,
         RecordingLedger ledger,
@@ -148,8 +199,8 @@ public sealed class ChatToolLoopTests
 
     private static string Text(MemoryStream output) => Encoding.UTF8.GetString(output.ToArray());
 
-    private static ChatModelResponse Calls(string name) =>
-        new(string.Empty, [new ChatToolCall(name, new Dictionary<string, object?> { ["x"] = 1 })], 1, 1);
+    private static ChatModelResponse Calls(string name, string? id = null) =>
+        new(string.Empty, [new ChatToolCall(name, new Dictionary<string, object?> { ["x"] = 1 }, id)], 1, 1);
 
     private static ChatModelResponse Answer(string text) => new(text, [], 1, 1);
 

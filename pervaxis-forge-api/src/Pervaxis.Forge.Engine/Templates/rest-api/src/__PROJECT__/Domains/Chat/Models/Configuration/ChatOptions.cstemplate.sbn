@@ -33,4 +33,10 @@ public sealed class ChatOptions
     public int PendingActionTtlMinutes { get; init; } = 15;
     public int DefaultMonthlyTokenLimit { get; init; } = 100000;
     public int WarnAtPercent { get; init; } = 80;
+
+    /// <summary>
+    /// When true, an answer is returned only if it is backed by a successful tool result or a knowledge passage in the
+    /// same turn. Any other answer is replaced with the guardrail's fixed refusal text (<c>ChatGuardrail.UngroundedAnswerText</c>).
+    /// </summary>
+    public bool GroundedAnswersOnly { get; init; } = true;
 }
