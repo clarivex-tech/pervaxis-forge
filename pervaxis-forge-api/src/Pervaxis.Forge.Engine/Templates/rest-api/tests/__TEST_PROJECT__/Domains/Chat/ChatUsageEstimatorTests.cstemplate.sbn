@@ -58,6 +58,46 @@ public sealed class ChatUsageEstimatorTests
         Assert.True(withKnowledge > baseline);
     }
 
+    [Theory]
+    // Measured with Bedrock (Amazon Nova Micro, tools offered): the plain character estimate fell short of the real
+    // input by up to 335 tokens per call. Each case is (message, history text size).
+    [InlineData("Hi", 0)]
+    [InlineData("List my tasks", 400)]
+    [InlineData("Show me details of my first task", 1200)]
+    public void EstimateReservedTokens_CoversTheMeasuredProviderOverhead(string message, int historySize)
+    {
+        const int maxOutputTokens = 512;
+        const int largestMeasuredShortfall = 335;
+        var request = new ChatModelRequest(
+            "conversation-1",
+            message,
+            [new ChatToolDefinition("lookup", "Find a record", new Dictionary<string, object?> { ["type"] = "object" })],
+            historySize == 0 ? [] : [new ChatMessage("tool", new string('r', historySize), "id-1")])
+        {
+            SystemPrompt = new string('s', 900),
+        };
+        var plainCharacterEstimate = (System.Text.Json.JsonSerializer.Serialize(new
+        {
+            request.SystemPrompt, request.Message, request.History, request.Tools, request.KnowledgePassages,
+        }).Length + 3) / 4;
+
+        var reservedInput = ChatUsageEstimator.EstimateReservedTokens(request, maxOutputTokens) - maxOutputTokens;
+
+        Assert.True(
+            reservedInput >= plainCharacterEstimate + largestMeasuredShortfall,
+            $"Reserved input {reservedInput} must cover the character estimate {plainCharacterEstimate} plus {largestMeasuredShortfall}.");
+    }
+
+    [Fact]
+    public void EstimateReservedTokens_AlwaysIncludesThePerCallOverhead()
+    {
+        var request = new ChatModelRequest("conversation-1", "x", [], []);
+
+        var reservedInput = ChatUsageEstimator.EstimateReservedTokens(request, 1) - 1;
+
+        Assert.True(reservedInput > ChatUsageEstimator.PerCallOverheadTokens);
+    }
+
     [Fact]
     public void EstimateReservedTokens_AddsTheOutputCap()
     {

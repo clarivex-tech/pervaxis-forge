@@ -15,8 +15,24 @@
 
 namespace {{ model.names.namespace }}.Domains.Chat.Services;
 
+/// <summary>
+/// Estimates the tokens to reserve before a model call. The call is later charged its real usage, and it is refused if
+/// the real usage is above the reservation, so the estimate must not fall short.
+/// </summary>
+/// <remarks>
+/// Input is estimated from the serialized request at about 4 characters per token, scaled by
+/// <see cref="InputSafetyFactorPercent"/>, plus <see cref="PerCallOverheadTokens"/> for what the provider adds around the
+/// request (for example Bedrock's own instructions for tool use). Measured with Amazon Nova Micro and tools offered,
+/// that addition was 320–335 tokens per call. Output is capped by the client at <c>maxOutputTokens</c>.
+/// </remarks>
 public static class ChatUsageEstimator
 {
+    /// <summary>Tokens added to every call for provider framing and tool-use instructions not visible in the request.</summary>
+    public const int PerCallOverheadTokens = 512;
+
+    /// <summary>Margin on the character-based input estimate, in percent (150 = 1.5 times).</summary>
+    public const int InputSafetyFactorPercent = 150;
+
     public static long EstimateReservedTokens(ChatModelRequest request, int maxOutputTokens)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -30,7 +46,8 @@ public static class ChatUsageEstimator
             request.Tools,
             request.KnowledgePassages);
         var serializedInput = System.Text.Json.JsonSerializer.Serialize(modelInput);
-        var estimatedInputTokens = ((long)serializedInput.Length + 3) / 4;
+        var characterEstimate = ((long)serializedInput.Length + 3) / 4;
+        var estimatedInputTokens = (characterEstimate * InputSafetyFactorPercent + 99) / 100 + PerCallOverheadTokens;
         return checked(estimatedInputTokens + maxOutputTokens);
     }
 
