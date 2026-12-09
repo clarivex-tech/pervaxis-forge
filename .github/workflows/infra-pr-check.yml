@@ -1,0 +1,43 @@
+name: Press Infra PR Check
+
+on:
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - 'pervaxis-forge-infra/**'
+      - '.github/workflows/infra-*.yml'
+
+defaults:
+  run:
+    working-directory: pervaxis-forge-infra
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Build, tests and cdk-nag
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.x'
+          cache: 'npm'
+          cache-dependency-path: pervaxis-forge-infra/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Builds TypeScript, then runs input, stack, tag and cdk-nag tests (spec R11).
+      - name: Test
+        run: npm test
+
+      # Synthesizes with sample inputs; no AWS credentials are needed or used.
+      - name: Synthesize
+        run: >-
+          npx cdk synth --quiet
+          -c account=123456789012 -c domain=example -c environment=dev
+          -c owner=ci@clarivex.tech -c costCenter=CI

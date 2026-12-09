@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { standardTags, TAG_KEYS } from '../lib/config/tags';
+import type { StackArea } from '../lib/config/naming';
+import { build, ENVIRONMENTS } from './support';
+
+/**
+ * Every resource type used by Press Infra must be listed here (spec R3.7, R3.9). A new type fails the test until it
+ * is added, so nobody adds an untagged resource by accident.
+ * - `list`: CloudFormation `Tags: [{ Key, Value }]`
+ * - `map`:  CloudFormation `Tags: { key: value }`
+ */
+const TAGGABLE: Readonly<Record<string, 'list' | 'map'>> = {
+  'AWS::DynamoDB::Table': 'list',
+  'AWS::SSM::Parameter': 'map',
+};
+
+/** Types AWS does not allow to be tagged. Keep this in sync with the README. */
+const NOT_TAGGABLE: ReadonlySet<string> = new Set(['AWS::CDK::Metadata']);
+
+/** Data resources also carry a data classification (R3.5). */
+const DATA_RESOURCES: ReadonlySet<string> = new Set(['AWS::DynamoDB::Table']);
+
+interface Resource {
+  readonly Type: string;
+  readonly Properties?: { readonly Tags?: unknown };
+}
+
+function tagsOf(resource: Resource, format: 'list' | 'map'): Record<string, string> {
+  const raw = resource.Properties?.Tags;
+  if (format === 'map') {
+    return (raw ?? {}) as Record<string, string>;
+  }
+  const list = (raw ?? []) as ReadonlyArray<{ Key: string; Value: string }>;
+  return Object.fromEntries(list.map((tag) => [tag.Key, tag.Value]));
+}
+
+for (const environment of ENVIRONMENTS) {
+  test(`${environment}: every resource carries the standard tags with the input values`, () => {
+    const { inputs, templates } = build(environment);
+    let checked = 0;
+
+    for (const { name, template } of templates) {
+      const area = name.split('-').at(-1)!.toLowerCase() as StackArea;
+      const expected = standardTags(inputs, area);
+      const resources = template.toJSON()['Resources'] as Record<string, Resource>;
+
+      for (const [id, resource] of Object.entries(resources)) {
+        if (NOT_TAGGABLE.has(resource.Type)) {
+          continue;
+        }
+        const format = TAGGABLE[resource.Type];
+        assert.ok(format, `${name}/${id}: resource type ${resource.Type} is not listed as taggable or not taggable.`);
+
+        const tags = tagsOf(resource, format);
+        for (const [key, value] of Object.entries(expected)) {
+          assert.equal(tags[key], value, `${name}/${id} (${resource.Type}): tag ${key}`);
+        }
+        if (DATA_RESOURCES.has(resource.Type)) {
+          assert.equal(tags[TAG_KEYS.dataClassification], 'confidential', `${name}/${id}: data classification`);
+        }
+        checked++;
+      }
+    }
+
+    assert.ok(checked > 0, 'No resources were checked.');
+  });
+}
