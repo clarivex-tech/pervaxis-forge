@@ -57,7 +57,7 @@ Setting up the Loanlytic chat print by hand surfaced these problems, which this 
 ### R1. Onboarding inputs
 - R1.1 THE operator SHALL provide: AWS account ID, region, domain slug, environment, owner email and cost center.
 - R1.2 THE SYSTEM SHALL reject an account ID that is not 12 digits, a domain slug that is not lowercase letters,
-  digits and hyphens (3Ã¢â‚¬â€œ30 characters), and an environment other than `dev`, `stage` or `prod`.
+  digits and hyphens (3–30 characters), and an environment other than `dev`, `stage` or `prod`.
 - R1.3 THE SYSTEM SHALL treat domain slug plus environment as the unique key of an onboarding. A second onboarding with
   the same key SHALL update the existing resources, never create duplicates.
 - R1.4 EACH AWS account SHALL hold exactly one domain and environment (decision D1). THE SYSTEM SHALL refuse an
@@ -177,20 +177,20 @@ Setting up the Loanlytic chat print by hand surfaced these problems, which this 
 ### 3.1 Component view
 
 ```
-Launchpad Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€“Âº Forge API Ã¢â€â‚¬Ã¢â€â‚¬(start run)Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€“Âº Pipeline (GitHub Actions, OIDC)
-   Ã¢â€“Â²              Ã¢â€â€š                          Ã¢â€â€š assume role in target account
-   Ã¢â€â€š              Ã¢â€â€š                          Ã¢â€“Â¼
-   Ã¢â€â€š              Ã¢â€â€š                 cdk deploy PressInfra-<domain>-<env>-*
-   Ã¢â€â€š              Ã¢â€â€š                          Ã¢â€â€š
-   Ã¢â€â€š              Ã¢â€â€š                          Ã¢â€“Â¼
-   Ã¢â€â€š              Ã¢â€â€š                 Target account: Cognito, RDS, DynamoDB,
-   Ã¢â€â€š              Ã¢â€â€š                 S3, S3 Vectors, Bedrock KB, Secrets
-   Ã¢â€â€š              Ã¢â€â€š                          Ã¢â€â€š
-   Ã¢â€â€š              Ã¢â€â€Ã¢â€â‚¬Ã¢â€â‚¬(generate print)Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€“Âº reads SSM /pervaxis/<domain>/<env>/...
-   Ã¢â€â€Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ run status Ã¢â€”â€žÃ¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€Ëœ
+Launchpad ──► Forge API ──(start run)──► Pipeline (GitHub Actions, OIDC)
+   ▲              │                          │ assume role in target account
+   │              │                          ▼
+   │              │                 cdk deploy PressInfra-<domain>-<env>-*
+   │              │                          │
+   │              │                          ▼
+   │              │                 Target account: Cognito, RDS, DynamoDB,
+   │              │                 S3, S3 Vectors, Bedrock KB, Secrets
+   │              │                          │
+   │              └──(generate print)──► reads SSM /pervaxis/<domain>/<env>/...
+   └──────── run status ◄──────────────────────┘
 ```
 
-Launchpad starts the run; it does not run CDK inside the Forge API process. A deployment can take 10Ã¢â‚¬â€œ20 minutes
+Launchpad starts the run; it does not run CDK inside the Forge API process. A deployment can take 10–20 minutes
 (RDS creation), which belongs in a pipeline, not a web request.
 
 ### 3.2 Repository layout
@@ -199,28 +199,28 @@ New top-level folder, next to the API and Launchpad:
 
 ```
 pervaxis-forge-infra/
-Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ README.md
-Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ package.json, tsconfig.json, cdk.json
-Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ bin/
-Ã¢â€â€š   Ã¢â€â€Ã¢â€â‚¬Ã¢â€â‚¬ press-infra.ts            # reads inputs, creates the stacks
-Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ lib/
-Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ config/
-Ã¢â€â€š   Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ inputs.ts             # input validation (R1)
-Ã¢â€â€š   Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ sizing.ts             # per-environment sizes (R6)
-Ã¢â€â€š   Ã¢â€â€š   Ã¢â€â€Ã¢â€â‚¬Ã¢â€â‚¬ naming.ts             # names, tags, SSM paths (R3, R7)
-Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ stacks/
-Ã¢â€â€š   Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ foundation-stack.ts
-Ã¢â€â€š   Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ network-stack.ts
-Ã¢â€â€š   Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ identity-stack.ts
-Ã¢â€â€š   Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ data-stack.ts
-Ã¢â€â€š   Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ chat-stack.ts
-Ã¢â€â€š   Ã¢â€â€š   Ã¢â€â€Ã¢â€â‚¬Ã¢â€â‚¬ integrations-stack.ts
-Ã¢â€â€š   Ã¢â€â€Ã¢â€â‚¬Ã¢â€â‚¬ constructs/               # reusable pieces, for example published-parameter.ts
-Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ lambda/
-Ã¢â€â€š   Ã¢â€â€Ã¢â€â‚¬Ã¢â€â‚¬ pre-token-generation/     # tenant_id claim (from pervaxis-cognito-token-generation)
-Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ test/                         # one test file per stack, plus cdk-nag
-Ã¢â€â€Ã¢â€â‚¬Ã¢â€â‚¬ scripts/
-    Ã¢â€â€Ã¢â€â‚¬Ã¢â€â‚¬ deploy.ps1                # manual deploy with diff and confirmation
+├── README.md
+├── package.json, tsconfig.json, cdk.json
+├── bin/
+│   └── press-infra.ts            # reads inputs, creates the stacks
+├── lib/
+│   ├── config/
+│   │   ├── inputs.ts             # input validation (R1)
+│   │   ├── sizing.ts             # per-environment sizes (R6)
+│   │   └── naming.ts             # names, tags, SSM paths (R3, R7)
+│   ├── stacks/
+│   │   ├── foundation-stack.ts
+│   │   ├── network-stack.ts
+│   │   ├── identity-stack.ts
+│   │   ├── data-stack.ts
+│   │   ├── chat-stack.ts
+│   │   └── integrations-stack.ts
+│   └── constructs/               # reusable pieces, for example published-parameter.ts
+├── lambda/
+│   └── pre-token-generation/     # tenant_id claim (from pervaxis-cognito-token-generation)
+├── test/                         # one test file per stack, plus cdk-nag
+└── scripts/
+    └── deploy.ps1                # manual deploy with diff and confirmation
 ```
 
 The existing proof of concept (`aws-infrastructure-onboarding`) is the seed: its strict TypeScript setup, assertion
@@ -294,7 +294,58 @@ Approximate `us-east-1` on-demand prices; verify before relying on them.
 | Cognito, DynamoDB on-demand, S3, S3 Vectors | under $2 at dev volume |
 | Bedrock embeddings and model calls | per use |
 | AWS Budget alarm | free for the first budgets |
-| **Total fixed** | **about $15Ã¢â‚¬â€œ20** |
+| **Total fixed** | **about $15–20** |
+
+### 3.8 Onboarding from the Launchpad wizard (Phase 2, decision D4)
+
+The wizard's Infrastructure step (Stage 1, read-only) gains an **Onboard** action. The Forge API never runs CDK: it
+runs on AWS Lambda with a short request limit, so it starts a GitHub Actions run and the wizard follows its progress.
+
+**One-time setup per account** (`pervaxis-forge-infra/scripts/bootstrap-account.ps1`, run once with admin access):
+
+1. `cdk bootstrap` for the account and region (as today).
+2. A CloudFormation stack `PressInfra-Access` from `pervaxis-forge-infra/bootstrap/github-deploy-role.yaml`:
+   - The GitHub OIDC identity provider `token.actions.githubusercontent.com` (skipped if the account already has one).
+   - The IAM role `pervaxis-press-infra-deploy`, which only GitHub Actions runs of `clarivex-tech/pervaxis-forge` in
+     the GitHub environment `press-infra-<env>` can assume.
+   - Its permissions: assume the CDK bootstrap roles (`cdk-hnb659fds-*`), read the `CDKToolkit` stack, and read
+     `/pervaxis/*` parameters. It cannot change resources itself; CloudFormation does that through the CDK roles.
+
+**Workflow** (`.github/workflows/press-infra-deploy.yml`, `workflow_dispatch`):
+
+| Input | Meaning |
+|---|---|
+| `mode` | `plan` (tests and diff only) or `deploy` |
+| `account`, `region`, `domain`, `environment`, `owner`, `costCenter` | The onboarding inputs (R1) |
+| `confirmation` | `deploy` only: `DEPLOY`, or `REPLACE <domain>-<env>` when the plan reported a data risk (R8.2) |
+| `requestId` | A Forge-generated ID, put into the run name so Forge can find the run |
+
+- The job runs in the GitHub environment `press-infra-<env>`. `prod` can require a GitHub reviewer.
+- `plan`: install, test (`npm test`), `cdk diff`, and write `plan.json` (`hasChanges`, `dataRisk`, the diff text) as a
+  run artifact and job summary.
+- `deploy`: the same checks again, then refuses if `dataRisk` is true and `confirmation` is not the REPLACE text;
+  otherwise `cdk deploy`, and writes `result.json` (stack outputs, published parameters).
+- The data-risk rule lives in one script (`scripts/plan-check.mjs`) used by both the workflow and `deploy.ps1`.
+
+**Forge API** (all endpoints require authorization):
+
+| Endpoint | Does |
+|---|---|
+| `POST /api/v1/verticals/{slug}/press-infra/runs` | Validates inputs (R1), then starts a `plan` or `deploy` run. Returns the `requestId`. |
+| `GET /api/v1/verticals/{slug}/press-infra/runs/{requestId}` | Run status (`queued`, `in_progress`, `completed`), conclusion, link to the GitHub run, and the `plan.json` or `result.json` content when finished. |
+
+- The GitHub token Forge uses to start runs is read from Secrets Manager (locally: user secrets). It needs only
+  Actions read and write on `clarivex-tech/pervaxis-forge`.
+- The account, region and domain come from the vertical, never from the request body.
+- Each run is logged with who started it, the inputs and the GitHub run link (R9.1).
+
+**Wizard flow:**
+
+1. Not onboarded (or Onboarded, to apply changes): the step shows owner (default: the vertical's owner email) and
+   cost center fields and a **Preview changes** button.
+2. Forge starts a `plan` run; the step shows progress, then the diff and whether data is at risk.
+3. **Deploy** (or, when data is at risk, typing `REPLACE <domain>-<env>`) starts the `deploy` run.
+4. When it succeeds, the step re-checks the status and turns **Onboarded**.
 
 ## 4. Tasks (build in this order)
 
@@ -313,11 +364,12 @@ Approximate `us-east-1` on-demand prices; verify before relying on them.
   parameter
 
 ### Phase 2
-- [ ] T11. Bootstrap script and central deployment role with GitHub OIDC (R2)
-- [ ] T12. Pipeline workflow taking onboarding inputs (3.6)
-- [ ] T13. Forge API: onboarding run endpoint, validation and status (R1, R9)
-- [ ] T14. Launchpad: onboarding screen and run status (R9.2)
-- [ ] T15. Forge print generation reads SSM and refuses on missing values (R10)
+- [x] T15. Forge print generation reads SSM and refuses on missing values (R10) — done with the read-only
+  Infrastructure step (Stage 1)
+- [ ] T11. Bootstrap script and per-account deploy role for GitHub OIDC (3.8, R2)
+- [ ] T12. `press-infra-deploy` workflow with `plan` and `deploy` modes and the shared data-risk check (3.8, R8.2)
+- [ ] T13. Forge API: start-run and run-status endpoints, GitHub token from Secrets Manager, run log (3.8, R1, R9)
+- [ ] T14. Launchpad: Preview changes, Deploy and progress in the Infrastructure step (3.8, R9.2)
 
 ### Later
 - [ ] T16. Observability stack (Grafana Cloud or CloudWatch, saved Logs Insights queries)
@@ -344,14 +396,14 @@ Approximate `us-east-1` on-demand prices; verify before relying on them.
   concept already uses it. The CDK CLI needs Node.js in every case.
 - **D3. Press Infra deploys the pre-token Lambda.** Login with a tenant works for every print from the start, without
   each team setting it up.
+- **D4. Deploys from the wizard run in GitHub Actions** (section 3.8). The Forge API only starts runs and reads their
+  status, because it runs on AWS Lambda. Each account trusts GitHub through OIDC, so no AWS keys are stored.
 
 ## 7. Open items and assumptions
 
-1. **Pipeline:** GitHub Actions with OIDC (assumed; the repo already uses GitHub Actions) or AWS CodeBuild in a central
-   tooling account.
-2. **Bedrock model access:** some models need a one-time access request per account in the console. Confirm which
+1. **Bedrock model access:** some models need a one-time access request per account in the console. Confirm which
    models are needed and whether access can be enabled from code.
-3. **Frappe:** one Frappe site per domain (assumed), or shared?
-4. **Developer access to RDS in `dev`:** bastion host, Session Manager port forwarding, or a temporary security-group
+2. **Frappe:** one Frappe site per domain (assumed), or shared?
+3. **Developer access to RDS in `dev`:** bastion host, Session Manager port forwarding, or a temporary security-group
    rule.
-5. **Existing `Templates/cdk`:** keep it for per-print infrastructure (section 1.3) and implement it with the ECS work.
+4. **Existing `Templates/cdk`:** keep it for per-print infrastructure (section 1.3) and implement it with the ECS work.
