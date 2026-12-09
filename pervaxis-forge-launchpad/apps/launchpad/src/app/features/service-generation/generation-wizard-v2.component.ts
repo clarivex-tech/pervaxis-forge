@@ -43,6 +43,8 @@ import { InfraOptionsFormControls, INFRA_OPTIONS_DEFAULTS } from './utils/infra-
 import { mapInfraOptionsToRequest, getInfraReviewSummary } from './utils/infra-options-mapping';
 import { infraOptionsValidator } from './utils/infra-options-validator';
 import { InfrastructureOptionsComponent } from './steps/infrastructure-step/infrastructure-options.component';
+import { PressInfraStepComponent } from './steps/press-infra-step/press-infra-step.component';
+import { PressInfraEnvironment, PressInfraStatus } from '@core/models/press-infra.model';
 
 type BuildTypeOption = {
 	label: string;
@@ -102,7 +104,7 @@ const SHARED_CANVAS_MODULES = ['Settings', 'Profile', 'Notifications', 'Search']
 const MFE_ONLY_CANVAS_MODULES = ['Dashboard', 'Reports', 'Analytics', 'Admin', 'Support'] as const;
 
 /**
- * Genesis modules shown as platform capabilities (Step 4) even when they are backed by AWS services.
+ * Genesis modules shown as platform capabilities (Platform Capabilities step) even when they are backed by AWS services.
  * Their packages keep the cloud suffix, so the grouping is decided here, not by isCloudAgnostic.
  */
 const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency', 'TransactionalLogging', 'FeatureFlags', 'Entitlements']);
@@ -123,6 +125,7 @@ const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency',
 		MatSlideToggleModule,
 		MatRadioModule,
 		InfrastructureOptionsComponent,
+		PressInfraStepComponent,
 	],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
@@ -148,10 +151,10 @@ const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency',
 			</div>
 
 			<form [formGroup]="form" class="wizard-steps">
-				<!-- STEP 1: Select Vertical -->
+				<!-- STEP: Select Vertical -->
 				<mat-card class="step-card" [class.active]="true">
 					<mat-card-header>
-						<mat-card-title>Step 1: Select Vertical Context</mat-card-title>
+						<mat-card-title>Step {{ stepNumber('Select Vertical') }}: Select Vertical Context</mat-card-title>
 					</mat-card-header>
 					<mat-card-content>
 						<mat-form-field class="full-width">
@@ -167,10 +170,25 @@ const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency',
 					</mat-card-content>
 				</mat-card>
 
-				<!-- STEP 2: Choose Build Type -->
+				<!-- STEP: Infrastructure (Press Infra), before any print-level details -->
 				<mat-card class="step-card" [class.active]="true">
 					<mat-card-header>
-						<mat-card-title>Step 2: What Are You Building?</mat-card-title>
+						<mat-card-title>Step {{ stepNumber('Infrastructure') }}: Infrastructure (Press Infra)</mat-card-title>
+						<mat-card-subtitle>Default AWS resources published for this vertical and environment. Read-only check.</mat-card-subtitle>
+					</mat-card-header>
+					<mat-card-content>
+						<forge-press-infra-step
+							[verticalSlug]="form.controls.verticalSlug.value"
+							[(environment)]="pressInfraEnvironment"
+							(statusChange)="onPressInfraStatus($event)"
+						/>
+					</mat-card-content>
+				</mat-card>
+
+				<!-- STEP: Choose Build Type -->
+				<mat-card class="step-card" [class.active]="true">
+					<mat-card-header>
+						<mat-card-title>Step {{ stepNumber('Choose Build Type') }}: What Are You Building?</mat-card-title>
 					</mat-card-header>
 					<mat-card-content>
 						<div class="family-switch">
@@ -236,10 +254,10 @@ const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency',
 					</mat-card-content>
 				</mat-card>
 
-				<!-- STEP 3: Service Details -->
+				<!-- STEP: Service Details -->
 				<mat-card class="step-card" [class.active]="true">
 					<mat-card-header>
-						<mat-card-title>Step 3: Service Details</mat-card-title>
+						<mat-card-title>Step {{ stepNumber('Service Details') }}: Service Details</mat-card-title>
 					</mat-card-header>
 					<mat-card-content>
 						<div class="form-grid-2col">
@@ -271,7 +289,7 @@ const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency',
                 @if (!isTokenEnrichmentSelected()) {
 				<mat-card class="step-card" [class.active]="true">
 					<mat-card-header>
-						<mat-card-title>Step 4: {{ modulesStepTitle() }}</mat-card-title>
+						<mat-card-title>Step {{ stepNumber('Platform Capabilities') }}: {{ modulesStepTitle() }}</mat-card-title>
 					</mat-card-header>
 					<mat-card-content>
 						<ng-template #entitlementsEditor>
@@ -393,7 +411,7 @@ const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency',
                 }
                 @if (isTokenEnrichmentSelected()) {
                   <mat-card class="step-card" [class.active]="true">
-                    <mat-card-header><mat-card-title>Step 4: Token Enrichment</mat-card-title></mat-card-header>
+                    <mat-card-header><mat-card-title>Step {{ stepNumber('Token Enrichment') }}: Token Enrichment</mat-card-title></mat-card-header>
                     <mat-card-content>
                       <p>AWS Lambda with inline Python. Deploy once per existing Cognito pool. No database connection or app client secret is required.</p>
                       <mat-form-field class="full-width">
@@ -412,7 +430,7 @@ const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency',
                 }
                 @if (form.controls.type.value === 'Monolithic') {
                 <mat-card class="step-card" [class.active]="true">
-                  <mat-card-header><mat-card-title>Step 5: Authentication</mat-card-title></mat-card-header>
+                  <mat-card-header><mat-card-title>Step {{ stepNumber('Authentication') }}: Authentication</mat-card-title></mat-card-header>
                   <mat-card-content>
                     <mat-form-field appearance="outline">
                       <mat-label>Authentication Provider</mat-label>
@@ -468,7 +486,7 @@ const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency',
 				@if (isBackendTypeSelected()) {
 				<mat-card class="step-card" [class.active]="true">
 					<mat-card-header>
-						<mat-card-title>Step 5: Cloud Services</mat-card-title>
+						<mat-card-title>Step {{ stepNumber('Cloud Services') }}: Cloud Services</mat-card-title>
 						<mat-card-subtitle>Select your cloud provider and pick the managed services you need</mat-card-subtitle>
 					</mat-card-header>
 					<mat-card-content>
@@ -633,7 +651,7 @@ const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency',
                 @if (isBackendTypeSelected()) {
 				<mat-card class="step-card" [class.active]="true">
 					<mat-card-header>
-						<mat-card-title>Step 6: Production Readiness</mat-card-title>
+						<mat-card-title>Step {{ stepNumber('Production Readiness') }}: Production Readiness</mat-card-title>
 						<mat-card-subtitle>Enterprise Scaffold Configuration</mat-card-subtitle>
 					</mat-card-header>
 					<mat-card-content>
@@ -912,6 +930,10 @@ const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency',
 									<div class="review-item">
 										<span class="label">Infrastructure</span>
 										<span class="value">{{ form.controls.deployInfrastructure.value ? 'Deploy enabled' : 'Deploy disabled' }}</span>
+									</div>
+									<div class="review-item">
+										<span class="label">Press Infra</span>
+										<span class="value">{{ reviewPressInfraSummary() }}</span>
 									</div>
 								</div>
 							</div>
@@ -1993,7 +2015,7 @@ export class GenerationWizardV2Component {
 	}
 
     wizardSteps(): readonly string[] {
-        const steps = ['Select Vertical', 'Choose Build Type', 'Service Details', this.isTokenEnrichmentSelected() ? 'Token Enrichment' : 'Platform Capabilities'];
+        const steps = ['Select Vertical', 'Infrastructure', 'Choose Build Type', 'Service Details', this.isTokenEnrichmentSelected() ? 'Token Enrichment' : 'Platform Capabilities'];
         if (this.isBackendTypeSelected()) steps.push('Cloud Services', 'Production Readiness');
         else if (this.form.controls.type.value === 'Monolithic') steps.push('Authentication');
         return [...steps, 'Deployment Settings', 'Review & Generate'];
@@ -2003,6 +2025,31 @@ export class GenerationWizardV2Component {
         return this.wizardSteps().indexOf(label) + 1;
     }
 	readonly activeStep = signal(0);
+
+	/** Press Infra environment checked in the Infrastructure step. */
+	readonly pressInfraEnvironment = signal<PressInfraEnvironment>('dev');
+	/** Latest Press Infra check result, or null while checking or when the check failed. */
+	readonly pressInfraStatus = signal<PressInfraStatus | null>(null);
+
+	onPressInfraStatus(status: PressInfraStatus | null): void {
+		this.pressInfraStatus.set(status);
+		// The print's values may change, so an earlier validation no longer applies.
+		this.validationPreview.set(null);
+	}
+
+	/** Press Infra values are applied to REST API prints when the selected environment is onboarded. */
+	usesPressInfra(): boolean {
+		const status = this.pressInfraStatus();
+		return this.form.controls.type.value === 'RestApi' && status?.status === 'Onboarded' && !!status.usageTableName;
+	}
+
+	reviewPressInfraSummary(): string {
+		const status = this.pressInfraStatus();
+		if (!status) return 'Not checked';
+		if (this.usesPressInfra()) return `${status.domain} (${status.environment}) · usage table ${status.usageTableName}`;
+		if (status.status === 'Onboarded') return `${status.domain} (${status.environment}) · not used by this build type`;
+		return `${status.environment}: not onboarded · default values`;
+	}
 
 	/** The user confirmed the Cognito prerequisites for Multi-Tenancy (they live outside the generated service). */
 	readonly tenancyPrerequisitesAcknowledged = signal(false);
@@ -2126,10 +2173,11 @@ export class GenerationWizardV2Component {
 	}
 
 	completedStepIndex(): number {
-		if (!this.form.controls.verticalSlug.value.trim()) return 0;
-		if (!this.form.controls.type.value) return 1;
-		if (!this.form.controls.name.valid || !this.form.controls.displayName.valid || !this.form.controls.description.valid) return 2;
-		if (this.isBackendTypeSelected() && this.form.controls.useDatabase.value && (!this.form.controls.databaseEngine.value.trim() || !this.form.controls.databaseSchema.value.trim())) return 6;
+		// Indexes come from wizardSteps(), so inserting a step does not shift them. The Infrastructure step is informational.
+		if (!this.form.controls.verticalSlug.value.trim()) return this.stepNumber('Select Vertical') - 1;
+		if (!this.form.controls.type.value) return this.stepNumber('Choose Build Type') - 1;
+		if (!this.form.controls.name.valid || !this.form.controls.displayName.valid || !this.form.controls.description.valid) return this.stepNumber('Service Details') - 1;
+		if (this.isBackendTypeSelected() && this.form.controls.useDatabase.value && (!this.form.controls.databaseEngine.value.trim() || !this.form.controls.databaseSchema.value.trim())) return this.stepNumber('Deployment Settings') - 1;
 		if (!this.canGenerate()) return this.stepNumber('Review & Generate') - 1;
 		return this.wizardSteps().length;
 	}
@@ -2487,7 +2535,7 @@ export class GenerationWizardV2Component {
 			];
 			if (cognitoControls.some((control) => control.invalid)) {
 				cognitoControls.forEach((control) => control.markAsTouched());
-				this.validationError.set('Please complete the Cognito details in Step 5.');
+				this.validationError.set(`Please complete the Cognito details in Step ${this.stepNumber('Cloud Services')}.`);
 				return null;
 			}
 		}
@@ -2584,6 +2632,8 @@ export class GenerationWizardV2Component {
 				: {}),
 			...(this.isBackendTypeSelected() ? mapInfraOptionsToRequest(this.infraOptionsForm.getRawValue()) : {}),
             ...(value.type === 'RestApi' ? { multiTenancy: true, initialTenantId: value.initialTenantId.trim() } : {}),
+			// Forge reads the values itself from the vertical's account; the wizard only names the environment.
+			...(this.usesPressInfra() ? { pressInfraEnvironment: this.pressInfraEnvironment() } : {}),
 		};
 	}
 

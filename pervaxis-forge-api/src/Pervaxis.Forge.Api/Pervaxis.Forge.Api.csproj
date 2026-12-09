@@ -12,6 +12,8 @@
     </PackageReference>
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.*" />
     <PackageReference Include="AWSSDK.SecurityToken" Version="*" />
+    <!-- Reads Press Infra values from SSM Parameter Store in vertical accounts. -->
+    <PackageReference Include="AWSSDK.SimpleSystemsManagement" Version="*" />
     <PackageReference Include="AWSSDK.Extensions.NETCore.Setup" Version="4.0.*" />
     <PackageReference Include="AWSSDK.ElastiCache" Version="*" />
     <PackageReference Include="AWSSDK.RDS" Version="*" />

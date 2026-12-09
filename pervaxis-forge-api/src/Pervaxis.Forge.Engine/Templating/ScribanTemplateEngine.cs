@@ -167,6 +167,7 @@ public sealed class ScribanTemplateEngine : ITemplateEngine
                         }
                         : null,
                     ["has_messaging"] = model.Manifest.Queue is not null,
+                    ["usage_table_name"] = model.Manifest.UsageTableName,
                 },
                 // Keep the web shell opt-in to web-only monoliths; combined/native output retains its baseline.
                 ["web_admin_layout"] = model.Manifest.ServiceType == Pervaxis.Forge.Engine.Manifest.ServiceType.Monolithic

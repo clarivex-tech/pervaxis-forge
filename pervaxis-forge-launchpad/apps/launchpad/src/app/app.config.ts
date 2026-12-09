@@ -35,6 +35,8 @@ import { GENERATION_API_SERVICE, GenerationApiService } from '@core/api/generati
 import { MockGenerationApiService } from '@core/api/mock-generation-api.service';
 import { MODULES_API_SERVICE, ModulesApiService } from '@core/api/modules-api.service';
 import { MockModulesApiService } from '@core/api/mock-modules-api.service';
+import { PRESS_INFRA_API_SERVICE, PressInfraApiService } from '@core/api/press-infra-api.service';
+import { MockPressInfraApiService } from '@core/api/mock-press-infra-api.service';
 
 export const appConfig: ApplicationConfig = {
 	providers: [
@@ -55,6 +57,10 @@ export const appConfig: ApplicationConfig = {
 		{
 			provide: MODULES_API_SERVICE,
 			useClass: environment.useMockApi ? MockModulesApiService : ModulesApiService,
+		},
+		{
+			provide: PRESS_INFRA_API_SERVICE,
+			useClass: environment.useMockApi ? MockPressInfraApiService : PressInfraApiService,
 		},
 	],
 };

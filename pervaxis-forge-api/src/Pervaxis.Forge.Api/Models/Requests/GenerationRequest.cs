@@ -55,4 +55,10 @@ public record GenerationRequest
 
     public AngularAuthConfig? AngularAuth { get; init; }
     public TokenEnrichmentConfig? TokenEnrichment { get; init; }
+
+    /// <summary>
+    /// Press Infra environment (dev, stage or prod) whose published values the print uses (spec R10). When set, Forge
+    /// reads them from the vertical's AWS account and refuses to generate if a required value is missing. REST API only.
+    /// </summary>
+    public string? PressInfraEnvironment { get; init; }
 }
