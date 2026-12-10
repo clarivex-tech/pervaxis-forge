@@ -1,0 +1,271 @@
+# Press Infra: preview (plan) or apply (deploy) the default AWS resources for one domain and environment.
+# Started by the Forge API from the Launchpad wizard (spec docs/FORGE_PRESS_INFRA_V1_SPEC.md §3.8, decision D4).
+#
+# This repository is public, so the logs stay minimal:
+#   - Inputs are read from the event file, never interpolated into scripts, and the owner email and account ID are
+#     masked before anything else runs.
+#   - The cdk diff and deploy output go to files, not the log. Only counts appear in the log and step summary.
+#   - The artifact holds the plan summary (resource types and logical IDs) and the result, not the full diff.
+name: Press Infra Deploy
+run-name: Press Infra ${{ inputs.mode }} ${{ inputs.domain }}-${{ inputs.environment }} [${{ inputs.requestId }}]
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: plan (preview changes only) or deploy (apply them)
+        type: choice
+        options: [plan, deploy]
+        default: plan
+        required: true
+      account:
+        description: 12-digit AWS account ID for this domain and environment
+        type: string
+        required: true
+      region:
+        description: AWS region
+        type: string
+        default: us-east-1
+        required: true
+      domain:
+        description: Lowercase domain slug, for example loanlytic
+        type: string
+        required: true
+      environment:
+        description: Environment
+        type: choice
+        options: [dev, stage, prod]
+        required: true
+      owner:
+        description: Owner email for the owner tag (masked in logs)
+        type: string
+        required: true
+      costCenter:
+        description: Cost center tag value
+        type: string
+        required: true
+      confirmation:
+        description: Deploy only. DEPLOY, or REPLACE <domain>-<environment> when data is at risk
+        type: string
+        default: ''
+        required: false
+      requestId:
+        description: Forge request ID, used to find this run and its artifact
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  press-infra:
+    name: Press Infra ${{ inputs.mode }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: press-infra-${{ inputs.environment }}
+    concurrency:
+      group: press-infra-${{ inputs.domain }}-${{ inputs.environment }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        shell: bash
+        working-directory: pervaxis-forge-infra
+    env:
+      CDK_DISABLE_CLI_TELEMETRY: 'true'
+      OUT_DIR: ${{ github.workspace }}/press-infra-out
+    steps:
+      - name: Read and validate inputs
+        working-directory: .
+        run: |
+          set -euo pipefail
+          read_input() { jq -r --arg k "$1" '.inputs[$k] // ""' "$GITHUB_EVENT_PATH"; }
+
+          owner="$(read_input owner)"
+          account="$(read_input account)"
+          # Mask first, so neither value can appear in any later log line or step header.
+          [ -n "$owner" ] && echo "::add-mask::$owner"
+          [ -n "$account" ] && echo "::add-mask::$account"
+
+          mode="$(read_input mode)"
+          region="$(read_input region)"
+          domain="$(read_input domain)"
+          environment="$(read_input environment)"
+          cost_center="$(read_input costCenter)"
+          confirmation="$(read_input confirmation)"
+          request_id="$(read_input requestId)"
+
+          problems=()
+          [[ "$mode" =~ ^(plan|deploy)$ ]] || problems+=("mode must be plan or deploy.")
+          [[ "$account" =~ ^[0-9]{12}$ ]] || problems+=("account must be a 12-digit AWS account ID.")
+          [[ "$region" =~ ^[a-z]{2}(-[a-z]+)+-[0-9]$ ]] || problems+=("region must be an AWS region such as us-east-1.")
+          { [[ "$domain" =~ ^[a-z][a-z0-9-]{1,28}[a-z0-9]$ ]] && [[ "$domain" != *--* ]]; } \
+            || problems+=("domain must be 3-30 lowercase letters, digits or single hyphens, starting with a letter.")
+          [[ "$environment" =~ ^(dev|stage|prod)$ ]] || problems+=("environment must be dev, stage or prod.")
+          { [ "${#owner}" -le 254 ] && [[ "$owner" =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]]; } \
+            || problems+=("owner must be an email address.")
+          [[ "$cost_center" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$ ]] || problems+=("costCenter must be 1-32 letters, digits, hyphens or underscores.")
+          [[ "$request_id" =~ ^[A-Za-z0-9-]{8,64}$ ]] || problems+=("requestId must be 8-64 letters, digits or hyphens.")
+          { [ -z "$confirmation" ] || [[ "$confirmation" =~ ^(DEPLOY|REPLACE\ [a-z0-9-]+)$ ]]; } || problems+=("confirmation must be empty, DEPLOY or REPLACE <domain>-<environment>.")
+
+          if [ "${#problems[@]}" -gt 0 ]; then
+            printf '::error::%s\n' "${problems[@]}"
+            exit 1
+          fi
+
+          mkdir -p "$OUT_DIR"
+          {
+            echo "PI_MODE=$mode"
+            echo "PI_ACCOUNT=$account"
+            echo "PI_REGION=$region"
+            echo "PI_DOMAIN=$domain"
+            echo "PI_ENVIRONMENT=$environment"
+            echo "PI_OWNER=$owner"
+            echo "PI_COST_CENTER=$cost_center"
+            echo "PI_CONFIRMATION=$confirmation"
+            echo "PI_REQUEST_ID=$request_id"
+            echo "PI_ROLE_ARN=arn:aws:iam::$account:role/pervaxis-press-infra-deploy"
+            echo "PI_STATUS=failed"
+            echo "PI_STAGE=inputs"
+          } >> "$GITHUB_ENV"
+          echo "Inputs are valid: $mode for $domain-$environment."
+
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: pervaxis-forge-infra/package-lock.json
+
+      - name: Install, build and test (includes cdk-nag checks)
+        run: |
+          set -euo pipefail
+          echo "PI_STAGE=test" >> "$GITHUB_ENV"
+          npm ci --no-audit --no-fund
+          npm test > "$OUT_DIR/test.log" 2>&1 || { tail -n 60 "$OUT_DIR/test.log"; exit 1; }
+          grep -E '(tests|pass|fail) [0-9]+$' "$OUT_DIR/test.log" || true
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.PI_ROLE_ARN }}
+          role-session-name: press-infra-${{ github.run_id }}
+          aws-region: ${{ env.PI_REGION }}
+          mask-aws-account-id: true
+
+      - name: Check account and CDK bootstrap
+        run: |
+          set -euo pipefail
+          echo "PI_STAGE=account" >> "$GITHUB_ENV"
+          caller="$(aws sts get-caller-identity --query Account --output text)"
+          if [ "$caller" != "$PI_ACCOUNT" ]; then
+            echo "::error::The deploy role belongs to a different account than requested. Nothing was changed."
+            exit 1
+          fi
+          if ! aws cloudformation describe-stacks --stack-name CDKToolkit --region "$PI_REGION" > /dev/null 2>&1; then
+            echo "::error::The account is not CDK-bootstrapped in $PI_REGION. Run the one-time account bootstrap first."
+            exit 1
+          fi
+          echo "Account and bootstrap checks passed."
+
+      - name: Preview changes (cdk diff)
+        run: |
+          set -euo pipefail
+          echo "PI_STAGE=plan" >> "$GITHUB_ENV"
+          context=(-c "account=$PI_ACCOUNT" -c "region=$PI_REGION" -c "domain=$PI_DOMAIN"
+                   -c "environment=$PI_ENVIRONMENT" -c "owner=$PI_OWNER" -c "costCenter=$PI_COST_CENTER")
+          if ! npx --no-install cdk diff "${context[@]}" --no-color > "$OUT_DIR/diff.txt" 2>&1; then
+            echo "::error::cdk diff failed. Nothing was changed."
+            tail -n 40 "$OUT_DIR/diff.txt"
+            exit 1
+          fi
+          node dist/bin/plan-check.js "$OUT_DIR/diff.txt" "$OUT_DIR/plan.json" 2> "$OUT_DIR/plan-summary.txt"
+          summary="$(cat "$OUT_DIR/plan-summary.txt")"
+          echo "Plan: $summary"
+          echo "### Press Infra plan for $PI_DOMAIN-$PI_ENVIRONMENT" >> "$GITHUB_STEP_SUMMARY"
+          echo "$summary" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$PI_MODE" = "plan" ]; then
+            echo "PI_STATUS=planned" >> "$GITHUB_ENV"
+          fi
+
+      - name: Deploy (cdk deploy)
+        if: env.PI_MODE == 'deploy'
+        run: |
+          set -euo pipefail
+          echo "PI_STAGE=deploy" >> "$GITHUB_ENV"
+          has_changes="$(jq -r '.hasChanges' "$OUT_DIR/plan.json")"
+          data_risk="$(jq -r '.dataRisk' "$OUT_DIR/plan.json")"
+
+          if [ "$has_changes" != "true" ]; then
+            echo "No changes. Nothing to deploy."
+            echo "PI_STATUS=no-changes" >> "$GITHUB_ENV"
+            exit 0
+          fi
+
+          # Replacing or deleting a data resource needs the stronger confirmation (spec R8.2).
+          if [ "$data_risk" = "true" ]; then
+            expected="REPLACE $PI_DOMAIN-$PI_ENVIRONMENT"
+          else
+            expected="DEPLOY"
+          fi
+          if [ "$PI_CONFIRMATION" != "$expected" ]; then
+            echo "::error::Confirmation does not match this plan (data at risk: $data_risk). Nothing was deployed."
+            echo "PI_STATUS=blocked" >> "$GITHUB_ENV"
+            exit 1
+          fi
+
+          context=(-c "account=$PI_ACCOUNT" -c "region=$PI_REGION" -c "domain=$PI_DOMAIN"
+                   -c "environment=$PI_ENVIRONMENT" -c "owner=$PI_OWNER" -c "costCenter=$PI_COST_CENTER")
+          if ! npx --no-install cdk deploy --all "${context[@]}" --require-approval never --no-color \
+               --outputs-file "$OUT_DIR/outputs.json" > "$OUT_DIR/deploy.log" 2>&1; then
+            echo "::error::cdk deploy failed. CloudFormation rolls the stack back to its last working state."
+            tail -n 40 "$OUT_DIR/deploy.log"
+            exit 1
+          fi
+          echo "Deployment complete."
+          echo "PI_STATUS=deployed" >> "$GITHUB_ENV"
+
+      - name: Write result
+        if: always()
+        run: |
+          set -uo pipefail
+          mkdir -p "$OUT_DIR"
+          plan_file="$OUT_DIR/plan.json"
+          [ -f "$plan_file" ] || plan_file=""
+          summary=""
+          [ -f "$OUT_DIR/plan-summary.txt" ] && summary="$(cat "$OUT_DIR/plan-summary.txt")"
+          parameters="[]"
+          if [ "${PI_STATUS:-failed}" = "deployed" ] || [ "${PI_STATUS:-failed}" = "no-changes" ]; then
+            parameters="$(aws ssm get-parameters-by-path --path "/pervaxis/${PI_DOMAIN}/${PI_ENVIRONMENT}/" \
+              --recursive --query 'Parameters[].Name' --output json 2>/dev/null || echo '[]')"
+          fi
+          jq -n \
+            --arg requestId "${PI_REQUEST_ID:-}" \
+            --arg mode "${PI_MODE:-}" \
+            --arg domain "${PI_DOMAIN:-}" \
+            --arg environment "${PI_ENVIRONMENT:-}" \
+            --arg status "${PI_STATUS:-failed}" \
+            --arg stage "${PI_STAGE:-inputs}" \
+            --arg summary "$summary" \
+            --argjson parameters "$parameters" \
+            --slurpfile plan "${plan_file:-/dev/null}" \
+            '{requestId: $requestId, mode: $mode, domain: $domain, environment: $environment,
+              status: $status, failedStage: (if ($status == "failed" or $status == "blocked") then $stage else null end),
+              summary: $summary, plan: ($plan[0] // null), parameters: $parameters}' \
+            > "$OUT_DIR/result.json"
+          echo "Result: ${PI_STATUS:-failed}"
+        working-directory: .
+
+      - name: Upload result
+        if: always() && env.PI_REQUEST_ID != ''
+        uses: actions/upload-artifact@v5
+        with:
+          name: press-infra-${{ env.PI_REQUEST_ID }}
+          path: |
+            ${{ env.OUT_DIR }}/result.json
+            ${{ env.OUT_DIR }}/plan.json
+          if-no-files-found: ignore
+          retention-days: 7
