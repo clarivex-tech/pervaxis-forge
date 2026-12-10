@@ -58,10 +58,13 @@ try {
     & aws cloudformation describe-stacks --stack-name CDKToolkit --region $Region --profile $Profile --output text *> $null
     $needsCdkBootstrap = $LASTEXITCODE -ne 0
 
+    # "Stack does not exist" is expected on a first run; Windows PowerShell 5 would otherwise stop on its stderr.
+    $ErrorActionPreference = 'Continue'
     $existingCreateProvider = & aws cloudformation describe-stacks --stack-name $stackName --region $Region `
         --profile $Profile --query "Stacks[0].Parameters[?ParameterKey=='CreateOidcProvider'].ParameterValue" `
         --output text 2>$null
     $accessStackExists = $LASTEXITCODE -eq 0
+    $ErrorActionPreference = 'Stop'
     if ($accessStackExists) {
         # Keep the earlier choice, so a provider this stack created is not deleted on a re-run.
         $createProvider = "$existingCreateProvider".Trim()
