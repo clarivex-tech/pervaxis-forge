@@ -36,22 +36,36 @@ namespace Pervaxis.Forge.Api.Infrastructure.Database;
 ///   "username": "postgres",
 ///   "password": "rotated-password"
 /// }
+///
+/// Without a connection secret, the connection comes from <c>ConnectionStrings:ForgeDb</c> (host, port, database,
+/// username, no password) and the credentials secret supplies the password. This is how Forge uses the RDS-managed
+/// secret that RDS rotates itself.
 /// </summary>
 public sealed class DatabaseSecretReader(
     IAmazonSecretsManager client,
-    string secretId,
+    string? secretId,
     string? rootCertificate = null,
-    string? credentialsSecretId = null)
+    string? credentialsSecretId = null,
+    string? baseConnectionString = null)
 {
     public async Task<NpgsqlConnectionStringBuilder> ReadAsync(CancellationToken cancellationToken)
     {
-        var response = await client.GetSecretValueAsync(new GetSecretValueRequest
+        NpgsqlConnectionStringBuilder connection;
+        if (!string.IsNullOrWhiteSpace(secretId))
         {
-            SecretId = secretId,
-            VersionStage = "AWSCURRENT"
-        }, cancellationToken).ConfigureAwait(false);
-
-        var connection = Parse(response.SecretString);
+            var response = await client.GetSecretValueAsync(new GetSecretValueRequest
+            {
+                SecretId = secretId,
+                VersionStage = "AWSCURRENT"
+            }, cancellationToken).ConfigureAwait(false);
+            connection = Parse(response.SecretString);
+        }
+        else
+        {
+            if (string.IsNullOrWhiteSpace(credentialsSecretId))
+                throw new InvalidOperationException("Set Database:SecretId or Database:CredentialsSecretId.");
+            connection = ParseBase(baseConnectionString);
+        }
 
         if (!string.IsNullOrWhiteSpace(credentialsSecretId))
         {
@@ -94,6 +108,25 @@ public sealed class DatabaseSecretReader(
         catch (Exception ex) when (ex is JsonException or ArgumentException)
         {
             throw new InvalidOperationException("The database secret has an invalid format.");
+        }
+    }
+
+    /// <summary>Reads ConnectionStrings:ForgeDb when the password comes from the credentials secret.</summary>
+    public static NpgsqlConnectionStringBuilder ParseBase(string? connectionString)
+    {
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException(
+                "ConnectionStrings:ForgeDb (host, database, username) is required with Database:CredentialsSecretId.");
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(connectionString);
+            if (string.IsNullOrWhiteSpace(connection.Host) || string.IsNullOrWhiteSpace(connection.Database))
+                throw new InvalidOperationException("ConnectionStrings:ForgeDb requires host and database.");
+            return connection;
+        }
+        catch (ArgumentException)
+        {
+            throw new InvalidOperationException("ConnectionStrings:ForgeDb has an invalid format.");
         }
     }
 

@@ -17,7 +17,7 @@ Pervaxis tags and cdk-nag checks, and kept as small and cheap as possible.
 | F3 | **No backups and no snapshots.** If the database is lost, vertical records are lost; generated code is safe in GitHub. Deletion protection stays on (free). | Daily backups |
 | F4 | Database is **reachable from the internet**, protected by a long password that RDS rotates every 7 days and by required TLS. Accepted until Forge earns revenue (decided 2026-12-10); then move it to private subnets. | Private database (needs a NAT, ~$7–36/month) |
 | F5 | The Lambda runs **outside a VPC**, so it reaches GitHub and other AWS accounts directly. **No NAT.** | Small NAT server; AWS NAT gateway |
-| F6 | Local development uses **PostgreSQL in Docker** on the laptop, with its own test data | Shared database; in-memory database |
+| F6 | Testing uses the **deployed Launchpad** for now (decided 2026-12-10). Local API development later uses **PostgreSQL in Docker**, with its own test data. | Shared database; in-memory database |
 | F7 | Forge reads the database password from Secrets Manager at startup; the password rotates automatically | Password typed into settings (broke on 2026-12-09) |
 | F8 | GitHub deploys sign in with OIDC (no stored AWS keys), like Press Infra | Access keys in GitHub secrets |
 

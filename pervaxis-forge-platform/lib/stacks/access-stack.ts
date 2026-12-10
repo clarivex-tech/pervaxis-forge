@@ -3,6 +3,7 @@ import { OidcProviderNative, PolicyStatement, Role, WebIdentityPrincipal } from 
 import type { IFunction } from 'aws-cdk-lib/aws-lambda';
 import type { IBucket } from 'aws-cdk-lib/aws-s3';
 import type { IDistribution } from 'aws-cdk-lib/aws-cloudfront';
+import type { ISecret } from 'aws-cdk-lib/aws-secretsmanager';
 import { NagSuppressions } from 'cdk-nag';
 import type { Construct } from 'constructs';
 import { PLATFORM } from '../config';
@@ -12,6 +13,8 @@ export interface AccessStackProps extends StackProps {
   readonly launchpadBucket: IBucket;
   readonly launchpadDistribution: IDistribution;
   readonly databaseSecretArn: string;
+  /** The UI build embeds the API key, and the smoke test calls the API with it. */
+  readonly apiKey: ISecret;
 }
 
 /**
@@ -56,6 +59,7 @@ export class AccessStack extends Stack {
       actions: ['secretsmanager:GetSecretValue'],
       resources: [props.databaseSecretArn],
     }));
+    props.apiKey.grantRead(role);
     // Read the stack outputs (API URL, bucket, distribution).
     role.addToPolicy(new PolicyStatement({
       actions: ['cloudformation:DescribeStacks'],

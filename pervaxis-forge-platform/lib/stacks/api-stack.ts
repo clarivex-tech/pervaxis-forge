@@ -25,11 +25,12 @@ export interface ApiStackProps extends StackProps {
 export class ApiStack extends Stack {
   readonly function: Function;
   readonly apiUrl: string;
+  readonly apiKey: Secret;
 
   constructor(scope: Construct, id: string, props: ApiStackProps) {
     super(scope, id, props);
 
-    const apiKey = new Secret(this, 'ApiKey', {
+    const apiKey = (this.apiKey = new Secret(this, 'ApiKey', {
       secretName: `${PLATFORM.prefix}/api-key`,
       description: 'Forge API key. JSON key Forge:Authentication:ApiKey.',
       generateSecretString: {
@@ -38,7 +39,7 @@ export class ApiStack extends Stack {
         excludePunctuation: true,
         passwordLength: 48,
       },
-    });
+    }));
 
     const pressInfraToken = new Secret(this, 'PressInfraGitHubToken', {
       secretName: `${PLATFORM.prefix}/press-infra-github-token`,

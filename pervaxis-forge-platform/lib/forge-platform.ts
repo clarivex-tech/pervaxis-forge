@@ -44,6 +44,7 @@ export function buildForgePlatform(app: App): ForgePlatformStacks {
     launchpadBucket: ui.bucket,
     launchpadDistribution: ui.distribution,
     databaseSecretArn: data.databaseSecretArn,
+    apiKey: api.apiKey,
   });
 
   applyStandardTags(data, 'data');

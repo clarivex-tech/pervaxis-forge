@@ -1,8 +1,11 @@
 name: Launchpad Deploy
 
+# Builds the Launchpad UI and uploads it to the Forge platform account 024711275595
+# (docs/FORGE_PLATFORM_ACCOUNT_PLAN.md). Signs in with OIDC, no stored keys. The API address and key are written into
+# environment.prod.ts at build time from the Forge stacks, so they are never committed.
 on:
   push:
-    branches: [develop, main]
+    branches: [develop]
     paths:
       - 'pervaxis-forge-launchpad/**'
       - '.github/workflows/launchpad-*.yml'
@@ -12,15 +15,20 @@ defaults:
   run:
     working-directory: pervaxis-forge-launchpad
 
-jobs:
-  # ─────────────────────────────────────────────
-  # ACCP — triggered on push to develop
-  # ─────────────────────────────────────────────
-  deploy-accp:
-    name: Deploy to ACCP
-    runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/develop'
+permissions:
+  contents: read
 
+jobs:
+  deploy:
+    name: Deploy to Forge account
+    runs-on: ubuntu-latest
+    environment: forge-platform
+    concurrency:
+      group: forge-launchpad-deploy
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v4
 
@@ -34,67 +42,56 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build (accp)
-        run: npx nx build launchpad --configuration=accp
-
-      - name: Configure AWS credentials
+      - name: Configure AWS credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          role-to-assume: arn:aws:iam::024711275595:role/pervaxis-forge-deploy
+          role-session-name: forge-launchpad-${{ github.run_id }}
           aws-region: us-east-1
+          mask-aws-account-id: true
 
-      - name: Sync to S3 (accp)
+      - name: Read the Forge stack outputs
+        shell: bash
         run: |
-          aws s3 sync dist/apps/launchpad s3://forge-launchpad-accp \
-            --delete \
-            --cache-control "no-cache, no-store, must-revalidate"
+          set -euo pipefail
+          output() {
+            aws cloudformation describe-stacks --stack-name "$1" \
+              --query "Stacks[0].Outputs[?OutputKey=='$2'].OutputValue" --output text
+          }
+          {
+            echo "API_URL=$(output PervaxisForge-Api ApiUrl)"
+            echo "API_KEY_SECRET_ARN=$(output PervaxisForge-Api ApiKeySecretArn)"
+            echo "BUCKET=$(output PervaxisForge-Ui LaunchpadBucketName)"
+            echo "DISTRIBUTION_ID=$(output PervaxisForge-Ui LaunchpadDistributionId)"
+          } >> "$GITHUB_ENV"
 
-      - name: Invalidate CloudFront (accp)
+      - name: Write production settings
+        shell: bash
         run: |
-          aws cloudfront create-invalidation \
-            --distribution-id ${{ secrets.CF_DISTRIBUTION_ID_ACCP }} \
-            --paths "/*"
-
-  # ─────────────────────────────────────────────
-  # PROD — triggered on push to main
-  # ─────────────────────────────────────────────
-  deploy-prod:
-    name: Deploy to PROD
-    runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main'
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22.x'
-          cache: 'npm'
-          cache-dependency-path: pervaxis-forge-launchpad/package-lock.json
-
-      - name: Install dependencies
-        run: npm ci
+          set -euo pipefail
+          key="$(aws secretsmanager get-secret-value --secret-id "$API_KEY_SECRET_ARN" --query SecretString --output text \
+            | jq -r '."Forge:Authentication:ApiKey"')"
+          echo "::add-mask::$key"
+          cat > apps/launchpad/src/environments/environment.prod.ts <<EOF
+          export const environment = {
+          	production: true,
+          	apiBaseUrl: '${API_URL}',
+          	apiKey: '${key}',
+          	useMockApi: false,
+          	enableHttpLogging: false,
+          };
+          EOF
 
       - name: Build (production)
         run: npx nx build launchpad --configuration=production
 
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: us-east-1
-
-      - name: Sync to S3 (prod)
+      - name: Upload to S3
         run: |
-          aws s3 sync dist/apps/launchpad s3://forge-launchpad-prod \
+          aws s3 sync dist/apps/launchpad/browser "s3://$BUCKET" \
             --delete \
             --cache-control "no-cache, no-store, must-revalidate"
 
-      - name: Invalidate CloudFront (prod)
+      - name: Invalidate CloudFront
         run: |
-          aws cloudfront create-invalidation \
-            --distribution-id ${{ secrets.CF_DISTRIBUTION_ID_PROD }} \
-            --paths "/*"
+          aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION_ID" --paths "/*" \
+            --query Invalidation.Id --output text
