@@ -379,10 +379,20 @@ runs on AWS Lambda with a short request limit, so it starts a GitHub Actions run
 - [ ] T13. Forge API: start-run and run-status endpoints, GitHub token from Secrets Manager, run log (3.8, R1, R9)
 - [ ] T14. Launchpad: Preview changes, Deploy and progress in the Infrastructure step (3.8, R9.2)
 
+### Phase 3 (to discuss before building)
+- [ ] T19. **Remove infrastructure** button next to Onboard in the wizard (R12). Same workflow, new `destroy` mode,
+  typed confirmation `DELETE <domain>-<env>`. Keeps the one-time access stack (`PressInfra-Access`) so the domain can
+  be onboarded again.
+- [ ] T20. Data on removal, per environment. Proposal: `dev` deletes data with the stack (nothing worth keeping, no
+  leftover cost); `stage` and `prod` keep data by default and delete it only with a second confirmation. This changes
+  R5.1 for `dev`, so it is decided together with T19.
+- Not in the wizard: closing the AWS account. It retires a domain-env for good, but needs the organization management
+  account, takes 90 days to complete and is limited per month. It stays a manual console step.
+
 ### Later
 - [ ] T16. Observability stack (Grafana Cloud or CloudWatch, saved Logs Insights queries)
 - [ ] T17. Network for ECS (NAT or VPC endpoints) and print infrastructure templates
-- [ ] T18. Offboarding (R12)
+- [ ] T18. Offboarding (R12): moved to Phase 3 (T19, T20)
 
 ## 5. Definition of Done (Phase 1)
 
