@@ -381,13 +381,15 @@ runs on AWS Lambda with a short request limit, so it starts a GitHub Actions run
 
 ### Phase 3 (to discuss before building)
 - [ ] T19. **Remove infrastructure** button next to Onboard in the wizard (R12). Same workflow, new `destroy` mode,
-  typed confirmation `DELETE <domain>-<env>`. Keeps the one-time access stack (`PressInfra-Access`) so the domain can
-  be onboarded again.
-- [ ] T20. Data on removal, per environment. Proposal: `dev` deletes data with the stack (nothing worth keeping, no
-  leftover cost); `stage` and `prod` keep data by default and delete it only with a second confirmation. This changes
-  R5.1 for `dev`, so it is decided together with T19.
-- Not in the wizard: closing the AWS account. It retires a domain-env for good, but needs the organization management
-  account, takes 90 days to complete and is limited per month. It stays a manual console step.
+  typed confirmation `DELETE <domain>-<env>`.
+- [ ] T20. **Removal deletes everything, data included, in every environment** (decided 2026-12-03). No data is kept
+  after removal, so there is no leftover cost and no leftover names. The remove run turns off table deletion
+  protection and stack termination protection itself. Reopening a domain means a new AWS account and a fresh
+  onboarding, never re-using the old account. This replaces R5.1 and R12.1 at removal time only: while a domain is
+  live, data resources still keep `RETAIN` and the `prod` protections, so a normal deploy can never delete data by
+  accident.
+- After removal, the AWS account is closed by hand in the organization console. Account closure is not in the wizard,
+  because it needs the organization management account.
 
 ### Later
 - [ ] T16. Observability stack (Grafana Cloud or CloudWatch, saved Logs Insights queries)
