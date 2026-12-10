@@ -21,7 +21,7 @@
   },
 {{- if model.manifest.tenant_ready && model.cloud_provider == "AWS" }}
   "Usage": {
-    "TableName": "pervaxis-tenant-usage",
+    "TableName": "{{ if model.manifest.usage_table_name }}{{ model.manifest.usage_table_name }}{{ else }}pervaxis-tenant-usage{{ end }}",
     "ReclamationIntervalSeconds": 300,
     "MonthlyLimits": {
       "ai.chat.tokens": 100000

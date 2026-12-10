@@ -67,18 +67,25 @@ try {
 
     # 4. Show the changes.
     Write-Host "`nProposed changes for $Domain ($Environment) in account $AccountId, ${Region}:"
-    & npx --no-install cdk diff --all @context --profile $Profile 2>&1 | Tee-Object -Variable diffOutput
+    & npx --no-install cdk diff @context --profile $Profile 2>&1 | Tee-Object -Variable diffOutput
     if ($LASTEXITCODE -ne 0) { throw 'cdk diff failed. Nothing was deployed.' }
-    $diffText = ($diffOutput | ForEach-Object { "$_" }) -join "`n"
+    New-Item -ItemType Directory -Force -Path 'outputs' | Out-Null
+    $diffFile = "outputs\$Domain-$Environment.diff.txt"
+    $planFile = "outputs\$Domain-$Environment.plan.json"
+    ($diffOutput | ForEach-Object { "$_" }) -join "`n" | Set-Content -Path $diffFile -Encoding utf8
 
-    if ($diffText -notmatch '\[[+~-]\]') {
+    # The same check the GitHub workflow uses (lib/plan/plan-check.ts), so both apply one rule.
+    & node dist/bin/plan-check.js $diffFile $planFile
+    if ($LASTEXITCODE -ne 0) { throw 'Could not read the cdk diff output. Nothing was deployed.' }
+    $plan = Get-Content -Raw -Path $planFile | ConvertFrom-Json
+
+    if (-not $plan.hasChanges) {
         Write-Host "`nNo changes. Nothing to deploy."
         return
     }
 
     # 5. Confirm. Replacing or deleting a data resource needs a stronger confirmation (spec R8.2).
-    $dataRisk = $diffText -match '(?i)requires replacement|may be replaced|\[-\]\s+AWS::(DynamoDB::Table|RDS::|S3::Bucket)'
-    if ($dataRisk) {
+    if ($plan.dataRisk) {
         $expected = "REPLACE $Domain-$Environment"
         Write-Warning 'These changes may replace or delete a data resource. Its data could be lost.'
         $confirmation = Read-Host "Type '$expected' to continue (anything else cancels)"
@@ -93,7 +100,6 @@ try {
     }
 
     # 6. Deploy. Approval was given above, so CDK does not ask again.
-    New-Item -ItemType Directory -Force -Path 'outputs' | Out-Null
     $outputsFile = "outputs\$Domain-$Environment.json"
     & npx --no-install cdk deploy --all @context --profile $Profile --require-approval never --outputs-file $outputsFile
     if ($LASTEXITCODE -ne 0) { throw 'cdk deploy failed. Check the CDK and CloudFormation output above.' }

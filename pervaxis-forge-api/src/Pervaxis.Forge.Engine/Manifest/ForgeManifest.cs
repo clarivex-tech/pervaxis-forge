@@ -67,4 +67,10 @@ public sealed record ForgeManifest
 
     /// <summary>Existing Cognito pool targeted by an AWS identity enrichment print.</summary>
     public TokenEnrichmentConfig? TokenEnrichment { get; init; }
+
+    /// <summary>
+    /// Chat usage DynamoDB table created by Press Infra (keys tenantId / meterMonth). When null, REST prints use the
+    /// default table name <c>pervaxis-tenant-usage</c>.
+    /// </summary>
+    public string? UsageTableName { get; init; }
 }

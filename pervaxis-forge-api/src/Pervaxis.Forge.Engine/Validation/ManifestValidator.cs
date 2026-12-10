@@ -81,6 +81,14 @@ public sealed class ManifestValidator
             ValidateMultiTenancy(manifest, errors);
             ValidateEntitlements(manifest, errors);
         ValidateFrappe(manifest, errors);
+        if (manifest.UsageTableName is { } usageTable)
+        {
+            if (manifest.ServiceType != ServiceType.RestApi)
+                errors.Add("UsageTableName applies only to REST API prints.");
+            // DynamoDB table name rules: 3-255 characters of letters, digits, underscore, hyphen and dot.
+            if (!Regex.IsMatch(usageTable, @"^[A-Za-z0-9_.-]{3,255}$", RegexOptions.None, RegexTimeout))
+                errors.Add("UsageTableName must be a valid DynamoDB table name.");
+        }
         if (manifest.IncludeWorkspaceTasks == true &&
             !(manifest.ServiceType == ServiceType.RestApi && manifest.MultiTenancy
               && string.Equals(manifest.Database?.Engine, "postgresql", StringComparison.OrdinalIgnoreCase)
