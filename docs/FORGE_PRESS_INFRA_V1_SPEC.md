@@ -320,12 +320,19 @@ runs on AWS Lambda with a short request limit, so it starts a GitHub Actions run
 | `confirmation` | `deploy` only: `DEPLOY`, or `REPLACE <domain>-<env>` when the plan reported a data risk (R8.2) |
 | `requestId` | A Forge-generated ID, put into the run name so Forge can find the run |
 
-- The job runs in the GitHub environment `press-infra-<env>`. `prod` can require a GitHub reviewer.
-- `plan`: install, test (`npm test`), `cdk diff`, and write `plan.json` (`hasChanges`, `dataRisk`, the diff text) as a
-  run artifact and job summary.
-- `deploy`: the same checks again, then refuses if `dataRisk` is true and `confirmation` is not the REPLACE text;
-  otherwise `cdk deploy`, and writes `result.json` (stack outputs, published parameters).
-- The data-risk rule lives in one script (`scripts/plan-check.mjs`) used by both the workflow and `deploy.ps1`.
+- The job runs in the GitHub environment `press-infra-<env>`; the deploy role trusts only that environment. No
+  environment requires a reviewer, `prod` included: deploys run on demand from the wizard (decided 2026-12-03). The
+  typed confirmation (`DEPLOY` or `REPLACE ...`) is the safeguard. A reviewer can be added later in the GitHub
+  environment settings without code changes.
+- `plan`: install, test (`npm test`), `cdk diff`, and write `plan.json` (`hasChanges`, `dataRisk`, resource types and
+  logical IDs, counts) as a run artifact, and the counts as the job summary.
+- `deploy`: the same checks again, then refuses if the confirmation does not match the plan (`DEPLOY`, or the
+  REPLACE text when `dataRisk` is true); otherwise `cdk deploy`, and writes `result.json` (status, published
+  parameter names).
+- The repository is public, so the logs stay minimal: the owner email and account ID are masked, the diff and deploy
+  output go to files that are not uploaded, and only counts are printed.
+- The data-risk rule lives in one module (`lib/plan/plan-check.ts`, CLI `dist/bin/plan-check.js`) used by both the
+  workflow and `deploy.ps1`.
 
 **Forge API** (all endpoints require authorization):
 
@@ -366,8 +373,9 @@ runs on AWS Lambda with a short request limit, so it starts a GitHub Actions run
 ### Phase 2
 - [x] T15. Forge print generation reads SSM and refuses on missing values (R10) — done with the read-only
   Infrastructure step (Stage 1)
-- [ ] T11. Bootstrap script and per-account deploy role for GitHub OIDC (3.8, R2)
-- [ ] T12. `press-infra-deploy` workflow with `plan` and `deploy` modes and the shared data-risk check (3.8, R8.2)
+- [ ] T11. Bootstrap script and per-account deploy role for GitHub OIDC (3.8, R2) — written
+  (`bootstrap/github-deploy-role.yaml`, `scripts/bootstrap-account.ps1`); first run in the test account pending
+- [x] T12. `press-infra-deploy` workflow with `plan` and `deploy` modes and the shared data-risk check (3.8, R8.2)
 - [ ] T13. Forge API: start-run and run-status endpoints, GitHub token from Secrets Manager, run log (3.8, R1, R9)
 - [ ] T14. Launchpad: Preview changes, Deploy and progress in the Infrastructure step (3.8, R9.2)
 
