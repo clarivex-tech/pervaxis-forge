@@ -1,0 +1,16 @@
+meta {
+  name: Capabilities
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/v1/capabilities
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  X-Api-Key: {{apiKey}}
+}

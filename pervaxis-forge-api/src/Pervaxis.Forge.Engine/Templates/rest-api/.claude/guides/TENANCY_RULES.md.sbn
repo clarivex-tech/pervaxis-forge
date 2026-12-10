@@ -47,17 +47,19 @@ Human-readable version with a complete example: `DeveloperReference/TenancyQuick
 
 - There is no tenant outside an HTTP request. Hosted services, jobs and message handlers wrap each unit of work in
   `using (scopeFactory.BeginScope(tenantId)) { ... }` (`ITenantScopeFactory`).
-- In single-tenant mode, use `TenantDefaults.DefaultTenantId`. In multi-tenant mode, take the tenant id from trusted data only.
+- Take the tenant id from trusted input only. Never use the initial tenant seed as a fallback for a request or a background job.
 - Dispose each scope in the method that opened it.
 
 ## Platform code you must not change
 
-`Data/{{ model.names.dot_net_class_name }}DbContext.cs`, `Data/Tenancy/*`, `Data/Migrations/*_AddTenants*`,
-`Infrastructure/Tenancy/*`, `Services/Tenancy/*`, `Controllers/TenantsController.cs`, and the tenancy registration in
-`Program.cs`. Tenants are managed through `api/v1/tenants` (PlatformAdmin only), never by editing rows directly.
+`Platform/Data/{{ model.names.dot_net_class_name }}DbContext.cs`, `Platform/Tenancy/Data/*`,
+`Platform/Tenancy/EfTenantDirectory.cs`, `Platform/Tenancy/Services/*`, `Platform/Tenancy/Controllers/TenantsController.cs`, and the tenancy registration in
+`Platform/Hosting/ForgeHost.cs`. Tenants are managed through `api/v1/tenants` (PlatformAdmin only), never by editing rows directly.
+
+Application migration history and the latest snapshot at `Data/Migrations/` are application-owned upgrade state, not disposable platform files. Preserve applied history and append intentional changes; see `DeveloperReference/Ownership.md`.
 
 ## Tests
 
 For every new tenant-owned entity, add a test that writes as one tenant and proves another tenant sees nothing.
-Use `TenantTestDatabase` from `TenantManagementTests.cs`; an example is in `DeveloperReference/TenancyQuickStart.md`, step 6.
+Use `TenantTestDatabase` from `Platform/Fixtures/TenantTestDatabase.cs`; an example is in `DeveloperReference/TenancyQuickStart.md`, step 6.
 {{- end -}}

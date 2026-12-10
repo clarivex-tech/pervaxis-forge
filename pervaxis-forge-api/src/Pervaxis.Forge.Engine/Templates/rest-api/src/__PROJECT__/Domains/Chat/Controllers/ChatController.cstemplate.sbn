@@ -1,0 +1,214 @@
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+
+using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
+using {{ model.names.namespace }}.Domains.Chat.Contracts;
+using {{ model.names.namespace }}.Domains.Chat.Models.Configuration;
+using {{ model.names.namespace }}.Domains.Chat.Services;
+using {{ model.names.namespace }}.Domains.Chat.Tools;
+
+namespace {{ model.names.namespace }}.Domains.Chat.Controllers;
+
+[ApiController]
+[Authorize]
+[Route("api/v1/chat")]
+public sealed class ChatController(
+    IOptions<ChatOptions> options,
+    IChatModelClient modelClient,
+    IKnowledgeRetriever knowledgeRetriever,
+    IChatUsageLedger usageLedger,
+    ChatToolExecutor toolExecutor) : ControllerBase
+{
+    private const string UsageLimitReachedText = "You've reached the monthly chat usage limit.";
+    private const string ToolLimitReachedText = "I can't look up any more information for this question.";
+
+    [HttpGet("config")]
+    public ActionResult<ChatConfigResponse> GetConfig()
+    {
+        var chat = options.Value;
+        return Ok(new ChatConfigResponse(
+            chat.Enabled,
+            chat.ProductName,
+            Warning: false,
+            chat.DefaultMonthlyTokenLimit));
+    }
+
+    [HttpPost("messages")]
+    [Produces("text/event-stream")]
+    public async Task SendMessage(
+        [FromBody] ChatMessageRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!options.Value.Enabled)
+        {
+            HttpContext.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(request.ConversationId) ||
+            string.IsNullOrWhiteSpace(request.Message))
+        {
+            HttpContext.Response.StatusCode = StatusCodes.Status400BadRequest;
+            return;
+        }
+
+        var chat = options.Value;
+        if (chat.DefaultMonthlyTokenLimit == 0)
+        {
+            await WriteTextEventAsync(UsageLimitReachedText, cancellationToken);
+            return;
+        }
+
+        // Every model call reserves usage first. Tool results are part of the history, so the estimate for each
+        // later call includes them. If a reservation fails, the call and the tool result it would carry are not sent.
+        var history = new List<ChatMessage>();
+        var toolCallsUsed = 0;
+        var retrieved = false;
+        var systemPrompt = ChatGuardrail.BuildSystemPrompt(chat);
+        IReadOnlyList<KnowledgePassage> passages = [];
+        // Set when a tool returns a result. Together with knowledge passages, this is what an answer may rest on.
+        var toolResultReceived = false;
+        while (true)
+        {
+            var modelRequest = new ChatModelRequest(
+                request.ConversationId,
+                request.Message,
+                toolExecutor.Definitions,
+                history.ToArray())
+            {
+                SystemPrompt = systemPrompt,
+                KnowledgePassages = passages,
+            };
+            var reservedUnits = ChatUsageEstimator.EstimateReservedTokens(
+                modelRequest,
+                chat.MaxOutputTokens);
+
+            ChatUsageReservation reservation;
+            try
+            {
+                reservation = await usageLedger.ReserveAsync(
+                    "ai.chat.tokens",
+                    reservedUnits,
+                    cancellationToken);
+            }
+            catch (ChatUsageLimitExceededException)
+            {
+                await WriteTextEventAsync(UsageLimitReachedText, cancellationToken);
+                return;
+            }
+
+            ChatModelResponse response;
+            long actualUnits;
+            var modelResponseReceived = false;
+            try
+            {
+                if (!retrieved)
+            {
+                passages = await knowledgeRetriever.RetrieveAsync(request.Message, cancellationToken);
+                modelRequest = modelRequest with { KnowledgePassages = passages };
+                retrieved = true;
+            }
+
+                response = await modelClient.SendAsync(modelRequest, cancellationToken);
+                modelResponseReceived = true;
+
+                if (response.InputTokens < 0 || response.OutputTokens < 0)
+                {
+                    throw new InvalidOperationException("The chat model returned negative token usage.");
+                }
+
+                actualUnits = (long)response.InputTokens + response.OutputTokens;
+                if (actualUnits > reservation.ReservedUnits)
+                {
+                    throw new InvalidOperationException("The chat model usage exceeded the reserved token amount.");
+                }
+            }
+            finally
+            {
+                if (!modelResponseReceived)
+                {
+                    await usageLedger.ReleaseAsync(reservation, CancellationToken.None);
+                }
+            }
+
+            await usageLedger.CommitAsync(reservation, actualUnits, cancellationToken);
+
+            if (response.ToolCalls.Count == 0)
+            {
+                // Guardrail: an answer with no tool result or knowledge passage behind it is never shown.
+                var grounded = toolResultReceived || passages.Count > 0;
+                var answer = chat.GroundedAnswersOnly && !grounded
+                    ? ChatGuardrail.UngroundedAnswerText
+                    : response.Text;
+                await WriteTextEventAsync(answer, cancellationToken);
+                return;
+            }
+
+            // The whole batch is refused when it would exceed the per-turn cap, so no tool runs past the limit.
+            if (toolCallsUsed + response.ToolCalls.Count > chat.MaxToolCallsPerTurn)
+            {
+                await WriteTextEventAsync(ToolLimitReachedText, cancellationToken);
+                return;
+            }
+
+            history.Add(new ChatMessage("assistant", response.Text));
+            foreach (var call in response.ToolCalls)
+            {
+                toolCallsUsed++;
+                // The model's call ID pairs the result with its call. A client that sends none gets a local one.
+                var callId = string.IsNullOrWhiteSpace(call.Id) ? $"call-{toolCallsUsed}" : call.Id;
+                history.Add(new ChatMessage(
+                    "tool_call",
+                    JsonSerializer.Serialize(new { name = call.Name, arguments = call.Arguments }),
+                    callId));
+                var (result, succeeded) = await RunToolAsync(call, cancellationToken);
+                toolResultReceived |= succeeded;
+                history.Add(new ChatMessage("tool", result, callId));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Runs one allowlisted tool. A rejected call returns a short error to the model instead of its contents, and does
+    /// not count as a result an answer can rest on.
+    /// </summary>
+    private async Task<(string Result, bool Succeeded)> RunToolAsync(ChatToolCall call, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return (await toolExecutor.ExecuteAsync(call.Name, call.Arguments, cancellationToken), true);
+        }
+        catch (ChatToolRejectedException error)
+        {
+            return (JsonSerializer.Serialize(new { error = error.Message }), false);
+        }
+    }
+
+    private async Task WriteTextEventAsync(string text, CancellationToken cancellationToken)
+    {
+        HttpContext.Response.Headers.CacheControl = "no-store";
+        HttpContext.Response.ContentType = "text/event-stream";
+        await HttpContext.Response.WriteAsync(
+            "data: " + JsonSerializer.Serialize(new { text }) + "\n\n",
+            cancellationToken);
+        await HttpContext.Response.WriteAsync("data: [DONE]\n\n", cancellationToken);
+    }
+}

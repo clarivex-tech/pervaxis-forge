@@ -59,6 +59,17 @@ export interface GenerationCognitoConfig {
 	allowApiKey: boolean;
 }
 
+/** Public settings for the generated Angular monolith. */
+export interface AngularAuthConfig {
+ provider: 'None' | 'Cognito';
+ userPoolId?: string;
+ clientId?: string;
+ domain?: string;
+ scopes?: string[];
+ redirectUri?: string;
+ postLogoutRedirectUri?: string;
+}
+
 export interface EnterpriseScaffoldOptions {
 	authenticationEnabled?: boolean;
 	secretsManagementEnabled?: boolean;
@@ -69,15 +80,38 @@ export interface EnterpriseScaffoldOptions {
 	outputCachingEnabled?: boolean;
 }
 
+export interface GenerationEntitlementModule {
+	key: string;
+	displayName: string;
+}
+
+export interface GenerationEntitlementFeature {
+	key: string;
+	moduleKey: string;
+	displayName: string;
+}
+
+export interface GenerationEntitlementsConfig {
+	modules: GenerationEntitlementModule[];
+	features: GenerationEntitlementFeature[];
+}
+
+export interface GenerationFrappeConfig {
+	cloudUrl: string;
+	secretArn: string;
+}
+
 export interface GenerationRequest {
 	verticalSlug: string;
 	name: string;
 	displayName: string;
 	description: string;
 	version: string;
-	type: 'RestApi' | 'GraphQL' | 'Grpc' | 'AngularShell' | 'AngularMfe' | 'Monolithic' | 'Ionic';
+	type: 'RestApi' | 'GraphQL' | 'Grpc' | 'AngularShell' | 'AngularMfe' | 'Monolithic' | 'Ionic' | 'IdentityTokenEnrichment';
 	uiTargets?: ('web' | 'mobile')[];
 	genesisModules: string[];
+	entitlements?: GenerationEntitlementsConfig;
+	frappe?: GenerationFrappeConfig;
 	canvasModules?: string[];
 	database: GenerationDatabaseConfig | null;
 	createGitHubRepo: boolean;
@@ -92,6 +126,11 @@ export interface GenerationRequest {
 	utilities?: GenerationUtilitiesConfig | null;
 	multiTenancy?: boolean;
 	cognito?: GenerationCognitoConfig | null;
+	angularAuth?: AngularAuthConfig;
+	initialTenantId?: string;
+	tokenEnrichment?: { region: string; userPoolId: string };
+	/** Press Infra environment whose published values Forge applies to a REST API print. */
+	pressInfraEnvironment?: 'dev' | 'stage' | 'prod';
 }
 
 // ─── Infrastructure Config Interfaces (match API payload shapes) ─────────────

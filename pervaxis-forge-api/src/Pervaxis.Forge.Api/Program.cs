@@ -188,6 +188,10 @@ builder.Services.AddSingleton<Func<string, IGitHubClient>>(
         Credentials = new Credentials(token)
     });
 builder.Services.AddScoped<IVerticalConnectivityValidator, VerticalConnectivityValidator>();
+// Press Infra status: reads SSM in the vertical's account with assumed-role credentials.
+builder.Services.AddSingleton<SsmClientFactory>(
+    _ => (credentials, region) => new Amazon.SimpleSystemsManagement.AmazonSimpleSystemsManagementClient(credentials, region));
+builder.Services.AddScoped<IPressInfraStatusService, PressInfraStatusService>();
 
 const string ForgeUiCorsPolicy = "ForgeUi";
 builder.Services.AddCors(options =>

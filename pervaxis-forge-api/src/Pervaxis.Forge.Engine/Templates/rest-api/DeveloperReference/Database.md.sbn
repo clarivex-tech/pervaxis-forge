@@ -3,11 +3,11 @@
 
 The platform already connects to PostgreSQL for you. You do **not** write connection, password or health-check code. You fill in settings, then add your tables and migrations.
 
-Platform code lives in `Infrastructure/Database/` and `Data/{{ model.names.dot_net_class_name }}DbContext.cs`. Do not edit it. If something is missing, raise a platform ticket.
+Platform code lives in `Platform/Infrastructure/Database/` and `Platform/Data/{{ model.names.dot_net_class_name }}DbContext.cs`. Do not edit it. If something is missing, raise a platform ticket.
 
 ## What the platform provides
 
-- One PostgreSQL connection setup (`AddForgeDatabase`, already called in `Program.cs`).
+- One PostgreSQL connection setup (`AddForgeDatabase`, already called in `Platform/Hosting/ForgeHost.cs`).
 - The user name and password read from AWS Secrets Manager, refreshed automatically after a password rotation.
 - A readiness check at `/health/ready` that runs `SELECT 1`.
 {{- if model.manifest.tenant_ready }}
@@ -16,7 +16,7 @@ Platform code lives in `Infrastructure/Database/` and `Data/{{ model.names.dot_n
 {{- else }}
 - `{{ model.names.dot_net_class_name }}DbContext`, with tenant filtering for entities that implement `ITenantEntity`.
 {{- end }}
-- The tooling for EF Core migrations (`dotnet ef` works out of the box).
+- An EF Core design-time factory for migrations (install a matching `dotnet-ef` tool separately).
 
 PostgreSQL is the only supported engine for now.
 
@@ -63,75 +63,24 @@ Limits:
 
 ## Adding tables
 
-Add an entity and a configuration class in your feature folder. The platform finds every `IEntityTypeConfiguration<T>` in the project, so you never edit the platform DbContext to add a table.
-
-```csharp
-// Domains/Billing/Data/InvoiceEntity.cs
-namespace {{ model.names.namespace }}.Domains.Billing.Data;
-
-public sealed class InvoiceEntity
-{
-    public required Guid Id { get; set; }
-    public required string Number { get; set; }
-    public required DateTimeOffset CreatedAt { get; set; }
-}
-```
-
-```csharp
-// Domains/Billing/Data/InvoiceConfiguration.cs
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Metadata.Builders;
-
-namespace {{ model.names.namespace }}.Domains.Billing.Data;
-
-public sealed class InvoiceConfiguration : IEntityTypeConfiguration<InvoiceEntity>
-{
-    public void Configure(EntityTypeBuilder<InvoiceEntity> builder)
-    {
-        builder.ToTable("invoices");
-        builder.HasKey(e => e.Id);
-        builder.Property(e => e.Number).HasMaxLength(50).IsRequired();
-        builder.HasIndex(e => e.Number).IsUnique();
-    }
-}
-```
-
-The DbContext is a `partial` class, so you can add a `DbSet` from your own file:
-
-```csharp
-// Domains/Billing/Data/{{ model.names.dot_net_class_name }}DbContext.Billing.cs
-using Microsoft.EntityFrameworkCore;
-
-namespace {{ model.names.namespace }}.Data;
-
-public partial class {{ model.names.dot_net_class_name }}DbContext
-{
-    public DbSet<InvoiceEntity> Invoices => Set<InvoiceEntity>();
-}
-```
-
-Services take the DbContext through the constructor and keep queries inside the service layer:
-
-```csharp
-public sealed class InvoiceService({{ model.names.dot_net_class_name }}DbContext dbContext)
-{
-    public Task<InvoiceEntity?> FindAsync(Guid id, CancellationToken cancellationToken) =>
-        dbContext.Invoices.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id, cancellationToken);
-}
-```
+Put entities and IEntityTypeConfiguration classes inside Domains/<Feature>. Use stable namespaces and explicit table names. The host discovers configurations automatically. Use the tenant repository and unit-of-work contracts rather than the generated concrete DbContext in portable business code. Simple CRUD may access repositories directly; services are optional. See [TenancyQuickStart.md](TenancyQuickStart.md) for tenant-safe examples and [Portability.md](Portability.md) for empty versus existing database upgrade procedures.
 
 ## Migrations (EF Core)
 
-Run these from the solution folder. Install the tool once with `dotnet tool install --global dotnet-ef`.
+Data/Migrations is application-owned upgrade state, intentionally outside Platform and Domains. Preserve its entire history and latest snapshot across Platform refreshes. Starter migrations apply only to an empty new database; never overwrite existing history with a fresh print. See [Ownership.md](Ownership.md).
+
+
+Run these from the solution folder with an EF tool version matching the print (currently 10.0.8). See [LocalDevelopment.md](LocalDevelopment.md) for secure local startup and separate migration credentials. The design-time factory does not resolve Secrets Manager credentials or the runtime root-certificate option: migration connections need a complete `ConnectionStrings__Default`, including the certificate setting, obtained through your approved secure mechanism.
 
 ```powershell
-# 1. After changing entities, create a migration
+# 1. Preserve the existing migration chain and snapshot first (see Portability.md). Then append a migration for intentional changes.
 dotnet ef migrations add AddInvoices --project src/{{ model.names.namespace }} --output-dir Data/Migrations
 
 # 2. Produce the SQL the pipeline applies (safe to run more than once)
 dotnet ef migrations script --idempotent --project src/{{ model.names.namespace }} --output migrations.sql
 
-# 3. Local database only
+# 3. Only an explicitly authorized development database, using separate migration credentials.
+# Review the target and preserved migration inventory first; never reset an existing baseline.
 dotnet ef database update --project src/{{ model.names.namespace }}
 ```
 
@@ -144,5 +93,5 @@ Rules:
 
 ## Tests
 
-`tests/{{ model.names.test_project_name }}/DatabaseTests.cs` covers the platform rules (password rotation, secret credentials, registration and the readiness check) without needing a database. Keep it. Add your own tests for your queries in separate files.
+`tests/{{ model.names.test_project_name }}/Platform/DatabaseTests.cs` covers the platform rules (password rotation, secret credentials, registration and the readiness check) without needing a database. Keep it. Add your own tests for your queries in separate files.
 {{- end -}}

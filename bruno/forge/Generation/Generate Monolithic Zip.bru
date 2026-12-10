@@ -1,0 +1,46 @@
+meta {
+  name: Generate Monolithic Zip
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/v1/generate/zip
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/zip
+  X-Api-Key: {{apiKey}}
+}
+
+body:json {
+  {
+    "verticalSlug": "matrimony",
+    "name": "aser-ewr",
+    "displayName": "aser",
+    "description": "aser aser aser",
+    "version": "1.0.0",
+    "type": "Monolithic",
+    "uiTargets": [
+      "web",
+      "mobile"
+    ],
+    "genesisModules": [],
+    "canvasModules": [
+      "Workspace",
+      "Shell",
+      "Layout",
+      "Navigation",
+      "Auth",
+      "Settings",
+      "Profile",
+      "Notifications",
+      "Search"
+    ],
+    "database": null,
+    "createGitHubRepo": false
+  }
+}

@@ -1,0 +1,78 @@
+﻿/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+
+using Amazon.BedrockRuntime;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+using Pervaxis.Forge.Contracts.V1;
+using {{ model.names.namespace }}.Domains.Chat.Models.Configuration;
+using {{ model.names.namespace }}.Domains.Chat.Services;
+using {{ model.names.namespace }}.Domains.Chat.Tools;
+
+namespace {{ model.names.namespace }}.Domains.Chat;
+
+/// <summary>Registers the portable chat feature in a REST print.</summary>
+public sealed class ChatModule : IDomainModule
+{
+    public void Register(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<ChatOptions>()
+            .Bind(configuration.GetSection(ChatOptions.SectionName))
+            .Validate(options => options.DefaultMonthlyTokenLimit >= 0,
+                "Chat:DefaultMonthlyTokenLimit cannot be negative.")
+            .Validate(options => options.MaxOutputTokens > 0,
+                "Chat:MaxOutputTokens must be greater than zero.")
+            .Validate(options => options.MaxToolCallsPerTurn is >= 1 and <= 5,
+                "Chat:MaxToolCallsPerTurn must be between 1 and 5.")
+            .ValidateOnStart();
+        services.TryAddSingleton(TimeProvider.System);
+
+        // FIX #3: DynamoDB Usage Ledger - Only register stub for single-tenant/non-AWS
+        {{- if model.manifest.tenant_ready && model.cloud_provider == "AWS" }}
+        // GenesisChatUsageLedger is registered by ForgeHost for multi-tenant AWS deployments
+        {{- else }}
+        // For single-tenant or non-AWS deployments, use the unconfigured ledger
+        services.TryAddScoped<IChatUsageLedger, UnconfiguredChatUsageLedger>();
+        {{- end }}
+
+        // FIX #4: Dev-Only Chat Stub - Wrap in environment check
+        {{- if model.environment == "Development" }}
+        // Development stub: responds with deterministic fallback message
+        services.TryAddScoped<IChatModelClient, StubChatModelClient>();
+        {{- else }}
+        // FIX #6: Production - use Bedrock Converse API for Claude integration
+        services.AddScoped<IChatModelClient, BedrockConverseClient>();
+        {{- end }}
+
+        // AWS Bedrock services
+        services.AddAWSService<IAmazonBedrockRuntime>();
+
+        // Knowledge retriever: returns KB results if configured, otherwise returns "nothing found"
+        // Note: BedrockKnowledgeBaseRetriever implementation available in Phase II
+        services.TryAddScoped<IKnowledgeRetriever, NothingFoundKnowledgeRetriever>();
+        services.TryAddScoped<ChatToolExecutor>();
+{{- if model.workspace_tasks_enabled }}
+        // Read-only tools only. Add write operations here only through a separate, reviewed change.
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IChatTool, WorkspaceTaskChatTools.ListWorkspaceTasks>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IChatTool, WorkspaceTaskChatTools.GetWorkspaceTask>());
+{{- end }}
+    }
+}
+

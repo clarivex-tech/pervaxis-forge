@@ -1,5 +1,8 @@
 <!-- Central package versions for REST API scaffolds. -->
 {{- core_version = "1.8.0" }}
+{{- if model.manifest.tenant_ready && model.cloud_provider == "AWS" }}
+{{- core_version = "1.9.0" }}
+{{- end }}
 <Project>
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
@@ -9,7 +12,13 @@
   <ItemGroup>
     <PackageVersion Include="Swashbuckle.AspNetCore" Version="7.3.2" />
     <PackageVersion Include="AWSSDK.SecretsManager" Version="4.0.5.1" />
+{{- if model.manifest.tenant_ready }}
+    <PackageVersion Include="AWSSDK.CognitoIdentityProvider" Version="4.0.106.6" />
+{{- end }}
     <PackageVersion Include="AWSSDK.Extensions.NETCore.Setup" Version="4.0.4.4" />
+    <!-- Chat (Domains/Chat) uses the Bedrock Converse API in every print. Same version Genesis AIAssistance resolves. -->
+    <PackageVersion Include="AWSSDK.BedrockRuntime" Version="4.0.0" />
+    <PackageVersion Include="AWSSDK.SecurityToken" Version="4.0.7.1" />
     <PackageVersion Include="AWSSDK.SQS" Version="4.0.3.1" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.8" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.8" />
@@ -29,6 +38,7 @@
     <PackageVersion Include="OpenTelemetry.Instrumentation.EntityFrameworkCore" Version="1.15.1-beta.1" />
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.15.3" />
     <PackageVersion Include="OpenTelemetry.Exporter.Console" Version="1.15.3" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.15.0" />
     <PackageVersion Include="Asp.Versioning.Http" Version="8.1.0" />
     <PackageVersion Include="Asp.Versioning.Mvc.ApiExplorer" Version="8.1.0" />
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.8" />
@@ -36,6 +46,7 @@
     <PackageVersion Include="FluentAssertions" Version="7.0.0" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.8" />
+    <PackageVersion Include="NetArchTest.Rules" Version="1.3.2" />
     <PackageVersion Include="Moq" Version="4.20.72" />
     <PackageVersion Include="xunit" Version="2.9.2" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.4" />
@@ -43,7 +54,7 @@
     <PackageVersion Include="coverlet.msbuild" Version="6.0.2" />
     <!-- Transitive version pins — override vulnerable versions pulled in by dependencies -->
 {{- if model.manifest.tenant_ready }}
-    <!-- Claims-based multi-tenancy (Core). Single-tenant mode needs Core 1.8.0 (tag v1.8.0). -->
+    <!-- Claims-based multi-tenancy (Core). The tenant AWS usage provider requires Core 1.9.0. -->
     <PackageVersion Include="Pervaxis.Core.MultiTenancy" Version="{{ core_version }}" />
     <PackageVersion Include="Pervaxis.Core.Data.EntityFrameworkCore" Version="{{ core_version }}" />
     <!-- In-memory SQLite for the generated tenant tests. -->
@@ -51,12 +62,16 @@
     <!-- Test-only security override: EF Sqlite 10.0.8 pulls SQLitePCLRaw.lib.e_sqlite3 2.1.11 (GHSA-2m69-gcr7-jv3q); 3.50.3 is fixed. -->
     <PackageVersion Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.50.3" />
 {{- end }}
+{{- if model.manifest.tenant_ready && model.cloud_provider == "AWS" }}
+    <PackageVersion Include="Pervaxis.Genesis.Usage.AWS" Version="4.0.7" />
+{{- end }}
     <PackageVersion Include="AngleSharp" Version="1.7.2" />
     <PackageVersion Include="HtmlSanitizer" Version="9.2.1039" />
-{{- if model.selected_modules.size > 0 }}
-    <!-- Genesis 3.4.x asks for Core Abstractions 1.5.0, Observability 1.3.0 and Resilience 1.1.1, which are not on nuget.org.
-         Pin them to the Core release this service uses, so restore does not fail on the substitution (NU1603). -->
+{{- if model.selected_modules.size > 0 || (model.manifest.tenant_ready && model.cloud_provider == "AWS") }}
     <PackageVersion Include="Pervaxis.Core.Abstractions" Version="{{ core_version }}" />
+{{- end }}
+{{- if model.selected_modules.size > 0 }}
+    <!-- Pin Genesis transitive Core dependencies to the Core version required by the selected providers. -->
     <PackageVersion Include="Pervaxis.Core.Observability" Version="{{ core_version }}" />
     <PackageVersion Include="Pervaxis.Core.Resilience" Version="{{ core_version }}" />
 {{- end }}

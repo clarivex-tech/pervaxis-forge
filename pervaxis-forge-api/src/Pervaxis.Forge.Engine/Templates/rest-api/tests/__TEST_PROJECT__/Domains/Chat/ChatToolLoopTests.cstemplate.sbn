@@ -1,0 +1,294 @@
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
+using {{ model.names.namespace }}.Domains.Chat.Controllers;
+using {{ model.names.namespace }}.Domains.Chat.Contracts;
+using {{ model.names.namespace }}.Domains.Chat.Models.Configuration;
+using {{ model.names.namespace }}.Domains.Chat.Services;
+using {{ model.names.namespace }}.Domains.Chat.Tools;
+using Xunit;
+
+namespace {{ model.names.test_project_name }}.Domains.Chat;
+
+/// <summary>Drives the tool loop with a fake model, a fake usage ledger and fake tools. No Bedrock or DynamoDB is used.</summary>
+public sealed class ChatToolLoopTests
+{
+    private const string Meter = "ai.chat.tokens";
+    private const string ConversationId = "conversation-1";
+    private const string ToolLimitText = "I can't look up any more information for this question.";
+
+    [Fact]
+    public async Task ToolCall_ResultIsSentBackAndEachModelCallIsReservedAndCommitted()
+    {
+        var tool = new FakeTool("Echo", new { ok = true });
+        var model = new ScriptedModel(
+            Calls("Echo"),
+            Answer("Done"));
+        var ledger = new RecordingLedger();
+        var controller = CreateController(model, ledger, [tool], out var output);
+
+        await controller.SendMessage(new ChatMessageRequest(ConversationId, "check it"), CancellationToken.None);
+
+        Assert.Contains("\"text\":\"Done\"", Text(output));
+        Assert.Equal(2, model.Requests.Count);
+        Assert.Contains(model.Requests[1].History, message => message.Role == "tool" && message.Text == "{\"ok\":true}");
+        Assert.Equal(2, ledger.Reserved.Count);
+        Assert.True(ledger.Reserved[1] > ledger.Reserved[0], "The second reservation must include the tool result.");
+        Assert.Equal(2, ledger.Committed.Count);
+        Assert.Empty(ledger.Released);
+    }
+
+    [Fact]
+    public async Task ToolCallsStopAtTheTurnLimit_AndNoToolRunsPastIt()
+    {
+        var tool = new FakeTool("Echo", new { ok = true });
+        var model = new ScriptedModel(_ => Calls("Echo"));
+        var controller = CreateController(model, new RecordingLedger(), [tool], out var output);
+
+        await controller.SendMessage(new ChatMessageRequest(ConversationId, "loop"), CancellationToken.None);
+
+        Assert.Equal(5, tool.Executions);
+        Assert.Equal(6, model.Requests.Count);
+        Assert.Contains("any more information", Text(output), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReservationFailureBeforeToolResult_DoesNotSendThatResultToTheModel()
+    {
+        var tool = new FakeTool("Echo", new { secret = "tool-output-marker" });
+        var model = new ScriptedModel(Calls("Echo"), Answer("should not be reached"));
+        var ledger = new RecordingLedger { FailReservationsFrom = 2 };
+        var controller = CreateController(model, ledger, [tool], out var output);
+
+        await controller.SendMessage(new ChatMessageRequest(ConversationId, "check it"), CancellationToken.None);
+
+        var text = Text(output);
+        Assert.Contains("monthly chat usage limit", text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("tool-output-marker", text, StringComparison.Ordinal);
+        Assert.Single(model.Requests);
+        Assert.DoesNotContain(model.Requests.SelectMany(request => request.History), message => message.Role == "tool");
+    }
+
+    [Fact]
+    public async Task OversizedToolResult_IsRejectedAndItsContentsAreNotSent()
+    {
+        var oversized = new string('x', ChatToolExecutor.MaximumResultBytes + 1);
+        var tool = new FakeTool("Echo", new { payload = oversized });
+        var model = new ScriptedModel(Calls("Echo"), Answer("Sorry"));
+        var controller = CreateController(model, new RecordingLedger(), [tool], out _);
+
+        await controller.SendMessage(new ChatMessageRequest(ConversationId, "big"), CancellationToken.None);
+
+        var toolMessage = Assert.Single(model.Requests[1].History, message => message.Role == "tool");
+        Assert.Contains("exceeds the size limit", toolMessage.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain(new string('x', 200), toolMessage.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UnknownToolName_IsRefusedAndNoRegisteredToolRuns()
+    {
+        var tool = new FakeTool("Echo", new { ok = true });
+        var model = new ScriptedModel(Calls("DeleteEverything"), Answer("Done"));
+        var controller = CreateController(model, new RecordingLedger(), [tool], out _);
+
+        await controller.SendMessage(new ChatMessageRequest(ConversationId, "delete"), CancellationToken.None);
+
+        Assert.Equal(0, tool.Executions);
+        var toolMessage = Assert.Single(model.Requests[1].History, message => message.Role == "tool");
+        Assert.Contains("not available", toolMessage.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AnswerWithoutAnyToolResult_IsReplacedByTheGuardrailText()
+    {
+        var model = new ScriptedModel(Answer("Paris is the capital of France."));
+        var controller = CreateController(model, new RecordingLedger(), [new FakeTool("Echo", new { ok = true })], out var output);
+
+        await controller.SendMessage(new ChatMessageRequest(ConversationId, "What is the capital of France?"), CancellationToken.None);
+
+        var text = Text(output);
+        Assert.Contains(JsonSerializer.Serialize(ChatGuardrail.UngroundedAnswerText), text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Paris", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RejectedToolCall_DoesNotGroundTheAnswer()
+    {
+        var model = new ScriptedModel(Calls("DeleteEverything"), Answer("All deleted."));
+        var controller = CreateController(model, new RecordingLedger(), [new FakeTool("Echo", new { ok = true })], out var output);
+
+        await controller.SendMessage(new ChatMessageRequest(ConversationId, "delete"), CancellationToken.None);
+
+        var text = Text(output);
+        Assert.Contains(JsonSerializer.Serialize(ChatGuardrail.UngroundedAnswerText), text, StringComparison.Ordinal);
+        Assert.DoesNotContain("All deleted", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task EveryModelCall_CarriesTheGuardrailSystemPrompt()
+    {
+        var model = new ScriptedModel(Calls("Echo"), Answer("Done"));
+        var controller = CreateController(model, new RecordingLedger(), [new FakeTool("Echo", new { ok = true })], out _);
+
+        await controller.SendMessage(new ChatMessageRequest(ConversationId, "check it"), CancellationToken.None);
+
+        var expected = ChatGuardrail.BuildSystemPrompt(new ChatOptions());
+        Assert.All(model.Requests, request => Assert.Equal(expected, request.SystemPrompt));
+    }
+
+    [Fact]
+    public async Task ToolCallAndItsResult_ShareTheModelsCallId()
+    {
+        var model = new ScriptedModel(Calls("Echo", id: "tooluse-123"), Answer("Done"));
+        var controller = CreateController(model, new RecordingLedger(), [new FakeTool("Echo", new { ok = true })], out _);
+
+        await controller.SendMessage(new ChatMessageRequest(ConversationId, "check it"), CancellationToken.None);
+
+        var history = model.Requests[1].History;
+        Assert.Equal("tooluse-123", Assert.Single(history, message => message.Role == "tool_call").ToolCallId);
+        Assert.Equal("tooluse-123", Assert.Single(history, message => message.Role == "tool").ToolCallId);
+    }
+
+    private static ChatController CreateController(
+        ScriptedModel model,
+        RecordingLedger ledger,
+        IChatTool[] tools,
+        out MemoryStream output)
+    {
+        output = new MemoryStream();
+        var controller = new ChatController(
+            Options.Create(new ChatOptions
+            {
+                Enabled = true,
+                DefaultMonthlyTokenLimit = 100000,
+                MaxOutputTokens = 512,
+            }),
+            model,
+            new EmptyRetriever(),
+            ledger,
+            new ChatToolExecutor(tools))
+        {
+            ControllerContext = new ControllerContext
+            {
+                HttpContext = new DefaultHttpContext(),
+            },
+        };
+        controller.HttpContext.Response.Body = output;
+        return controller;
+    }
+
+    private static string Text(MemoryStream output) => Encoding.UTF8.GetString(output.ToArray());
+
+    private static ChatModelResponse Calls(string name, string? id = null) =>
+        new(string.Empty, [new ChatToolCall(name, new Dictionary<string, object?> { ["x"] = 1 }, id)], 1, 1);
+
+    private static ChatModelResponse Answer(string text) => new(text, [], 1, 1);
+
+    /// <summary>Returns queued responses in order, or a response built from the request number.</summary>
+    private sealed class ScriptedModel : IChatModelClient
+    {
+        private readonly Queue<ChatModelResponse> _queue;
+        private readonly Func<int, ChatModelResponse>? _generator;
+
+        public ScriptedModel(params ChatModelResponse[] responses)
+        {
+            _queue = new Queue<ChatModelResponse>(responses);
+        }
+
+        public ScriptedModel(Func<int, ChatModelResponse> generator)
+        {
+            _queue = new Queue<ChatModelResponse>();
+            _generator = generator;
+        }
+
+        public List<ChatModelRequest> Requests { get; } = [];
+
+        public Task<ChatModelResponse> SendAsync(ChatModelRequest request, CancellationToken cancellationToken = default)
+        {
+            Requests.Add(request);
+            var response = _generator is null ? _queue.Dequeue() : _generator(Requests.Count);
+            return Task.FromResult(response);
+        }
+    }
+
+    /// <summary>Records reservations and can refuse them from a given call onward.</summary>
+    private sealed class RecordingLedger : IChatUsageLedger
+    {
+        public List<long> Reserved { get; } = [];
+        public List<long> Committed { get; } = [];
+        public List<ChatUsageReservation> Released { get; } = [];
+
+        /// <summary>1-based reservation number from which reservations fail. Zero means never.</summary>
+        public int FailReservationsFrom { get; init; }
+
+        public Task<ChatUsageReservation> ReserveAsync(string meter, long units, CancellationToken cancellationToken = default)
+        {
+            Reserved.Add(units);
+            if (FailReservationsFrom > 0 && Reserved.Count >= FailReservationsFrom)
+            {
+                throw new ChatUsageLimitExceededException("limit reached");
+            }
+
+            return Task.FromResult(new ChatUsageReservation(Guid.NewGuid(), meter, units, DateTimeOffset.UtcNow.AddMinutes(15)));
+        }
+
+        public Task CommitAsync(ChatUsageReservation reservation, long actualUnits, CancellationToken cancellationToken = default)
+        {
+            Committed.Add(actualUnits);
+            return Task.CompletedTask;
+        }
+
+        public Task ReleaseAsync(ChatUsageReservation reservation, CancellationToken cancellationToken = default)
+        {
+            Released.Add(reservation);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FakeTool(string name, object result) : IChatTool
+    {
+        public string Name { get; } = name;
+
+        public string Description => "Fake tool for tests.";
+
+        public IReadOnlyDictionary<string, object?> InputSchema { get; } = new Dictionary<string, object?>
+        {
+            ["type"] = "object",
+            ["additionalProperties"] = false,
+        };
+
+        public int Executions { get; private set; }
+
+        public Task<object> ExecuteAsync(JsonElement arguments, CancellationToken cancellationToken)
+        {
+            Executions++;
+            return Task.FromResult(result);
+        }
+    }
+
+    private sealed class EmptyRetriever : IKnowledgeRetriever
+    {
+        public Task<IReadOnlyList<KnowledgePassage>> RetrieveAsync(string query, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<KnowledgePassage>>(Array.Empty<KnowledgePassage>());
+    }
+}

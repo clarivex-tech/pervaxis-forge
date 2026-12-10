@@ -1,0 +1,46 @@
+{{ if model.manifest.tenant_ready }}
+using {{ model.names.namespace }}.Platform.Tenancy.Services;
+using Xunit;
+
+namespace {{ model.names.test_project_name }}.Platform;
+
+/// <summary>Company defaults and the abbreviation rule used when a tenant's Frappe Company is created.</summary>
+public sealed class TenantCompanyDefaultsTests
+{
+    private static readonly Guid TenantA = Guid.Parse("3f2b8c1e-6a4d-4e2f-9b1a-7c5d8e9f0a1b");
+    private static readonly Guid TenantB = Guid.Parse("a1b2c3d4-0000-4000-8000-000000000000");
+
+    [Fact]
+    public void Abbreviation_UsesTheNameLettersAndIsFiveCharactersLong()
+    {
+        var abbreviation = TenantCompanyDefaults.Abbreviation(TenantA, "Acme Loans Pvt");
+
+        Assert.Equal(5, abbreviation.Length);
+        Assert.StartsWith("ACM", abbreviation, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Abbreviation_FallsBackToCoWhenTheNameHasNoLetters()
+    {
+        var abbreviation = TenantCompanyDefaults.Abbreviation(TenantA, "123 456");
+
+        Assert.Equal(5, abbreviation.Length);
+        Assert.StartsWith("CO", abbreviation, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Abbreviation_DiffersForTwoTenantsWithTheSameName()
+    {
+        Assert.NotEqual(
+            TenantCompanyDefaults.Abbreviation(TenantA, "Acme Loans"),
+            TenantCompanyDefaults.Abbreviation(TenantB, "Acme Loans"));
+    }
+
+    [Fact]
+    public void Defaults_AreIndiaAndIndianRupees()
+    {
+        Assert.Equal("INR", TenantCompanyDefaults.Currency);
+        Assert.Equal("India", TenantCompanyDefaults.Country);
+    }
+}
+{{ end }}

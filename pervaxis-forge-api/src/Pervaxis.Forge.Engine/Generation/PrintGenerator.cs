@@ -38,7 +38,17 @@ public sealed class PrintGenerator
         if (!validationResult.IsValid)
             throw new InvalidOperationException(string.Join("; ", validationResult.Errors));
 
-        var genesisVersion = await ResolveGenesisVersionAsync(cancellationToken);
+        if (manifest.ServiceType == ServiceType.IdentityTokenEnrichment && cloudProvider != "AWS")
+            throw new InvalidOperationException("Identity Token Enrichment requires the AWS cloud provider.");
+
+        var genesisVersion = manifest.ServiceType == ServiceType.IdentityTokenEnrichment
+            ? string.Empty
+            : await ResolveGenesisVersionAsync(cancellationToken);
+        if (manifest.GenesisModules.Any(module => string.Equals(module, "entitlements", StringComparison.OrdinalIgnoreCase)))
+            EnsureGenesisAtLeast(genesisVersion, EntitlementsMinimumGenesisVersion, "The entitlements module");
+        if (manifest.Frappe is not null)
+            EnsureGenesisAtLeast(genesisVersion, FrappeSecretsMinimumGenesisVersion, "The Frappe connector with a Secrets Manager secret");
+
         var templateRoot = ResolveTemplateRoot(manifest.ServiceType);
         var model = TemplateModelBuilder.Build(manifest, cloudProvider, genesisVersion);
         var files = await fileGenerator.GenerateAsync(templateRoot, model, cancellationToken);
@@ -53,8 +63,30 @@ public sealed class PrintGenerator
         return await nuGetVersionResolver.GetLatestVersionAsync(GenesisBasePackageId, cancellationToken);
     }
 
+    /// <summary>
+    /// The first Genesis release that ships the entitlements package. Older or unknown versions are refused,
+    /// because the generated print would not compile against them.
+    /// </summary>
+    private static readonly Version EntitlementsMinimumGenesisVersion = new(3, 6, 0);
+
+    /// <summary>
+    /// The first Genesis release whose Frappe connector reads its API key and secret from Secrets Manager.
+    /// </summary>
+    private static readonly Version FrappeSecretsMinimumGenesisVersion = new(3, 8, 0);
+
+    private static void EnsureGenesisAtLeast(string genesisVersion, Version minimum, string feature)
+    {
+        var numeric = genesisVersion.Split('-')[0];
+        if (!Version.TryParse(numeric, out var version) || version < minimum)
+        {
+            throw new InvalidOperationException(
+                $"{feature} requires Genesis {minimum} or later; the resolved version is '{genesisVersion}'.");
+        }
+    }
+
     private static string ResolveTemplateRoot(ServiceType serviceType) => serviceType switch
     {
+        ServiceType.IdentityTokenEnrichment => "Templates/identity-token-enrichment",
         ServiceType.RestApi => "Templates/rest-api",
         ServiceType.AngularShell => "Templates/angular-shell",
         ServiceType.AngularMfe => "Templates/angular-microfrontend",

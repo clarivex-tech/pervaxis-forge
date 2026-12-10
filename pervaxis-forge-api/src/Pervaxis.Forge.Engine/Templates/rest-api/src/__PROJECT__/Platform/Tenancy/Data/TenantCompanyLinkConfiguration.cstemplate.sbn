@@ -1,0 +1,27 @@
+{{ if model.manifest.tenant_ready }}
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace {{ model.names.namespace }}.Data.Tenancy;
+
+/// <summary>Maps <see cref="TenantCompanyLink"/> to the <c>tenant_company_links</c> table.</summary>
+public sealed class TenantCompanyLinkConfiguration : IEntityTypeConfiguration<TenantCompanyLink>
+{
+    /// <inheritdoc />
+    public void Configure(EntityTypeBuilder<TenantCompanyLink> builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        builder.ToTable("tenant_company_links");
+        builder.HasKey(link => link.TenantId);
+        builder.Property(link => link.TenantId).ValueGeneratedNever();
+        builder.Property(link => link.CompanyName).IsRequired().HasMaxLength(TenantCompanyLink.CompanyNameMaxLength);
+        builder.Property(link => link.Status).HasMaxLength(32).IsRequired();
+        builder.Property(link => link.LastError).HasMaxLength(2000);
+        builder.Property(link => link.CreatedAt).IsRequired();
+        builder.Property(link => link.UpdatedAt).IsRequired();
+        builder.HasIndex(link => link.CompanyName).IsUnique();
+        builder.HasOne<Tenant>().WithOne().HasForeignKey<TenantCompanyLink>(link => link.TenantId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+{{ end }}

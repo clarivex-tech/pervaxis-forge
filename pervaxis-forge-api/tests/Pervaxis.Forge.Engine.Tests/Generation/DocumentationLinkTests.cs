@@ -38,7 +38,8 @@ public class DocumentationLinkTests
         ComponentPrefix = "CLV",
         CloudProvider = "AWS",
         Database = database ? new DatabaseConfig { Engine = "postgresql", Name = "billing" } : null,
-        MultiTenancy = multiTenancy,
+        MultiTenancy = true,
+        InitialTenantId = TestTenancy.InitialTenantId,
         Cognito = new CognitoConfig { UserPoolId = "us-east-1_AbC123xyz", ClientIds = ["1h57kf5cpq17m0eml12EXAMPLE"] },
     };
 
@@ -59,6 +60,9 @@ public class DocumentationLinkTests
     private static bool IsEntryDocument(string path) =>
         path == "README.md"
         || path == "FORGE_DEVELOPER_GUIDE.md"
+        || path == "SCAFFOLD_VERSION.md"
+        || path == ".claude/CLAUDE.md"
+        || path.EndsWith("/Data/Migrations/README.md", StringComparison.Ordinal)
         || path.StartsWith("DeveloperReference/", StringComparison.Ordinal)
         || path.EndsWith("/Domains/README.md", StringComparison.Ordinal);
 
@@ -83,9 +87,7 @@ public class DocumentationLinkTests
     }
 
     [Theory]
-    [InlineData(true, false)]
     [InlineData(true, true)]
-    [InlineData(false, false)]
     public async Task EveryRelativeLink_InTheEntryDocuments_PointsToAFileInThePrint(bool database, bool multiTenancy)
     {
         var files = await GenerateAsync(Manifest(database, multiTenancy));
@@ -119,24 +121,19 @@ public class DocumentationLinkTests
             .And.Contain("DeveloperReference/GoingMultiTenant.md")
             .And.Contain("Domains/README.md");
 
-        files.Single(f => f.Key.EndsWith("/Domains/README.md", StringComparison.Ordinal)).Value
+        files.Single(f => f.Key.StartsWith("src/", StringComparison.Ordinal) && f.Key.EndsWith("/Domains/README.md", StringComparison.Ordinal)).Value
             .Should().Contain("TenancyQuickStart.md").And.NotContain("DbContext, repositories (if feature-scoped)");
         files[".claude/CLAUDE.md"].Should().Contain("guides/TENANCY_RULES.md");
         files.Keys.Should().Contain(".claude/guides/TENANCY_RULES.md");
 
         var guide = files["FORGE_DEVELOPER_GUIDE.md"];
-        guide.Should().Contain(": TenantEntity<Guid>").And.Contain("ITenantContext");
+        guide.Should().Contain("DeveloperReference/Portability.md").And.Contain("TenancyQuickStart.md");
         guide.Should().NotContain("GetDashboardAsync(string tenantId", "the tenant must never be a method parameter");
     }
 
     [Fact]
-    public async Task APrintWithoutADatabase_HasNoTenancyDocs()
+    public async Task APrintWithoutDatabase_IsRejected()
     {
-        var files = await GenerateAsync(Manifest(database: false));
-
-        files["README.md"].Should().NotContain("TenancyQuickStart");
-        files.Keys.Should().NotContain("DeveloperReference/TenancyQuickStart.md");
-        files.Keys.Should().NotContain(".claude/guides/TENANCY_RULES.md");
-        files[".claude/CLAUDE.md"].Should().NotContain("TENANCY_RULES");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => GenerateAsync(Manifest(database: false)));
     }
 }

@@ -1,0 +1,42 @@
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+
+namespace {{ model.names.namespace }}.Domains.Chat.Models.Configuration;
+
+public sealed class ChatOptions
+{
+    public const string SectionName = "Chat";
+
+    public bool Enabled { get; init; }
+    public string ProductName { get; init; } = "Pervaxis";
+    public string? ModelId { get; init; } = "amazon.nova-micro-v1:0";
+    public string? KnowledgeBaseId { get; init; }
+    public int MaxHistoryTurns { get; init; } = 10;
+    public int MaxToolCallsPerTurn { get; init; } = 5;
+    public int MaxOutputTokens { get; init; } = 512;
+    public int ConversationTtlHours { get; init; } = 24;
+    public int PendingActionTtlMinutes { get; init; } = 15;
+    public int DefaultMonthlyTokenLimit { get; init; } = 100000;
+    public int WarnAtPercent { get; init; } = 80;
+
+    /// <summary>
+    /// When true, an answer is returned only if it is backed by a successful tool result or a knowledge passage in the
+    /// same turn. Any other answer is replaced with the guardrail's fixed refusal text (<c>ChatGuardrail.UngroundedAnswerText</c>).
+    /// </summary>
+    public bool GroundedAnswersOnly { get; init; } = true;
+}

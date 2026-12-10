@@ -1,0 +1,41 @@
+meta {
+  name: Generate Ionic
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/v1/generate
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+  X-Api-Key: {{apiKey}}
+}
+
+body:json {
+  {
+    "verticalSlug": "clarivolt",
+    "name": "intakeaa-mobile",
+    "displayName": "Intake Mobile",
+    "description": "Ionic mobile app",
+    "version": "1.0.0",
+    "type": "Ionic",
+    "uiTargets": [
+      "mobile"
+    ],
+    "genesisModules": [],
+    "canvasModules": [
+      "Workspace",
+      "Shell",
+      "Layout",
+      "Navigation",
+      "Auth"
+    ],
+    "database": null,
+    "createGitHubRepo": false
+  }
+}

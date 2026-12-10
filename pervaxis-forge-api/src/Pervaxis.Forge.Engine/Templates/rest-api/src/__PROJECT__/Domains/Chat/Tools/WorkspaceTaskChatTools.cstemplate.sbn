@@ -1,0 +1,115 @@
+{{ if model.workspace_tasks_enabled }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+
+using System.Text.Json;
+using Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Constants;
+using Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Contracts.Requests;
+using Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Contracts.Responses;
+using Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Services;
+
+namespace {{ model.names.namespace }}.Domains.Chat.Tools;
+
+/// <summary>
+/// Read-only chat tools over workspace tasks. They call the domain service, so tenant and owner scoping apply exactly as
+/// they do for the HTTP API. Results omit descriptions and versions, which the chat does not need.
+/// </summary>
+public static class WorkspaceTaskChatTools
+{
+    /// <summary>Most tasks one chat tool call returns. Keeps results well under the executor's size limit.</summary>
+    public const int MaximumToolPageSize = 10;
+
+    /// <summary>Lists one page of the caller's tasks.</summary>
+    public sealed class ListWorkspaceTasks(IWorkspaceTaskService tasks) : IChatTool
+    {
+        public string Name => "ListWorkspaceTasks";
+
+        public string Description =>
+            "List the signed-in user's workspace tasks, one page at a time. Omit pageSize to get up to 10 tasks; "
+            + "if hasMore is true, call again with the next page.";
+
+        public IReadOnlyDictionary<string, object?> InputSchema { get; } = new Dictionary<string, object?>
+        {
+            ["type"] = "object",
+            ["additionalProperties"] = false,
+            ["properties"] = new Dictionary<string, object?>
+            {
+                ["page"] = new Dictionary<string, object?> { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = WorkspaceTaskConstants.MaximumPage },
+                ["pageSize"] = new Dictionary<string, object?> { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = MaximumToolPageSize },
+            },
+        };
+
+        public async Task<object> ExecuteAsync(JsonElement arguments, CancellationToken cancellationToken)
+        {
+            ChatToolArguments.EnsureOnlyKnownProperties(arguments, "page", "pageSize");
+            var request = new ListWorkspaceTasksRequest
+            {
+                Page = ChatToolArguments.OptionalInt(arguments, "page", 1, WorkspaceTaskConstants.MaximumPage, 1),
+                PageSize = ChatToolArguments.OptionalInt(arguments, "pageSize", 1, MaximumToolPageSize, MaximumToolPageSize),
+            };
+
+            var page = await tasks.ListAsync(request, cancellationToken).ConfigureAwait(false);
+            return new
+            {
+                page = page.Page,
+                pageSize = page.PageSize,
+                hasMore = page.HasMore,
+                items = page.Items.Select(ToSummary).ToArray(),
+            };
+        }
+
+        internal static object ToSummary(WorkspaceTaskResponse task) => new
+        {
+            id = task.Id,
+            title = task.Title,
+            isCompleted = task.IsCompleted,
+            updatedAt = task.UpdatedAt,
+        };
+    }
+
+    /// <summary>Reads one task by ID. A task that is not the caller's is reported as not found.</summary>
+    public sealed class GetWorkspaceTask(IWorkspaceTaskService tasks) : IChatTool
+    {
+        public string Name => "GetWorkspaceTask";
+
+        public string Description => "Get one of the signed-in user's workspace tasks by its ID.";
+
+        public IReadOnlyDictionary<string, object?> InputSchema { get; } = new Dictionary<string, object?>
+        {
+            ["type"] = "object",
+            ["additionalProperties"] = false,
+            ["required"] = new[] { "id" },
+            ["properties"] = new Dictionary<string, object?>
+            {
+                ["id"] = new Dictionary<string, object?> { ["type"] = "string", ["format"] = "uuid" },
+            },
+        };
+
+        public async Task<object> ExecuteAsync(JsonElement arguments, CancellationToken cancellationToken)
+        {
+            ChatToolArguments.EnsureOnlyKnownProperties(arguments, "id");
+            var id = ChatToolArguments.RequiredGuid(arguments, "id");
+
+            var task = await tasks.GetAsync(id, cancellationToken).ConfigureAwait(false);
+            return task is null
+                ? new { found = false }
+                : new { found = true, task = ListWorkspaceTasks.ToSummary(task) };
+        }
+    }
+}
+{{ end }}

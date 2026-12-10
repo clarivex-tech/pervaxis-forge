@@ -1,0 +1,38 @@
+{{ if model.angular_cognito_enabled }}
+/**
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { RouterLink, RouterLinkActive } from '@angular/router';
+import { RippleModule } from 'primeng/ripple';
+import { AuthService } from '../../core/auth/auth.service';
+
+/** Shared settings layout: the section navigation on the left and the page content on the right. */
+@Component({
+  selector: '{{ model.manifest.component_prefix }}-settings-navigation', standalone: true,
+  imports: [RippleModule, RouterLink, RouterLinkActive],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './settings-navigation.component.html', styleUrl: './settings-navigation.component.scss',
+})
+export class SettingsNavigationComponent {
+  private readonly auth = inject(AuthService);
+  protected readonly canManageTenants = computed(() => this.auth.roles().includes('PlatformAdmin'));
+  protected readonly canManageEntitlements = computed(() => this.auth.roles().some(role => role === 'Admin' || role === 'PlatformAdmin'));
+}
+
+{{ end }}

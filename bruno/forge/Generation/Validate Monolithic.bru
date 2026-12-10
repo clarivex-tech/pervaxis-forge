@@ -1,0 +1,46 @@
+meta {
+  name: Validate Monolithic
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/api/v1/generate/zip
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+  X-Api-Key: {{apiKey}}
+}
+
+body:json {
+  {
+    "verticalSlug": "matrimony",
+    "name": "monl-printers",
+    "displayName": "monl-printer monl-printer",
+    "description": "monl-printer monl-printer monl-printer",
+    "version": "1.0.0",
+    "type": "Monolithic",
+    "uiTargets": [
+      "web",
+      "mobile"
+    ],
+    "genesisModules": [],
+    "canvasModules": [
+      "Workspace",
+      "Shell",
+      "Layout",
+      "Navigation",
+      "Auth",
+      "Settings",
+      "Profile",
+      "Notifications",
+      "Search"
+    ],
+    "database": null,
+    "createGitHubRepo": false
+  }
+}

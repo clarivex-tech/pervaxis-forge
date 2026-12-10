@@ -41,15 +41,26 @@ public class GenesisModuleWiringTests
         VerticalSlug = "clarivolt",
         ServiceName = "billing-service",
         ServiceType = ServiceType.RestApi,
+        MultiTenancy = true,
+        InitialTenantId = TestTenancy.InitialTenantId,
+        Cognito = TestTenancy.Cognito,
         ComponentPrefix = "CLV",
         CloudProvider = "AWS",
         Database = database ? new DatabaseConfig { Engine = "postgresql", Name = "billing" } : null,
         GenesisModules = modules.ToList(),
+        Entitlements = modules.Any(module => string.Equals(module, "entitlements", StringComparison.OrdinalIgnoreCase) || string.Equals(module, "Entitlements", StringComparison.OrdinalIgnoreCase)) ? new EntitlementsConfig
+        {
+            Modules = [new EntitlementModuleConfig("sample", "Sample")],
+            Features = [new EntitlementFeatureConfig("sample.view", "sample", "View")],
+        } : null,
+        Frappe = modules.Any(module => string.Equals(module, "frappe", StringComparison.OrdinalIgnoreCase))
+            ? new FrappeConfig("https://sample.frappe.cloud", "arn:aws:secretsmanager:us-east-1:123456789012:secret:sample")
+            : null,
     };
 
     private static async Task<Dictionary<string, string>> GenerateAsync(ForgeManifest manifest)
     {
-        var bytes = await new PrintGenerator().GenerateAsync(manifest, "AWS");
+        var bytes = await new PrintGenerator(new FixedGenesisVersionResolver("3.8.0")).GenerateAsync(manifest, "AWS");
         using var archive = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var entry in archive.Entries.Where(e => !string.IsNullOrEmpty(e.Name)))
@@ -77,10 +88,17 @@ public class GenesisModuleWiringTests
     public async Task EveryModule_IsRegisteredWithConfigurationInTheFormItsPackageReads()
     {
         var all = GenesisModules.GetAllNames();
-        var program = Single(await GenerateAsync(Manifest(all)), "/Program.cs");
+        var program = Single(await GenerateAsync(Manifest(all)), "/Platform/Hosting/ForgeHost.cs");
 
         foreach (var module in GenesisModules.GetAll())
         {
+            if (module.Id == "entitlements")
+            {
+                // Entitlements registers a typed catalog, not the generic module call (see EntitlementsGenerationTests).
+                program.Should().Contain("AddGenesisEntitlements<");
+                continue;
+            }
+
             var call = $"builder.Services.AddGenesis{module.DisplayName}(";
             program.Should().Contain(call);
 
@@ -122,7 +140,6 @@ public class GenesisModuleWiringTests
 
     [Theory]
     [InlineData(true)]
-    [InlineData(false)]
     public async Task Appsettings_StaysValidJson_ForEveryModuleCombination(bool database)
     {
         string[][] combinations = [[], ["Caching"], ["OData"], ["Caching", "OData"], ["OData", "Sanitization"], ["Sanitization", "Caching", "FeatureFlags"]];
@@ -139,9 +156,9 @@ public class GenesisModuleWiringTests
     public async Task Sanitization_CapsJsonBodies_BeforeTheSanitizationMiddleware()
     {
         var files = await GenerateAsync(Manifest(["Sanitization"]));
-        var program = Single(files, "/Program.cs");
+        var program = Single(files, "/Platform/Hosting/ForgeHost.cs");
         program.Should().Contain("app.UseGenesisSanitization();").And.Contain("app.UseMiddleware<JsonBodyLimitMiddleware>();");
-        Single(files, "/Infrastructure/Middleware/JsonBodyLimitMiddleware.cs").Should().Contain("MaxInputLength");
+        Single(files, "/Platform/Infrastructure/Middleware/JsonBodyLimitMiddleware.cs").Should().Contain("MaxInputLength");
         program.IndexOf("app.UseMiddleware<JsonBodyLimitMiddleware>();", StringComparison.Ordinal)
             .Should().BeLessThan(program.IndexOf("app.UseGenesisSanitization();", StringComparison.Ordinal), "the limit must run first");
         program.IndexOf("app.UseGenesisSanitization();", StringComparison.Ordinal)
@@ -153,8 +170,8 @@ public class GenesisModuleWiringTests
     {
         var files = await GenerateAsync(Manifest(["OData"]));
 
-        Single(files, "/Program.cs").Should().Contain("builder.Services.AddODataPagingGuard();");
-        Single(files, "/Infrastructure/Validation/ODataPagingGuardFilter.cs").Should().Contain("EffectiveTop < 0");
+        Single(files, "/Platform/Hosting/ForgeHost.cs").Should().Contain("builder.Services.AddODataPagingGuard();");
+        Single(files, "/Platform/Infrastructure/Validation/ODataPagingGuardFilter.cs").Should().Contain("EffectiveTop < 0");
         Single(files, "/GenesisModuleTests.cs").Should().Contain("class ODataTests").And.NotContain("class SanitizationTests");
     }
 
@@ -163,7 +180,7 @@ public class GenesisModuleWiringTests
     {
         var files = await GenerateAsync(Manifest(["Caching"]));
 
-        Single(files, "/Program.cs").Should().NotContain("AddODataPagingGuard").And.NotContain("UseGenesisSanitization");
+        Single(files, "/Platform/Hosting/ForgeHost.cs").Should().NotContain("AddODataPagingGuard").And.NotContain("UseGenesisSanitization");
         files.Keys.Should().NotContain(k => k.EndsWith("/GenesisModuleTests.cs", StringComparison.Ordinal)
             || k.EndsWith("/ODataPagingGuardFilter.cs", StringComparison.Ordinal)
             || k.EndsWith("/JsonBodyLimitMiddleware.cs", StringComparison.Ordinal));
@@ -172,7 +189,7 @@ public class GenesisModuleWiringTests
     [Fact]
     public async Task WithoutSanitization_ThereIsNoSanitizationMiddleware()
     {
-        var program = Single(await GenerateAsync(Manifest(["OData"])), "/Program.cs");
+        var program = Single(await GenerateAsync(Manifest(["OData"])), "/Platform/Hosting/ForgeHost.cs");
 
         program.Should().NotContain("UseGenesisSanitization").And.NotContain("JsonBodyLimitMiddleware");
     }

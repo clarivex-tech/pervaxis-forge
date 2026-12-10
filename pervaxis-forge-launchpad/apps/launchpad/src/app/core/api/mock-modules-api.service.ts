@@ -36,6 +36,8 @@ export class MockModulesApiService implements IModulesApiService {
 		{ name: 'Workflow', label: 'Workflow', description: 'Step-based workflow via AWS Step Functions', isCloudAgnostic: false },
 		{ name: 'AIAssistance', label: 'AI Assistance', description: 'Generative AI via Bedrock', isCloudAgnostic: false },
 		{ name: 'Reporting', label: 'Reporting', description: 'Data exports and scheduled reports', isCloudAgnostic: false },
+		{ name: 'Frappe', label: 'Frappe', description: 'Frappe ERP connector for business data (REST, token auth)', isCloudAgnostic: true },
+		{ name: 'Entitlements', label: 'Entitlements', description: 'Module and feature switches per tenant and role (EF Core, Postgres)', isCloudAgnostic: true },
 		{ name: 'Idempotency', label: 'Idempotency', description: 'Request deduplication via DynamoDB', isCloudAgnostic: false },
 		{ name: 'OData', label: 'OData Support', description: 'OData query capabilities for RESTful APIs', isCloudAgnostic: true },
 		{ name: 'TransactionalLogging', label: 'Transactional Logging', description: 'Structured transactional audit logging via CloudWatch', isCloudAgnostic: false },

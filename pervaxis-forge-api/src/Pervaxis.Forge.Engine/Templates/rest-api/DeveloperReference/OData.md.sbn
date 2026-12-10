@@ -47,7 +47,7 @@ using Pervaxis.Genesis.OData.Options;
 using Pervaxis.Genesis.OData.Results;
 using Pervaxis.Genesis.OData.Services;
 
-namespace {{ model.names.namespace }}.Domains.Products.Controllers;
+namespace Company.Product.Domains.Products.Controllers;
 
 [ApiController]
 [Route("api/v1/products")]
@@ -76,14 +76,14 @@ public sealed class ProductsController(IProductService service) : ControllerBase
 using Microsoft.EntityFrameworkCore;
 using Pervaxis.Genesis.OData.Results;
 {{- if model.manifest.database != null }}
-using {{ model.names.namespace }}.Data;
+using Pervaxis.Forge.Contracts.V1;
 {{- end }}
 
-namespace {{ model.names.namespace }}.Domains.Products.Services;
+namespace Company.Product.Domains.Products.Services;
 
 {{ if model.manifest.database != null -}}
 // Product is a tenant-owned entity (TenantEntity<Guid>); see TenancyQuickStart.md.
-public sealed class ProductService({{ model.names.dot_net_class_name }}DbContext dbContext) : IProductService
+public sealed class ProductService(IDomainQueries queries) : IProductService
 {{- else -}}
 // Replace dbContext with your data source.
 public sealed class ProductService(YourDataContext dbContext) : IProductService
@@ -93,7 +93,7 @@ public sealed class ProductService(YourDataContext dbContext) : IProductService
         int skip, int top, bool includeCount, CancellationToken cancellationToken)
     {
         // Always order before Skip/Take so pages are stable.{{ if model.manifest.database != null }} The tenant filter applies: only the current tenant's rows are counted and listed.{{ end }}
-        var query = dbContext.Set<Product>().AsNoTracking().OrderBy(p => p.Id);
+        var query = queries.Query<Product>().OrderBy(p => p.Id);
 
         long? total = includeCount ? await query.LongCountAsync(cancellationToken) : null;
 
@@ -129,7 +129,7 @@ Requests that break a rule get `400` with an RFC 7807 body:
 
 - `$top` above the endpoint's `MaxTop` (or the global `MaxTop`).
 - A query option the endpoint does not allow (in the example: `$filter`, `$orderby`, `$select`, `$expand`).
-- Negative `$top` or `$skip` (by the platform filter `Infrastructure/Validation/ODataPagingGuardFilter.cs`; Genesis 3.4 passes them through, and a database would fail with 500).
+- Negative `$top` or `$skip` (by the platform filter `Platform/Infrastructure/Validation/ODataPagingGuardFilter.cs`; Genesis 3.4 passes them through, and a database would fail with 500).
 - Filters, sorting or expansion deeper or more complex than the configured limits.
 
 A non-numeric `$top` or `$skip` (for example `$top=all`) is **ignored**, and the default page size applies.
@@ -137,7 +137,7 @@ A non-numeric `$top` or `$skip` (for example `$top=all`) is **ignored**, and the
 ## Tenancy
 
 {{- if model.manifest.tenant_ready }}
-OData lists are tenant-safe because they query `{{ model.names.dot_net_class_name }}DbContext`: every row and the count come only from the current tenant.
+OData lists use `IDomainQueries`, backed by the tenant-aware host context: every row and the count come only from the current tenant.
 Never call `IgnoreQueryFilters()` in a list query. The package's `EnableTenantIsolation` setting does not filter rows; the DbContext does.
 {{- else }}
 This service has no database, so no tenant filter applies. If a list holds data of several customers, filter it yourself.
@@ -147,6 +147,6 @@ This service has no database, so no tenant filter applies. If a list holds data 
 
 - `ProductResponse` must be a class or record (the envelope requires a reference type).
 - `GenesisModuleTests.cs` checks the settings binding and every rule above{{ if model.manifest.tenant_ready }}, including tenant isolation{{ end }}. Keep it.
-- Use `PageResult<T>` for OData-style endpoints. Use `Common/PagedResult<T>` (page and pageSize style) for plain REST list endpoints. Do not mix them on one endpoint.
+- Use `PageResult<T>` for OData-style endpoints. Use `Platform/Common/PagedResult<T>` (page and pageSize style) for plain REST list endpoints. Do not mix them on one endpoint.
 - Per-entity property rules can be registered through `EntityConfigurationRegistry`. See the OData package README.
 {{- end -}}

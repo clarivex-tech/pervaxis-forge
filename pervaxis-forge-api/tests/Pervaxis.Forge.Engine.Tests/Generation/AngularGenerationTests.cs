@@ -54,11 +54,27 @@ public class AngularGenerationTests
         entries.Should().Contain("apps/matr-shell/src/app/app.config.ts");
         entries.Should().Contain("apps/matr-shell/src/app/app.component.ts");
         entries.Should().Contain("apps/matr-shell/src/app/app.routes.ts");
+        entries.Should().Contain("apps/matr-shell/src/app/chat/chat-api.service.ts");
+        entries.Should().Contain("apps/matr-shell/src/app/chat/chat-launcher.component.ts");
+        entries.Should().Contain("apps/matr-shell/src/app/chat/chat-panel.component.ts");
 
         using var configStream = new StreamReader(archive.GetEntry("apps/matr-shell/src/app/app.config.ts")!.Open());
         var configContent = await configStream.ReadToEndAsync();
         configContent.Should().Contain("CanvasNavigationModule");
         configContent.Should().Contain("@pervaxis/canvas-navigation");
+
+        using var packageStream = new StreamReader(archive.GetEntry("package.json")!.Open());
+        var packageContent = await packageStream.ReadToEndAsync();
+        packageContent.Should().Contain("\"deep-chat\": \"2.5.1\"");
+
+        using var launcherStream = new StreamReader(archive.GetEntry("apps/matr-shell/src/app/chat/chat-launcher.component.ts")!.Open());
+        var launcherContent = await launcherStream.ReadToEndAsync();
+        launcherContent.Should().Contain("@defer (when isOpen())");
+
+        using var componentStream = new StreamReader(archive.GetEntry("apps/matr-shell/src/app/chat/chat-panel.component.ts")!.Open());
+        var componentContent = await componentStream.ReadToEndAsync();
+        componentContent.Should().Contain("import('deep-chat')");
+        componentContent.Should().Contain("sendMessage");
     }
 
     [Fact]
@@ -119,6 +135,7 @@ public class AngularGenerationTests
             VerticalSlug = "clarivolt",
             ServiceName = "claims-web",
             ServiceType = ServiceType.Monolithic,
+        AngularAuth = TestTenancy.AngularAuth,
             ComponentPrefix = "clv",
             CloudProvider = "AWS",
             UiTargets = ["web", "mobile"],
@@ -127,7 +144,99 @@ public class AngularGenerationTests
         var zipBytes = await generator.GenerateAsync(manifest, "AWS");
 
         using var archive = new ZipArchive(new MemoryStream(zipBytes), ZipArchiveMode.Read);
-        archive.Entries.Select(e => e.FullName).Should().Contain("manifest.json");
+        var entries = archive.Entries.Select(e => e.FullName).ToList();
+        entries.Should().Contain("manifest.json");
+        Assert.DoesNotContain(entries, path => path.Contains("/platform/chat/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task GenerateAsync_MonolithicWebIncludesAuthenticatedPervaxisChat()
+    {
+        var manifest = new ForgeManifest
+        {
+            Product = "clarivolt",
+            VerticalSlug = "clarivolt",
+            ServiceName = "claims-web",
+            ServiceType = ServiceType.Monolithic,
+            AngularAuth = TestTenancy.AngularAuth,
+            ComponentPrefix = "clv",
+            CloudProvider = "AWS",
+            UiTargets = ["web"],
+        };
+
+        using var archive = new ZipArchive(new MemoryStream(await generator.GenerateAsync(manifest, "AWS")));
+        var entries = archive.Entries.Select(entry => entry.FullName).ToList();
+        Assert.Contains("apps/claims-web/src/app/platform/chat/chat-api.service.ts", entries);
+        Assert.Contains("apps/claims-web/src/app/platform/chat/chat-launcher.component.ts", entries);
+        Assert.Contains("apps/claims-web/src/app/platform/chat/chat-panel.component.ts", entries);
+        Assert.Contains("apps/claims-web/src/app/platform/chat/chat-launcher.component.spec.ts", entries);
+        Assert.Contains("apps/claims-web/src/app/platform/chat/chat-panel.component.spec.ts", entries);
+
+        using var packageReader = new StreamReader(archive.GetEntry("package.json")!.Open());
+        var packageJson = await packageReader.ReadToEndAsync();
+        Assert.Contains("\"deep-chat\": \"2.5.1\"", packageJson, StringComparison.Ordinal);
+
+        using var developmentEnvironmentReader = new StreamReader(archive.GetEntry("apps/claims-web/src/environments/environment.ts")!.Open());
+        var developmentEnvironment = await developmentEnvironmentReader.ReadToEndAsync();
+        Assert.Contains("chatPreview: false", developmentEnvironment, StringComparison.Ordinal);
+
+        using var productionEnvironmentReader = new StreamReader(archive.GetEntry("apps/claims-web/src/environments/environment.prod.ts")!.Open());
+        var productionEnvironment = await productionEnvironmentReader.ReadToEndAsync();
+        Assert.Contains("chatPreview: false", productionEnvironment, StringComparison.Ordinal);
+
+        using var shellReader = new StreamReader(archive.GetEntry("apps/claims-web/src/app/platform/shell/app.component.html")!.Open());
+        var shell = await shellReader.ReadToEndAsync();
+        Assert.Contains("@if (auth.isAuthenticated())", shell, StringComparison.Ordinal);
+        Assert.Contains("<clv-chat-launcher />", shell, StringComparison.Ordinal);
+
+        using var launcherReader = new StreamReader(archive.GetEntry("apps/claims-web/src/app/platform/chat/chat-launcher.component.ts")!.Open());
+        var chatLauncher = await launcherReader.ReadToEndAsync();
+        Assert.Contains("width: 3.75rem", chatLauncher, StringComparison.Ordinal);
+        Assert.Contains("height: 3.75rem", chatLauncher, StringComparison.Ordinal);
+        Assert.Contains("width: min(26.25rem", chatLauncher, StringComparison.Ordinal);
+        Assert.Contains("height: min(40rem", chatLauncher, StringComparison.Ordinal);
+        Assert.Contains("toggleMaximize()", chatLauncher, StringComparison.Ordinal);
+
+        using var chatReader = new StreamReader(archive.GetEntry("apps/claims-web/src/app/platform/chat/chat-api.service.ts")!.Open());
+        var chatService = await chatReader.ReadToEndAsync();
+        Assert.Contains("isApiRequest", chatService, StringComparison.Ordinal);
+        Assert.Contains("getAccessToken()", chatService, StringComparison.Ordinal);
+
+        using var panelReader = new StreamReader(archive.GetEntry("apps/claims-web/src/app/platform/chat/chat-panel.component.ts")!.Open());
+        var chatPanel = await panelReader.ReadToEndAsync();
+        Assert.Contains("This is a local visual preview.", chatPanel, StringComparison.Ordinal);
+        Assert.Contains("Your message was not sent to a backend.", chatPanel, StringComparison.Ordinal);
+        Assert.Contains("[textContent]=\"previewMode ? 'LOCAL PREVIEW' : 'BETA'\"", chatPanel, StringComparison.Ordinal);
+        Assert.Contains("chat-panel--maximized", chatPanel, StringComparison.Ordinal);
+        Assert.Contains("minimize.emit()", chatPanel, StringComparison.Ordinal);
+        Assert.Contains("maximize.emit()", chatPanel, StringComparison.Ordinal);
+        Assert.Contains("disabled title=\"New conversation coming soon\"", chatPanel, StringComparison.Ordinal);
+        Assert.Contains("Voice input coming soon", chatPanel, StringComparison.Ordinal);
+        Assert.Contains("Responses are AI-generated", chatPanel, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GenerateAsync_MonolithicCombinedTargetsDoNotIncludeWebChat()
+    {
+        var manifest = new ForgeManifest
+        {
+            Product = "clarivolt",
+            VerticalSlug = "clarivolt",
+            ServiceName = "claims-mobile",
+            ServiceType = ServiceType.Monolithic,
+            AngularAuth = TestTenancy.AngularAuth,
+            ComponentPrefix = "clv",
+            CloudProvider = "AWS",
+            UiTargets = ["web", "mobile"],
+        };
+
+        using var archive = new ZipArchive(new MemoryStream(await generator.GenerateAsync(manifest, "AWS")));
+        var entries = archive.Entries.Select(entry => entry.FullName).ToList();
+        Assert.DoesNotContain(entries, path => path.Contains("/platform/chat/", StringComparison.Ordinal));
+
+        using var packageReader = new StreamReader(archive.GetEntry("package.json")!.Open());
+        var packageJson = await packageReader.ReadToEndAsync();
+        Assert.DoesNotContain("deep-chat", packageJson, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -147,7 +256,23 @@ public class AngularGenerationTests
         var zipBytes = await generator.GenerateAsync(manifest, "AWS");
 
         using var archive = new ZipArchive(new MemoryStream(zipBytes), ZipArchiveMode.Read);
-        archive.Entries.Select(e => e.FullName).Should().Contain("manifest.json");
+        var entries = archive.Entries.Select(e => e.FullName).ToList();
+        entries.Should().Contain("manifest.json");
+        entries.Should().Contain("src/app/features/chat/chat-api.service.ts");
+        entries.Should().Contain("src/app/features/chat/chat-page.component.ts");
+
+        using var packageStream = new StreamReader(archive.GetEntry("package.json")!.Open());
+        var packageContent = await packageStream.ReadToEndAsync();
+        packageContent.Should().NotContain("deep-chat");
+
+        using var chatPageStream = new StreamReader(archive.GetEntry("src/app/features/chat/chat-page.component.ts")!.Open());
+        var chatPageContent = await chatPageStream.ReadToEndAsync();
+        chatPageContent.Should().Contain("<ion-textarea");
+        chatPageContent.Should().NotContain("<deep-chat");
+
+        using var appTsConfigStream = new StreamReader(archive.GetEntry("tsconfig.app.json")!.Open());
+        var appTsConfigContent = await appTsConfigStream.ReadToEndAsync();
+        appTsConfigContent.Should().Contain("\"exclude\": [\"src/**/*.spec.ts\"]");
     }
 
     [Fact]
@@ -239,6 +364,7 @@ public class AngularGenerationTests
             VerticalSlug = "clarivolt",
             ServiceName = "claims-web",
             ServiceType = ServiceType.Monolithic,
+        AngularAuth = TestTenancy.AngularAuth,
             ComponentPrefix = "CLV",
             CloudProvider = "AWS",
             UiTargets = ["web", "mobile"],
@@ -259,6 +385,7 @@ public class AngularGenerationTests
             VerticalSlug = "clarivolt",
             ServiceName = "claims-web",
             ServiceType = ServiceType.Monolithic,
+        AngularAuth = TestTenancy.AngularAuth,
             ComponentPrefix = "CLV",
             CloudProvider = "AWS",
             UiTargets = ["web"],

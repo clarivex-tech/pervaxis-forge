@@ -1,0 +1,59 @@
+{{ if model.web_admin_layout }}
+import { TestBed } from '@angular/core/testing';
+
+import { ChatApiService } from './chat-api.service';
+import { ChatLauncherComponent } from './chat-launcher.component';
+
+describe('Pervaxis chat launcher preview', () => {
+  const getConfig = jasmine.createSpy('getConfig');
+
+  beforeEach(async () => {
+    getConfig.calls.reset();
+    await TestBed.configureTestingModule({
+      imports: [ChatLauncherComponent],
+      providers: [{ provide: ChatApiService, useValue: { getConfig } }],
+    }).compileComponents();
+  });
+
+  it('shows a local launcher in development without calling the backend', () => {
+    const fixture = TestBed.createComponent(ChatLauncherComponent);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.chat-launcher')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[role="dialog"]')).toBeNull();
+    expect(getConfig).not.toHaveBeenCalled();
+  });
+
+  it('opens the chat window on demand', () => {
+    const fixture = TestBed.createComponent(ChatLauncherComponent);
+    fixture.detectChanges();
+
+    fixture.nativeElement.querySelector('.chat-launcher')?.click();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('[role="dialog"]')).not.toBeNull();
+  });
+
+  it('supports expanded, maximized, minimized, and closed display modes', () => {
+    const fixture = TestBed.createComponent(ChatLauncherComponent);
+    fixture.detectChanges();
+    const launcher = fixture.componentInstance;
+
+    launcher.open();
+    expect(launcher.displayMode()).toBe('expanded');
+    expect(launcher.panelMounted()).toBeTrue();
+
+    launcher.toggleMaximize();
+    expect(launcher.displayMode()).toBe('maximized');
+
+    launcher.minimize();
+    expect(launcher.displayMode()).toBe('closed');
+    expect(launcher.panelMounted()).toBeTrue();
+
+    launcher.open();
+    launcher.close();
+    expect(launcher.displayMode()).toBe('closed');
+    expect(launcher.panelMounted()).toBeFalse();
+  });
+});
+{{ end }}

@@ -1,0 +1,63 @@
+{{ if model.manifest.tenant_ready && model.cloud_provider == "AWS" }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ ************************************************************************
+ */
+
+using Moq;
+using Pervaxis.Core.Abstractions.Usage;
+using {{ model.names.namespace }}.Domains.Chat.Services;
+using Xunit;
+
+namespace {{ model.names.test_project_name }}.Domains.Chat;
+
+public sealed class GenesisChatUsageLedgerTests
+{
+    [Fact]
+    public async Task ReserveAsync_MapsGenesisLimitFailureToChatLimitFailure()
+    {
+        var ledger = new Mock<ITenantUsageLedger>(MockBehavior.Strict);
+        ledger.Setup(value => value.ReserveAsync(
+                "ai.chat.tokens",
+                1,
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new UsageLimitExceededException("limit reached"));
+        var adapter = new GenesisChatUsageLedger(ledger.Object);
+
+        await Assert.ThrowsAsync<ChatUsageLimitExceededException>(() =>
+            adapter.ReserveAsync("ai.chat.tokens", 1, CancellationToken.None));
+
+        ledger.VerifyAll();
+    }
+
+    [Fact]
+    public async Task CommitAndRelease_ForwardTheOriginalReservationToGenesis()
+    {
+        var reservationId = Guid.NewGuid();
+        var expiresAt = DateTimeOffset.UtcNow.AddMinutes(15);
+        var reservation = new ChatUsageReservation(reservationId, "ai.chat.tokens", 100, expiresAt);
+        var genesisReservation = new UsageReservation(reservationId, "ai.chat.tokens", 100, expiresAt);
+        var ledger = new Mock<ITenantUsageLedger>(MockBehavior.Strict);
+        ledger.Setup(value => value.CommitAsync(genesisReservation, 40, It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        ledger.Setup(value => value.ReleaseAsync(genesisReservation, It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        var adapter = new GenesisChatUsageLedger(ledger.Object);
+
+        await adapter.CommitAsync(reservation, 40, CancellationToken.None);
+        await adapter.ReleaseAsync(reservation, CancellationToken.None);
+
+        ledger.VerifyAll();
+    }
+}
+{{ end }}

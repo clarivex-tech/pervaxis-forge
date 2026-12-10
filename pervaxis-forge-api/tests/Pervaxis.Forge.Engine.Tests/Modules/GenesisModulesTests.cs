@@ -7,11 +7,19 @@ namespace Pervaxis.Forge.Engine.Tests.Modules;
 public class GenesisModulesTests
 {
     [Fact]
+    public void Frappe_UsesItsPublishedConnectorPackage()
+    {
+        GenesisModules.GetPackageName("frappe", "AWS").Should().Be("Pervaxis.Genesis.Integrations.Frappe");
+        GenesisModules.GetDiExtensionName("frappe", "AWS").Should().Be("AddGenesisFrappe");
+        GenesisModules.UsesGenesisSection("frappe").Should().BeFalse();
+    }
+
+    [Fact]
     public void GetAll_ReturnsEightCloudAgnosticModules()
     {
         var modules = GenesisModules.GetAll();
 
-        modules.Should().HaveCount(13);
+        modules.Should().HaveCount(15);
         modules.Select(module => module.DisplayName).Should().BeEquivalentTo(new[]
         {
             "Caching",
@@ -27,6 +35,8 @@ public class GenesisModulesTests
             "TransactionalLogging",
             "FeatureFlags",
             "Sanitization",
+            "Entitlements",
+            "Frappe",
         });
     }
 

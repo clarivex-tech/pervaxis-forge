@@ -46,6 +46,14 @@ public sealed class ScribanTemplateEngine : ITemplateEngine
             ["AngularMfeRoutePath"] = model.DerivedNames.AngularMfeRoutePath,
             ["model"] = new Scriban.Runtime.ScriptObject
             {
+                ["token_region"] = model.Manifest.TokenEnrichment?.Region,
+                ["workspace_tasks_enabled"] = model.WorkspaceTasksEnabled,
+                ["entitlements_enabled"] = model.EntitlementsEnabled,
+                ["entitlements_screen_enabled"] = model.EntitlementsScreenEnabled,
+                ["token_user_pool_id"] = model.Manifest.TokenEnrichment?.UserPoolId,
+                ["angular_cognito_enabled"] = model.AngularCognitoEnabled,
+                ["angular_auth_configured"] = model.Manifest.AngularAuth is not null,
+                ["angular_app_config_json"] = model.Manifest.AngularAuth is not null ? model.AngularAppConfigJson : string.Empty,
                 ["manifest"] = new Scriban.Runtime.ScriptObject
                 {
                     ["product"] = model.Manifest.Product,
@@ -126,6 +134,29 @@ public sealed class ScribanTemplateEngine : ITemplateEngine
                             ["scheme"] = cognito.AllowApiKey ? "Both" : "Bearer",
                         }
                         : null,
+                    ["entitlements"] = model.Manifest.Entitlements is { } entitlements
+                        ? new Scriban.Runtime.ScriptObject
+                        {
+                            ["modules"] = entitlements.Modules.Select(module => new Scriban.Runtime.ScriptObject
+                            {
+                                ["key"] = module.Key,
+                                ["display_name"] = module.DisplayName,
+                            }).ToList(),
+                            ["features"] = entitlements.Features.Select(feature => new Scriban.Runtime.ScriptObject
+                            {
+                                ["key"] = feature.Key,
+                                ["module_key"] = feature.ModuleKey,
+                                ["display_name"] = feature.DisplayName,
+                            }).ToList(),
+                        }
+                        : null,
+                    ["frappe"] = model.Manifest.Frappe is { } frappe
+                        ? new Scriban.Runtime.ScriptObject
+                        {
+                            ["cloud_url"] = frappe.CloudUrl,
+                            ["secret_arn"] = frappe.SecretArn,
+                        }
+                        : null,
                     ["database"] = model.Manifest.Database is { } db
                         ? new Scriban.Runtime.ScriptObject
                         {
@@ -136,7 +167,12 @@ public sealed class ScribanTemplateEngine : ITemplateEngine
                         }
                         : null,
                     ["has_messaging"] = model.Manifest.Queue is not null,
+                    ["usage_table_name"] = model.Manifest.UsageTableName,
                 },
+                // Keep the web shell opt-in to web-only monoliths; combined/native output retains its baseline.
+                ["web_admin_layout"] = model.Manifest.ServiceType == Pervaxis.Forge.Engine.Manifest.ServiceType.Monolithic
+                    && model.Manifest.GetEffectiveUiTargets().SequenceEqual(["web"]),
+                ["effective_ui_targets"] = model.Manifest.GetEffectiveUiTargets().ToList(),
                 ["cloud_provider"] = model.CloudProvider,
                 ["current_year"] = model.CurrentYear,
                 ["current_month"] = DateTime.UtcNow.ToString("MM"),

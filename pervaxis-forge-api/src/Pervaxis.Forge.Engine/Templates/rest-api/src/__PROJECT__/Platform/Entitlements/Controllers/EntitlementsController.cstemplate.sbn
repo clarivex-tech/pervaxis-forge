@@ -1,0 +1,99 @@
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+
+ */
+
+{{ if model.entitlements_enabled }}
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Pervaxis.Core.Abstractions.MultiTenancy;
+using Pervaxis.Genesis.Entitlements;
+using {{ model.names.namespace }}.Platform.Infrastructure.Extensions;
+
+namespace {{ model.names.namespace }}.Platform.Entitlements.Controllers;
+
+/// <summary>Body of the entitlement switch endpoints.</summary>
+public sealed record EntitlementSwitchRequest(bool Enabled);
+
+/// <summary>
+/// Tenant admin: the feature catalog for the product, and grants of features to roles inside the caller's tenant.
+/// Platform code; see DeveloperReference/Entitlements.md.
+/// </summary>
+/// <remarks>
+/// <list type="bullet">
+/// <item>Requires the <c>AdminOnly</c> policy (the configured admin group).</item>
+/// <item>Works only inside the caller's tenant. A tenant admin cannot change another tenant's grants.</item>
+/// <item>A feature can be granted only when its module is on for the tenant (set by a platform admin).</item>
+/// </list>
+/// </remarks>
+[ApiController]
+[Route("api/v1/entitlements")]
+[Authorize(Policy = AuthorizationPolicyExtensions.AdminOnlyPolicy)]
+public sealed class EntitlementsController : ControllerBase
+{
+    private readonly IEntitlementService _entitlements;
+    private readonly EntitlementCatalog _catalog;
+    private readonly ITenantContext _tenant;
+
+    public EntitlementsController(IEntitlementService entitlements, EntitlementCatalog catalog, ITenantContext tenant)
+    {
+        _entitlements = entitlements;
+        _catalog = catalog;
+        _tenant = tenant;
+    }
+
+    [HttpGet("catalog")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public IActionResult GetCatalog()
+        => Ok(new { modules = _catalog.Modules, features = _catalog.Features });
+
+    [HttpGet]
+    [ProducesResponseType(typeof(TenantEntitlements), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> GetAsync(CancellationToken cancellationToken)
+    {
+        if (!_tenant.IsResolved || !Guid.TryParse(_tenant.TenantId.Value, out var tenantId))
+            return Problem(detail: "A tenant is required.", statusCode: StatusCodes.Status400BadRequest);
+
+        return Ok(await _entitlements.GetTenantEntitlementsAsync(tenantId, cancellationToken));
+    }
+
+    [HttpPut("roles/{roleName}/features/{featureKey}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> SetRoleFeatureAsync(
+        string roleName,
+        string featureKey,
+        [FromBody] EntitlementSwitchRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!_tenant.IsResolved || !Guid.TryParse(_tenant.TenantId.Value, out var tenantId))
+            return Problem(detail: "A tenant is required.", statusCode: StatusCodes.Status400BadRequest);
+
+        try
+        {
+            await _entitlements.SetRoleFeatureAsync(tenantId, roleName, featureKey, request.Enabled, cancellationToken);
+        }
+        catch (ArgumentException exception)
+        {
+            return Problem(detail: exception.Message, statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        return NoContent();
+    }
+}
+{{ end }}

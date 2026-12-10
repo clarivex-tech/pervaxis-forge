@@ -1,0 +1,95 @@
+/**
+ * Onboarding inputs (spec R1). Every name and tag is built only from these validated values (R3.6).
+ */
+
+export const ENVIRONMENTS = ['dev', 'stage', 'prod'] as const;
+export type EnvironmentName = (typeof ENVIRONMENTS)[number];
+
+export interface OnboardingInputs {
+  /** The AWS account that holds exactly this domain and environment (decision D1). */
+  readonly account: string;
+  readonly region: string;
+  /** Lowercase domain slug, for example `loanlytic`. */
+  readonly domain: string;
+  readonly environment: EnvironmentName;
+  /** Owner email, used for the owner tag. */
+  readonly owner: string;
+  readonly costCenter: string;
+}
+
+/** The CDK context keys the inputs are read from, for example `-c domain=loanlytic`. */
+export const INPUT_KEYS = ['account', 'region', 'domain', 'environment', 'owner', 'costCenter'] as const;
+export type InputKey = (typeof INPUT_KEYS)[number];
+
+export const DEFAULT_REGION = 'us-east-1';
+
+/** Raised when one or more inputs are invalid. Lists every problem, not only the first. */
+export class InputValidationError extends Error {
+  readonly problems: readonly string[];
+
+  constructor(problems: readonly string[]) {
+    super(`Invalid onboarding inputs:\n- ${problems.join('\n- ')}`);
+    this.name = 'InputValidationError';
+    this.problems = problems;
+  }
+}
+
+const ACCOUNT = /^\d{12}$/;
+const REGION = /^[a-z]{2}(-[a-z]+)+-\d$/;
+// 3–30 characters: starts with a letter, ends with a letter or digit, no consecutive hyphens.
+const DOMAIN = /^[a-z](?!.*--)[a-z0-9-]{1,28}[a-z0-9]$/;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Characters allowed in AWS tag values that are also safe in names.
+const COST_CENTER = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/;
+
+/**
+ * Validates raw input values. `read` returns the raw value for a key, for example from CDK context.
+ * Region defaults to `us-east-1`; every other input is required.
+ */
+export function parseInputs(read: (key: InputKey) => unknown): OnboardingInputs {
+  const problems: string[] = [];
+  const text = (key: InputKey): string => {
+    const value = read(key);
+    return typeof value === 'string' ? value.trim() : '';
+  };
+
+  const account = text('account');
+  const region = text('region') || DEFAULT_REGION;
+  const domain = text('domain');
+  const environment = text('environment');
+  const owner = text('owner');
+  const costCenter = text('costCenter');
+
+  if (!ACCOUNT.test(account)) {
+    problems.push(`account must be a 12-digit AWS account ID (got "${account}").`);
+  }
+  if (!REGION.test(region)) {
+    problems.push(`region must be an AWS region such as us-east-1 (got "${region}").`);
+  }
+  if (!DOMAIN.test(domain)) {
+    problems.push(
+      `domain must be 3–30 lowercase letters, digits or single hyphens, starting with a letter (got "${domain}").`,
+    );
+  }
+  if (!isEnvironment(environment)) {
+    problems.push(`environment must be one of ${ENVIRONMENTS.join(', ')} (got "${environment}").`);
+  }
+  if (owner.length > 254 || !EMAIL.test(owner)) {
+    problems.push(`owner must be an email address (got "${owner}").`);
+  }
+  if (!COST_CENTER.test(costCenter)) {
+    problems.push(
+      `costCenter must be 1–32 letters, digits, hyphens or underscores, starting with a letter or digit (got "${costCenter}").`,
+    );
+  }
+
+  if (problems.length > 0 || !isEnvironment(environment)) {
+    throw new InputValidationError(problems);
+  }
+
+  return { account, region, domain, environment, owner, costCenter };
+}
+
+function isEnvironment(value: string): value is EnvironmentName {
+  return (ENVIRONMENTS as readonly string[]).includes(value);
+}

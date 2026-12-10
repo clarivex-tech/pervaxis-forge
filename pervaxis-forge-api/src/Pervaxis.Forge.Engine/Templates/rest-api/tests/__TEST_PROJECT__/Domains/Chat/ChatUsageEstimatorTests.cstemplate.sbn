@@ -1,0 +1,112 @@
+{{ if model.manifest.tenant_ready }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ ************************************************************************
+ */
+
+using {{ model.names.namespace }}.Domains.Chat.Services;
+using Xunit;
+
+namespace {{ model.names.test_project_name }}.Domains.Chat;
+
+public sealed class ChatUsageEstimatorTests
+{
+    [Fact]
+    public void EstimateReservedTokens_IncludesAllModelInputFields()
+    {
+        var request = new ChatModelRequest("conversation-1", "question", [], []);
+        var baseline = ChatUsageEstimator.EstimateReservedTokens(request, 512);
+
+        var withSystemPrompt = ChatUsageEstimator.EstimateReservedTokens(
+            request with { SystemPrompt = new string('s', 120) },
+            512);
+        var withHistory = ChatUsageEstimator.EstimateReservedTokens(
+            request with { History = [new ChatMessage("assistant", new string('h', 120))] },
+            512);
+        var withToolSchema = ChatUsageEstimator.EstimateReservedTokens(
+            request with
+            {
+                Tools =
+                [
+                    new ChatToolDefinition(
+                        "lookup",
+                        "Find a record",
+                        new Dictionary<string, object?> { ["filter"] = new string('t', 120) }),
+                ],
+            },
+            512);
+        var withKnowledge = ChatUsageEstimator.EstimateReservedTokens(
+            request with
+            {
+                KnowledgePassages = [new KnowledgePassage(new string('k', 120), "source", 0.9)],
+            },
+            512);
+
+        Assert.True(withSystemPrompt > baseline);
+        Assert.True(withHistory > baseline);
+        Assert.True(withToolSchema > baseline);
+        Assert.True(withKnowledge > baseline);
+    }
+
+    [Theory]
+    // Measured with Bedrock (Amazon Nova Micro, tools offered): the plain character estimate fell short of the real
+    // input by up to 335 tokens per call. Each case is (message, history text size).
+    [InlineData("Hi", 0)]
+    [InlineData("List my tasks", 400)]
+    [InlineData("Show me details of my first task", 1200)]
+    public void EstimateReservedTokens_CoversTheMeasuredProviderOverhead(string message, int historySize)
+    {
+        const int maxOutputTokens = 512;
+        const int largestMeasuredShortfall = 335;
+        var request = new ChatModelRequest(
+            "conversation-1",
+            message,
+            [new ChatToolDefinition("lookup", "Find a record", new Dictionary<string, object?> { ["type"] = "object" })],
+            historySize == 0 ? [] : [new ChatMessage("tool", new string('r', historySize), "id-1")])
+        {
+            SystemPrompt = new string('s', 900),
+        };
+        var plainCharacterEstimate = (System.Text.Json.JsonSerializer.Serialize(new
+        {
+            request.SystemPrompt, request.Message, request.History, request.Tools, request.KnowledgePassages,
+        }).Length + 3) / 4;
+
+        var reservedInput = ChatUsageEstimator.EstimateReservedTokens(request, maxOutputTokens) - maxOutputTokens;
+
+        Assert.True(
+            reservedInput >= plainCharacterEstimate + largestMeasuredShortfall,
+            $"Reserved input {reservedInput} must cover the character estimate {plainCharacterEstimate} plus {largestMeasuredShortfall}.");
+    }
+
+    [Fact]
+    public void EstimateReservedTokens_AlwaysIncludesThePerCallOverhead()
+    {
+        var request = new ChatModelRequest("conversation-1", "x", [], []);
+
+        var reservedInput = ChatUsageEstimator.EstimateReservedTokens(request, 1) - 1;
+
+        Assert.True(reservedInput > ChatUsageEstimator.PerCallOverheadTokens);
+    }
+
+    [Fact]
+    public void EstimateReservedTokens_AddsTheOutputCap()
+    {
+        var request = new ChatModelRequest("conversation-1", "question", [], []);
+
+        var withLargerOutputCap = ChatUsageEstimator.EstimateReservedTokens(request, 600);
+        var withSmallerOutputCap = ChatUsageEstimator.EstimateReservedTokens(request, 500);
+
+        Assert.Equal(100, withLargerOutputCap - withSmallerOutputCap);
+    }
+}
+{{ end }}

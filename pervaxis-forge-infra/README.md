@@ -1,0 +1,110 @@
+# Press Infra
+
+Creates the default AWS resources a Pervaxis domain and environment need, and publishes their IDs to SSM Parameter
+Store so Forge can generate prints that work without manual setup. Spec: [`docs/FORGE_PRESS_INFRA_V1_SPEC.md`](../docs/FORGE_PRESS_INFRA_V1_SPEC.md).
+
+**Current scope (first slice):** the chat usage DynamoDB table only. Cognito, the database, the Knowledge Base and
+integrations are added later as separate stacks on the same standards.
+
+One AWS account holds exactly one domain and environment, for example `loanlytic-dev` (spec decision D1).
+
+## What it creates
+
+| Stack | Resource | Name | Published to SSM |
+|---|---|---|---|
+| `PressInfra-<domain>-<env>-Chat` | DynamoDB table (keys `tenantId` / `meterMonth`, on-demand) | `<domain>-<env>-usage` | `/pervaxis/<domain>/<env>/chat/usage-table` |
+
+## Inputs
+
+| Input | Example | Rule |
+|---|---|---|
+| `AccountId` | `123456789012` | 12 digits; the AWS profile must belong to this account |
+| `Region` | `us-east-1` | optional, defaults to `us-east-1` |
+| `Domain` | `loanlytic` | 3–30 lowercase letters, digits or single hyphens, starts with a letter |
+| `Environment` | `dev` | `dev`, `stage` or `prod` |
+| `Owner` | `ops@clarivex.tech` | email address |
+| `CostCenter` | `CLV-LOAN` | 1–32 letters, digits, hyphens or underscores |
+
+## Prerequisites
+
+- Node.js 22 or later, npm and the AWS CLI.
+- An AWS profile for the target account, for example `loanlytic-dev`.
+
+## One-time setup per account
+
+CDK bootstrapping creates a small CDK helper stack (`CDKToolkit`) in the account. Do it once, with approval:
+
+```powershell
+cd pervaxis-forge-infra
+npm ci
+npx cdk bootstrap aws://<account-id>/us-east-1 --profile <profile>
+```
+
+## Deploy
+
+```powershell
+.\scripts\deploy.ps1 -Profile loanlytic-dev -AccountId 123456789012 -Domain loanlytic -Environment dev `
+  -Owner ops@clarivex.tech -CostCenter CLV-LOAN
+```
+
+The script:
+
+1. Stops if the profile belongs to a different account, or the account is not bootstrapped.
+2. Runs the tests and cdk-nag security checks, and stops if any fail.
+3. Shows the changes. If there are none, it stops without deploying.
+4. Asks you to type `DEPLOY`. If a change could replace or delete a data resource, it asks you to type
+   `REPLACE <domain>-<env>` instead.
+5. Deploys and prints the published SSM value. Stack outputs are saved in `outputs/` (not committed).
+
+Check the result:
+
+```powershell
+aws ssm get-parameter --name /pervaxis/loanlytic/dev/chat/usage-table --profile loanlytic-dev
+```
+
+## Standards (apply to every stack)
+
+| Standard | Where | Spec |
+|---|---|---|
+| Inputs validated, all problems reported at once | `lib/config/inputs.ts` | R1 |
+| Names `<domain>-<env>-<purpose>`, stacks `PressInfra-<domain>-<env>-<Area>` | `lib/config/naming.ts` | R3.1, R3.3 |
+| Standard tags on every resource, applied once per stack | `lib/config/tags.ts` | R3.2–R3.6 |
+| Data resources tagged `pervaxis:data-classification` | `classifyData(...)` | R3.5 |
+| Data resources retained when a stack is deleted | each stack | R5.1 |
+| Deletion and termination protection per environment | `lib/config/settings.ts` | R5.2 |
+| Published values only under `/pervaxis/`, never secret values | `lib/constructs/published-parameter.ts` | R7 |
+| cdk-nag (AWS Solutions rules): any finding fails the build | `lib/press-infra.ts`, `test/nag.test.ts` | R11.2 |
+| Every resource type must be classified taggable or not | `test/tags.test.ts` | R3.7 |
+
+### Environment settings
+
+| Setting | dev | stage | prod |
+|---|---|---|---|
+| Usage table deletion protection | off | on | on |
+| Stack termination protection | off | off | on |
+| Point-in-time recovery | on | on | on |
+
+### Resources AWS does not allow to be tagged
+
+| Resource type | Note |
+|---|---|
+| `AWS::CDK::Metadata` | CDK version reporting only |
+
+## Tests
+
+```powershell
+npm test
+```
+
+Runs the TypeScript build, then the tests in `test/`: input validation and naming, the chat stack's settings per
+environment, tags on every resource, and cdk-nag. `npm run synth` needs the inputs as context, for example
+`npm run synth -- -c account=123456789012 -c domain=loanlytic -c environment=dev -c owner=ops@clarivex.tech -c costCenter=CLV-LOAN`.
+
+## Adding a stack
+
+1. Add the area to `STACK_AREAS` in `lib/config/naming.ts`.
+2. Create the stack in `lib/stacks/`, using `resourceName`, `parameterPath`, `PublishedParameter` and the environment
+   settings. Call `classifyData` on data resources and use `RemovalPolicy.RETAIN` for them.
+3. Create it in `buildPressInfra` (`lib/press-infra.ts`) and call `applyStandardTags`.
+4. Add each new resource type to `TAGGABLE` or `NOT_TAGGABLE` in `test/tags.test.ts` (and to the table above).
+5. Add a test file for the stack. Fix cdk-nag findings; suppress one only with `NagSuppressions` and a written reason.

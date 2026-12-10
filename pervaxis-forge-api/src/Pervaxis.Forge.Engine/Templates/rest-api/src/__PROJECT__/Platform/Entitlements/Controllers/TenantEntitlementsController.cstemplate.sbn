@@ -1,0 +1,78 @@
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+
+ */
+
+{{ if model.entitlements_enabled }}
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Pervaxis.Core.MultiTenancy;
+using Pervaxis.Genesis.Entitlements;
+using {{ model.names.namespace }}.Platform.Infrastructure.Extensions;
+
+namespace {{ model.names.namespace }}.Platform.Entitlements.Controllers;
+
+/// <summary>
+/// Platform admin: reads a tenant's entitlements and turns a module on or off for that tenant.
+/// Platform code; see DeveloperReference/Entitlements.md.
+/// </summary>
+/// <remarks>
+/// <list type="bullet">
+/// <item>Requires the <c>PlatformAdmin</c> policy. API keys cannot call it.</item>
+/// <item>Tenant-exempt: it works across tenants, like tenant management.</item>
+/// </list>
+/// </remarks>
+[ApiController]
+[Route("api/v1/tenants/{tenantId:guid}/entitlements")]
+[TenantExempt]
+[Authorize(Policy = AuthorizationPolicyExtensions.PlatformAdminPolicy)]
+public sealed class TenantEntitlementsController : ControllerBase
+{
+    private readonly IEntitlementService _entitlements;
+
+    public TenantEntitlementsController(IEntitlementService entitlements)
+    {
+        _entitlements = entitlements;
+    }
+
+    [HttpGet]
+    [ProducesResponseType(typeof(TenantEntitlements), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetAsync(Guid tenantId, CancellationToken cancellationToken)
+        => Ok(await _entitlements.GetTenantEntitlementsAsync(tenantId, cancellationToken));
+
+    [HttpPut("modules/{moduleKey}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> SetModuleAsync(
+        Guid tenantId,
+        string moduleKey,
+        [FromBody] EntitlementSwitchRequest request,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _entitlements.SetModuleEnabledAsync(tenantId, moduleKey, request.Enabled, cancellationToken);
+        }
+        catch (ArgumentException exception)
+        {
+            return Problem(detail: exception.Message, statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        return NoContent();
+    }
+}
+{{ end }}

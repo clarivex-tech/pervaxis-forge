@@ -8,6 +8,82 @@
 
 ---
 
+## 2026-12-03 — Agent B usage safety verification
+
+**Branch:** `feature/chat-usage-safety-gates`, created from `origin/develop` at `f128873`. The worktree is `pervaxis-forge.worktrees/chat-usage-safety-gates`; Agent A's `feature/chat-domain-api-readonly` worktree and `Domains/Chat/Tools` files are untouched.
+
+Verified Genesis Usage AWS 4.0.7 against a uniquely named disposable table in the Pervaxis non-production account. Two concurrent 60-unit reservations against a 100-unit limit produced exactly one success and one limit rejection. Committing 40 from a 100-unit hold resulted in `used = 40`, `reserved = 0`; releasing a second hold preserved those values; the reclaimer freed one expired hold. The probe table was deleted and verified absent. The shared `pervaxis-tenant-usage` table was not written. No Bedrock call was made.
+
+Changed `ChatUsageEstimator` to estimate from the same `ChatModelRequest` passed to the model, including system prompt, message, history, tool schemas, and knowledge passages when present. The controller currently populates only message; history, tools, system prompt, and passages remain empty/not passed pending their respective gates. A model response with usage greater than its reservation now returns no answer and leaves the hold for reclamation rather than releasing it immediately.
+
+Added generated tests for each model-input field, output cap accounting, and Genesis commit/release forwarding. The rendered AWS print build and focused generated Chat usage tests pass; both `ChatAssistantGenerationTests` pass. The test harness uses `--no-restore` for the nested generated test run after the first local attempt stalled during nested restore. `git diff --check` passes.
+
+Remaining gates: observe the hosted timer in the target runtime; validate the character estimate against the selected model; implement durable fail-closed audit and confirm storage/idempotency before writes; run tool/prompt-injection tests and poisoned-KB tests before those inputs reach a live model; complete SSE/Guardrail A0 verification. A scratch restore reported low-severity `NU1901` for transitive `AWSSDK.Core` 4.0.0; no package change was made.
+
+---
+
+## 2026-12-03 — Genesis Usage 4.0.7 and Chat ledger gates
+
+**Branch:** `feature/chat-assistant-angular-monolith` (the local Phase I worktree branch).
+
+Updated generated tenant-ready AWS REST prints to pin `Pervaxis.Genesis.Usage.AWS` 4.0.7 and register `DynamoDbUsageHoldReclaimer` as a hosted background service. The schedule defaults to five minutes and can be configured through `Usage:ReclamationIntervalSeconds`; invalid non-positive values fail startup.
+
+Added a Chat-owned usage-ledger adapter over Genesis, and wired reserve-before-work, commit-before-response, and release-on-retrieval/model-failure behavior into the stub chat route. The approved policy is `ceil(message characters / 4) + 512` reserved output tokens, with a 100,000-token monthly default; zero blocks chat. Generated tests cover reserve sizing, quota rejection against an injected bypass prompt, ledger outage, release, zero-limit blocking, and commit failure without returning unaccounted output. The estimate currently covers only the user message; it must include system instructions, history, tools, and KB passages before Bedrock is connected.
+
+Added `docs/CHAT_ASSISTANT_EVENT_CONTRACT.md` for text and confirmation SSE events and updated the A0 report. The generated tenant-ready AWS print built successfully; all six `ChatUsageControllerTests` and the Genesis limit-exception adapter test passed. No live AWS/DynamoDB operation was run; Bedrock remains stubbed. Poisoned-KB tests are still required after passages become model input. UI commit/PR remains pending the user's print review.
+
+---
+
+## 2026-12-02 — Generated chat UI in Shell and Ionic prints
+
+**Branch:** `feature/chat-assistant-phase1-part1`. Commit and PR to `develop` are authorized.
+
+Added a lazy-loaded Deep Chat launcher and streaming panel to generated Angular Shell prints, and a guarded, text-only `/chat` page to generated Ionic prints. Both use the generated authenticated chat config/messages endpoints and SSE text response; the Angular Shell reuses a shared access-token helper in its interceptor and chat service. The Ionic app TypeScript config now excludes spec files from the production build, with a generation assertion covering that behavior.
+
+Verification: all 13 `AngularGenerationTests` passed. The generated Angular Shell production build passed after `npm install --legacy-peer-deps`; ordinary install encounters an existing Nx/Angular peer conflict (`@nx/angular` 21.6.11 vs. `ng-packagr` 21.2.7). The generated Ionic production build passed normally, with an initial-bundle budget warning (685.76 kB vs. 500 kB). `git diff --check` passed.
+
+Confirmation cards remain out of scope until the backend exposes a confirmation event contract. The backend still emits stubbed text; no live Bedrock/Knowledge Base calls or AWS operations were made. Live-model/A0 gates are unchanged.
+
+---
+
+## 2026-12-02 — Genesis usage reclamation release gate
+
+The Genesis abandoned-usage reclaimer is merged, per user confirmation, but Forge still references `Pervaxis.Genesis.Usage.AWS` 4.0.5. The NuGet flat-container index did not list 4.0.6 when checked. Version 4.0.5 does not include the merged job, so the abandoned-hold blocker remains for Forge.
+
+**Next when 4.0.6 is published:** update the generated package version, register the reclaimer on a timer using the released API, and add/verify tests for scheduled cleanup and failure behavior. Keep live Bedrock calls blocked until that integration and remaining A0 checks pass. No code change or AWS probe was made for this correction.
+
+---
+
+## 2026-12-02 — Genesis Usage AWS 4.0.5 host wiring
+
+**Branch:** `feature/chat-assistant-phase1-part1`. No commit or push had been made when this entry was recorded.
+
+Added `Pervaxis.Genesis.Usage.AWS` 4.0.5 to generated tenant-ready AWS REST prints using central package management. The generated host registers the DynamoDB client and calls `AddGenesisDynamoDbUsage` with the `Usage` configuration section. Generated settings provide table `pervaxis-tenant-usage` and a positive `ai.chat.tokens` monthly limit of 1. Core dependencies are pinned to 1.9.0 for this provider; generated service projects do not directly reference `Pervaxis.Core.Abstractions`.
+
+Extended generation tests to verify the generated JSON, package/version selection, host registration, and absence of the direct Core Abstractions reference. Both focused generation tests passed, including a build of the rendered print. Updated the A0 report: the Genesis concurrency probe passed, but abandoned reservation reclamation remains a hard gate. No model or Knowledge Base integration was added; generated chat remains stub-only. No AWS usage probe was rerun.
+
+---
+
+## 2026-11-20 — Workspace PostgreSQL provider casing
+
+**Branch:** `feature/api-workspace-provider-casing`, isolated from fetched develop `867cae6`. Documentation work remains on its separate branch. No commit/push authorized.
+
+Corrected the Workspace eligibility gate and explicit-selection validation to compare PostgreSQL provider names ordinally without case sensitivity. Existing API mapping retains its input and the print's manifest/provenance format is unchanged. Added a production GenerationRequest -> GenerationService -> ZIP regression for wizard `PostgreSQL` and lowercase input, verifying module, migration/designer, model snapshot and domain tests. Engine tests cover default inclusion, explicit inclusion and opt-out for lowercase/mixed/uppercase providers; rendered build/copy tests now use wizard casing.
+
+The new API regression reproduced the defect before the fix (mixed-case missing, lowercase present). Final full solution verification passed: 167 Engine tests and 95 API tests, no failures/skips. This includes rendered source/copy tests using wizard casing, explicit opt-out, migration-model checks and architecture boundaries. Downloaded-print repair remains stopped; this task makes no Downloads, live DB, cloud or UI changes.
+
+---
+
+## 2026-11-19 — Generated REST local startup documentation
+
+**Branch:** `feature/api-local-startup-docs`, isolated from fetched `origin/develop` at `867cae6`. No commit/push requested.
+
+Added a generated PowerShell local development guide and README links. It renders exact project paths, Development/AWS settings, PostgreSQL runtime SecretId and CA configuration, opt-in Cognito provisioning prerequisites, CORS/readiness/UI port pairing, and separate runtime versus migration credentials. It distinguishes generator LocalMode from generated API startup and preserves existing application migration history without baseline resets. Corrected the database guide's EF-tool assumptions and clarified that the design-time factory does not resolve runtime Secrets Manager credentials or the root-certificate option.
+
+Verification completed on 2026-11-20: all 162 Engine tests passed, no failures/skips. Documentation checks cover supported default/minimal REST variants, local links, configuration keys and actual restore/build commands in disposable rendered prints; the full suite includes rendered tests, copy-module portability, architecture and migration-model checks. No credentialed API startup, AWS/DB operations, UI implementation or Downloads changes. Current generator rejects legacy/no-database REST manifests; verification follows its supported tenant-ready contract. The provider-casing correction is isolated on feature/api-workspace-provider-casing.
+
+---
+
 ## 2026-05-14 — Phase 3: generation endpoints + GitHub integration
 
 **Branch:** `feature/phase3-generation-github` → PR targeting `develop`

@@ -1,4 +1,5 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
+﻿<Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup>  <UserSecretsId>84b4de92-2a66-4514-ac2d-0ede2d282879</UserSecretsId>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Pervaxis.Forge.Engine\Pervaxis.Forge.Engine.csproj" />
     <PackageReference Include="Amazon.AspNetCore.DataProtection.SSM" Version="*" />
@@ -12,6 +13,8 @@
     </PackageReference>
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.*" />
     <PackageReference Include="AWSSDK.SecurityToken" Version="*" />
+    <!-- Reads Press Infra values from SSM Parameter Store in vertical accounts. -->
+    <PackageReference Include="AWSSDK.SimpleSystemsManagement" Version="*" />
     <PackageReference Include="AWSSDK.Extensions.NETCore.Setup" Version="4.0.*" />
     <PackageReference Include="AWSSDK.ElastiCache" Version="*" />
     <PackageReference Include="AWSSDK.RDS" Version="*" />

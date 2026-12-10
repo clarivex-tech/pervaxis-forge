@@ -25,6 +25,12 @@ export const appRoutes: Routes = [
     loadComponent: () =>
       import('./features/home/home.component').then((m) => m.HomeComponent),
   },
+  {
+    path: 'chat',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/chat/chat-page.component').then((m) => m.ChatPageComponent),
+  },
 
   // --- VERTICAL: Add your feature routes here ---
 

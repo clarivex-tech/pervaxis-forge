@@ -36,17 +36,56 @@ public sealed class GenerationService : IGenerationService
     private readonly IVerticalService verticalService;
     private readonly PrintGenerator printGenerator;
     private readonly IGitHubService gitHubService;
+    private readonly IPressInfraStatusService? pressInfraStatusService;
 
     public GenerationService(
         ForgeDbContext db,
         IVerticalService verticalService,
         PrintGenerator printGenerator,
-        IGitHubService gitHubService)
+        IGitHubService gitHubService,
+        IPressInfraStatusService? pressInfraStatusService = null)
     {
         this.db = db;
         this.verticalService = verticalService;
         this.printGenerator = printGenerator;
         this.gitHubService = gitHubService;
+        this.pressInfraStatusService = pressInfraStatusService;
+    }
+
+    /// <summary>
+    /// Applies the Press Infra values of the requested environment to the manifest (spec R10). Returns the manifest
+    /// unchanged when no environment is requested.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">A required Press Infra value is missing or cannot be read.</exception>
+    private async Task<ForgeManifest> ApplyPressInfraAsync(GenerationRequest request, ForgeManifest manifest, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.PressInfraEnvironment))
+            return manifest;
+        if (manifest.ServiceType != ServiceType.RestApi)
+            throw new InvalidOperationException("Press Infra values apply only to REST API prints.");
+        if (pressInfraStatusService is null)
+            throw new InvalidOperationException("Press Infra is not available in this Forge instance.");
+
+        PressInfraStatusResponse? status;
+        try
+        {
+            status = await pressInfraStatusService.GetStatusAsync(request.VerticalSlug, request.PressInfraEnvironment, ct);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new InvalidOperationException(ex.Message, ex);
+        }
+
+        if (status is null)
+            throw new KeyNotFoundException($"Vertical '{request.VerticalSlug}' not found or inactive");
+        if (status.Status != PressInfraStatus.Onboarded || string.IsNullOrWhiteSpace(status.UsageTableName))
+        {
+            throw new InvalidOperationException(
+                $"Press Infra values for {status.Domain} ({status.Environment}) are not available: " +
+                (status.Message ?? $"/pervaxis/{status.Domain}/{status.Environment}/{PressInfraStatusService.UsageTableSegment} was not found."));
+        }
+
+        return manifest with { UsageTableName = status.UsageTableName };
     }
 
     public async Task<GenerationResult> GenerateAsync(GenerationRequest request, string generatedBy, CancellationToken ct = default)
@@ -55,7 +94,7 @@ public sealed class GenerationService : IGenerationService
         if (vertical == null)
             throw new KeyNotFoundException($"Vertical '{request.VerticalSlug}' not found or inactive");
 
-        var manifest = BuildManifest(request, vertical);
+        var manifest = await ApplyPressInfraAsync(request, BuildManifest(request, vertical), ct);
         await EnsureServiceNameAvailableAsync(vertical.Id, manifest.ServiceName, ct);
         var zipBytes = await printGenerator.GenerateAsync(manifest, vertical.CloudProvider, ct);
         var artifacts = BuildArtifacts(manifest, zipBytes, null);
@@ -116,7 +155,7 @@ public sealed class GenerationService : IGenerationService
         if (vertical == null)
             throw new KeyNotFoundException($"Vertical '{request.VerticalSlug}' not found or inactive");
 
-        var manifest = BuildManifest(request, vertical);
+        var manifest = await ApplyPressInfraAsync(request, BuildManifest(request, vertical), ct);
         return await printGenerator.GenerateAsync(manifest, vertical.CloudProvider, ct);
     }
 
@@ -153,7 +192,12 @@ public sealed class GenerationService : IGenerationService
                     BackgroundJobs = serviceSpec.BackgroundJobs,
                     Utilities = serviceSpec.Utilities,
                     MultiTenancy = serviceSpec.MultiTenancy,
-                    Cognito = serviceSpec.Cognito
+                    InitialTenantId = serviceSpec.InitialTenantId,
+                    Cognito = serviceSpec.Cognito,
+                    Entitlements = serviceSpec.Entitlements,
+                    Frappe = serviceSpec.Frappe,
+                    AngularAuth = serviceSpec.AngularAuth,
+                    TokenEnrichment = serviceSpec.TokenEnrichment
                 };
 
                 var manifest = BuildManifest(fullRequest, vertical);
@@ -204,9 +248,23 @@ public sealed class GenerationService : IGenerationService
             throw new KeyNotFoundException($"Vertical '{request.VerticalSlug}' not found or inactive");
 
         var manifest = BuildManifest(request, vertical);
+        string? pressInfraError = null;
+        try
+        {
+            manifest = await ApplyPressInfraAsync(request, manifest, ct);
+        }
+        catch (InvalidOperationException ex)
+        {
+            // Reported with the other validation errors, so the wizard shows one list of problems.
+            pressInfraError = ex.Message;
+        }
 
         var validator = new ManifestValidator();
         var validationResult = validator.Validate(manifest);
+        if (pressInfraError is not null)
+        {
+            validationResult = validationResult with { Errors = [.. validationResult.Errors, pressInfraError] };
+        }
 
         string? @namespace = null;
         string? projectName = null;
@@ -316,6 +374,7 @@ public sealed class GenerationService : IGenerationService
 
     private static ServiceType ParseServiceType(string type) => type.ToLowerInvariant() switch
     {
+        "identitytokenenrichment" => ServiceType.IdentityTokenEnrichment,
         "restapi" => ServiceType.RestApi,
         "angularshell" => ServiceType.AngularShell,
         "angularmfe" => ServiceType.AngularMfe,
@@ -325,7 +384,7 @@ public sealed class GenerationService : IGenerationService
         "grpc" => ServiceType.Grpc,
         "monolithic" => ServiceType.Monolithic,
         "ionic" => ServiceType.Ionic,
-        _ => throw new InvalidOperationException($"Unsupported service type: '{type}'. Valid values: RestApi, AngularShell, AngularMfe, AngularMfeRemote, Monolithic, Ionic, GraphQL, Grpc.")
+        _ => throw new InvalidOperationException($"Unsupported service type: '{type}'. Valid values: RestApi, AngularShell, AngularMfe, AngularMfeRemote, Monolithic, Ionic, GraphQL, Grpc, IdentityTokenEnrichment.")
     };
 
     private static ForgeManifest BuildManifest(GenerationRequest request, VerticalResponse vertical)
@@ -365,8 +424,13 @@ public sealed class GenerationService : IGenerationService
             Validation = request.Validation,
             BackgroundJobs = request.BackgroundJobs,
             Utilities = request.Utilities,
-            MultiTenancy = request.MultiTenancy,
-            Cognito = request.Cognito
+            MultiTenancy = serviceType == ServiceType.RestApi || request.MultiTenancy,
+            InitialTenantId = request.InitialTenantId,
+            Cognito = request.Cognito,
+            Entitlements = request.Entitlements,
+            Frappe = request.Frappe,
+            AngularAuth = request.AngularAuth,
+            TokenEnrichment = request.TokenEnrichment
         };
 
         if (isBackend && request.Database != null)
@@ -381,7 +445,7 @@ public sealed class GenerationService : IGenerationService
             };
         }
 
-        return manifest;
+        return manifest with { UiTargets = manifest.GetEffectiveUiTargets() };
     }
 
     private async Task WriteGenerationLogAsync(Guid verticalId, ForgeManifest manifest, int serviceCount, bool gitHubReposCreated, CancellationToken ct = default)

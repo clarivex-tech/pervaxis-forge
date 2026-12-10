@@ -1,5 +1,6 @@
 import { Component } from '@angular/core';
-import { IonHeader, IonToolbar, IonTitle, IonContent } from '@ionic/angular/standalone';
+import { RouterLink } from '@angular/router';
+import { IonButton, IonHeader, IonToolbar, IonTitle, IonContent } from '@ionic/angular/standalone';
 
 /**
  * VERTICAL: This is your starting point.
@@ -8,7 +9,7 @@ import { IonHeader, IonToolbar, IonTitle, IonContent } from '@ionic/angular/stan
 @Component({
   selector: '{{ model.manifest.component_prefix }}-home',
   standalone: true,
-  imports: [IonHeader, IonToolbar, IonTitle, IonContent],
+  imports: [RouterLink, IonButton, IonHeader, IonToolbar, IonTitle, IonContent],
   template: `
     <ion-header>
       <ion-toolbar>
@@ -18,6 +19,7 @@ import { IonHeader, IonToolbar, IonTitle, IonContent } from '@ionic/angular/stan
     <ion-content class="ion-padding">
       <h1>Welcome to {{ model.manifest.service_name }}</h1>
       <p>This scaffold is ready for your business logic. Start building here.</p>
+      <ion-button routerLink="/chat" expand="block">Open assistant</ion-button>
     </ion-content>
   `,
 })

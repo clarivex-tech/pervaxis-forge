@@ -39,5 +39,17 @@ public record ServiceGenerationSpec
     public BackgroundJobConfig? BackgroundJobs { get; init; }
     public UtilitiesConfig? Utilities { get; init; }
     public bool MultiTenancy { get; init; } = false;
+    /// <summary>Initial tenant identity shared by related REST services. Never used as a request fallback.</summary>
+    public Guid? InitialTenantId { get; init; }
+
     public CognitoConfig? Cognito { get; init; }
+
+    /// <summary>Feature catalog for entitlement switches. Required when the entitlements Genesis module is selected.</summary>
+    public EntitlementsConfig? Entitlements { get; init; }
+
+    /// <summary>Frappe site connection. Required when the frappe Genesis module is selected.</summary>
+    public FrappeConfig? Frappe { get; init; }
+
+    public AngularAuthConfig? AngularAuth { get; init; }
+    public TokenEnrichmentConfig? TokenEnrichment { get; init; }
 }

@@ -32,6 +32,57 @@ namespace Pervaxis.Forge.Api.Tests.Services;
 
 public sealed class GenerationServiceTests
 {
+    [Theory]
+    [InlineData("PostgreSQL")]
+    [InlineData("postgresql")]
+    public async Task GenerateZipAsync_DefaultWorkspaceSelectionIncludesModuleHistoryAndTests(string engine)
+    {
+        await using var fixture = await TestDb.CreateAsync();
+        // Exercise the real request -> BuildManifest -> PrintGenerator path, including wizard casing.
+        var request = CreateRequest("clarivolt", "billing-service") with
+        {
+            Database = new GenerationDatabaseConfig { Engine = engine, Schema = "billing" },
+        };
+        var service = CreateService(fixture.Db);
+        (await service.ValidateAsync(request)).IsValid.Should().BeTrue();
+        var zip = await service.GenerateZipAsync(request);
+        using var archive = new System.IO.Compression.ZipArchive(new MemoryStream(zip));
+        var paths = archive.Entries.Select(entry => entry.FullName).ToArray();
+        paths.Should().Contain("src/Pervaxis.Clv.Billing/Domains/Workspace/WorkspaceModule.cs");
+        paths.Should().Contain("src/Pervaxis.Clv.Billing/Data/Migrations/20261120000000_AddWorkspaceTasks.cs");
+        paths.Should().Contain("src/Pervaxis.Clv.Billing/Data/Migrations/20261120000000_AddWorkspaceTasks.Designer.cs");
+        paths.Should().Contain("tests/Pervaxis.Clv.Billing.Tests/Domains/Workspace/Tasks/WorkspaceTaskHttpTests.cs");
+        paths.Should().Contain("tests/Pervaxis.Clv.Billing.Tests/Domains/Workspace/Tasks/WorkspaceTaskRepositoryTests.cs");
+        using var snapshot = new StreamReader(archive.GetEntry("src/Pervaxis.Clv.Billing/Data/Migrations/BillingServiceDbContextModelSnapshot.cs")!.Open());
+        (await snapshot.ReadToEndAsync()).Should().Contain("workspace_tasks");
+        using var metadata = new StreamReader(archive.GetEntry("SCAFFOLD_VERSION.md")!.Open());
+        (await metadata.ReadToEndAsync()).Should().Contain("Workspace reference module enabled: `true`");
+    }
+
+    [Fact]
+    public async Task TokenEnrichment_RoundTripsThroughValidationGenerationAndRegeneration()
+    {
+        await using var fixture = await TestDb.CreateAsync();
+        fixture.SeedVerticalWithGeneratedService("clarivolt", "existing-service");
+        var service = CreateService(fixture.Db);
+        var request = CreateRequest("clarivolt", "identity-token-enrichment") with
+        {
+            Type = "IdentityTokenEnrichment", Cognito = null, GenesisModules = [], Database = null,
+            TokenEnrichment = new TokenEnrichmentConfig { Region = "us-east-1", UserPoolId = "us-east-1_Example" }
+        };
+        (await service.ValidateAsync(request)).IsValid.Should().BeTrue();
+        var result = await service.GenerateAsync(request, "api-user");
+        result.ServiceName.Should().Be("identity-token-enrichment");
+        var stored = await fixture.Db.GeneratedServices.SingleAsync(s => s.ServiceName == "identity-token-enrichment");
+        var (zip, _) = await service.RegenerateAsync("clarivolt", stored.Id);
+        using var archive = new System.IO.Compression.ZipArchive(new MemoryStream(zip));
+        using var reader = new StreamReader(archive.GetEntry("template.yaml")!.Open());
+        (await reader.ReadToEndAsync()).Should().Contain("us-east-1_Example");
+
+        var invalid = request with { TokenEnrichment = request.TokenEnrichment with { Region = "eu-west-1" } };
+        (await service.ValidateAsync(invalid)).IsValid.Should().BeFalse();
+    }
+
     [Fact]
     public async Task GenerateAsync_RejectsDuplicateServiceNameWithinVertical()
     {
@@ -86,7 +137,9 @@ public sealed class GenerationServiceTests
 
         var service = CreateService(fixture.Db);
         var request = CreateRequest("clarivolt", "claims-web");
-        request = request with { Type = "Monolithic", GenesisModules = [], UiTargets = ["web", "mobile"] };
+        request = request with { Type = "Monolithic",
+            Cognito = null,
+            AngularAuth = new AngularAuthConfig { Provider = "Cognito", UserPoolId = "us-east-1_Example", ClientId = "exampleclient123", Domain = "https://example.auth.us-east-1.amazoncognito.com", Scopes = ["openid"], RedirectUri = "http://localhost:4200/auth/callback", PostLogoutRedirectUri = "http://localhost:4200/login" }, GenesisModules = [], UiTargets = ["web", "mobile"] };
 
         var result = await service.GenerateAsync(request, "api-user");
 
@@ -105,6 +158,8 @@ public sealed class GenerationServiceTests
         var request = CreateRequest("clarivolt", "claims-web") with
         {
             Type = "Monolithic",
+            Cognito = null,
+            AngularAuth = new AngularAuthConfig { Provider = "Cognito", UserPoolId = "us-east-1_Example", ClientId = "exampleclient123", Domain = "https://example.auth.us-east-1.amazoncognito.com", Scopes = ["openid"], RedirectUri = "http://localhost:4200/auth/callback", PostLogoutRedirectUri = "http://localhost:4200/login" },
             UiTargets = ["web", "mobile"]
         };
 
@@ -123,6 +178,8 @@ public sealed class GenerationServiceTests
         var request = CreateRequest("clarivolt", "claims-web") with
         {
             Type = "Monolithic",
+            Cognito = null,
+            AngularAuth = new AngularAuthConfig { Provider = "Cognito", UserPoolId = "us-east-1_Example", ClientId = "exampleclient123", Domain = "https://example.auth.us-east-1.amazoncognito.com", Scopes = ["openid"], RedirectUri = "http://localhost:4200/auth/callback", PostLogoutRedirectUri = "http://localhost:4200/login" },
             UiTargets = ["web"],
         };
 
@@ -191,6 +248,7 @@ public sealed class GenerationServiceTests
         var request = CreateRequest("clarivolt", "intake-service-shell-d") with
         {
             Type = "AngularMfe",
+            Cognito = null,
             CreateGitHubRepo = true,
             CanvasModules = ["Settings", "Profile"]
         };
@@ -203,7 +261,7 @@ public sealed class GenerationServiceTests
     }
 
     [Fact]
-    public async Task ValidateAsync_TreatsMissingCollectionsAsEmpty()
+    public async Task ValidateAsync_DefaultsMissingMonolithTargetsToWeb()
     {
         await using var fixture = await TestDb.CreateAsync();
 
@@ -211,6 +269,8 @@ public sealed class GenerationServiceTests
         var request = CreateRequest("clarivolt", "claims-web") with
         {
             Type = "Monolithic",
+            Cognito = null,
+            AngularAuth = new AngularAuthConfig { Provider = "Cognito", UserPoolId = "us-east-1_Example", ClientId = "exampleclient123", Domain = "https://example.auth.us-east-1.amazoncognito.com", Scopes = ["openid"], RedirectUri = "http://localhost:4200/auth/callback", PostLogoutRedirectUri = "http://localhost:4200/login" },
             UiTargets = null!,
             GenesisModules = null!,
             CanvasModules = null!
@@ -218,8 +278,72 @@ public sealed class GenerationServiceTests
 
         var result = await service.ValidateAsync(request);
 
+        result.IsValid.Should().BeTrue();
+        using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(await service.GenerateZipAsync(request)));
+        using var metadataReader = new StreamReader(zip.GetEntry("manifest.json")!.Open());
+        using var metadata = System.Text.Json.JsonDocument.Parse(await metadataReader.ReadToEndAsync());
+        metadata.RootElement.GetProperty("uiTargets").EnumerateArray().Select(t => t.GetString()).Should().Equal("web");
+        using var shellReader = new StreamReader(zip.GetEntry("apps/claims-web/src/app/platform/shell/app.component.html")!.Open());
+        (await shellReader.ReadToEndAsync()).Should().Contain("<p-drawer");
+    }
+
+    [Theory]
+    [InlineData("Cognito")]
+    public async Task AngularAuth_IsPreservedThroughGenerationAndRegeneration(string provider)
+    {
+        await using var fixture = await TestDb.CreateAsync();
+        fixture.SeedVerticalWithGeneratedService("clarivolt", "billing-service");
+        var service = CreateService(fixture.Db);
+        var request = CreateRequest("clarivolt", "claims-web") with
+        {
+            Type = "Monolithic",
+            UiTargets = ["web"],
+            Cognito = null,
+            AngularAuth = new AngularAuthConfig
+            {
+                Provider = provider, UserPoolId = "us-east-1_Example", ClientId = "exampleclient123",
+                Domain = "https://example.auth.us-east-1.amazoncognito.com", Scopes = ["openid", "phone"],
+                RedirectUri = "http://localhost:4200/auth/callback",
+                PostLogoutRedirectUri = "http://localhost:4200/login"
+            }
+        };
+        var preview = await service.ValidateAsync(request);
+        preview.IsValid.Should().BeTrue();
+        await service.GenerateAsync(request, "api-user");
+        var stored = await fixture.Db.GeneratedServices.SingleAsync(s => s.ServiceName == "claims-web");
+        var manifest = System.Text.Json.JsonSerializer.Deserialize<ForgeManifest>(stored.ManifestJson.RootElement.GetRawText());
+        manifest!.AngularAuth!.Provider.Should().Be(provider);
+        var (zip, _) = await service.RegenerateAsync("clarivolt", stored.Id);
+        using var archive = new System.IO.Compression.ZipArchive(new MemoryStream(zip));
+        archive.GetEntry("apps/claims-web/src/assets/app-config.json").Should().NotBeNull();
+        (archive.GetEntry("apps/claims-web/src/app/platform/core/auth/cognito-client.ts") is not null).Should().Be(provider == "Cognito");
+    }
+
+    [Fact]
+    public async Task ValidateAsync_RejectsIncompleteAngularCognitoSettings()
+    {
+        await using var fixture = await TestDb.CreateAsync();
+        var request = CreateRequest("clarivolt", "claims-web") with
+        {
+            Type = "Monolithic",
+            Cognito = null,
+            AngularAuth = new AngularAuthConfig { Provider = "Cognito" }
+        };
+        var result = await CreateService(fixture.Db).ValidateAsync(request);
         result.IsValid.Should().BeFalse();
-        result.Errors.Should().Contain(error => error.Contains("Monolithic requests must include uiTargets"));
+        result.Errors.Should().Contain(e => e.Contains("AngularAuth.ClientId"));
+    }
+
+    [Fact]
+    public async Task RestGeneration_EnforcesMultiTenancyAndPersistsTheSuppliedTenantId()
+    {
+        await using var fixture = await TestDb.CreateAsync();
+        var request = CreateRequest("clarivolt", "billing-service") with { MultiTenancy = false };
+        await CreateService(fixture.Db).GenerateAsync(request, "api-user");
+        var stored = await fixture.Db.GeneratedServices.SingleAsync();
+        var manifest = System.Text.Json.JsonSerializer.Deserialize<ForgeManifest>(stored.ManifestJson.RootElement.GetRawText())!;
+        manifest.MultiTenancy.Should().BeTrue();
+        manifest.InitialTenantId.Should().Be(request.InitialTenantId);
     }
 
     private static GenerationService CreateService(ForgeDbContext db)
@@ -254,6 +378,8 @@ public sealed class GenerationServiceTests
         Description = "Billing scaffold",
         Version = "1.0.0",
         Type = "RestApi",
+        InitialTenantId = Guid.Parse("3f2b8c1e-6a4d-4e2f-9b1a-7c5d8e9f0a1b"),
+        Cognito = new CognitoConfig { UserPoolId = "us-east-1_Example", ClientIds = ["exampleclient123"] },
         GenesisModules = ["Messaging"],
         Database = new GenerationDatabaseConfig
         {
@@ -312,6 +438,10 @@ public sealed class GenerationServiceTests
                     VerticalSlug = slug,
                     ServiceName = serviceName,
                     ServiceType = Pervaxis.Forge.Engine.Manifest.ServiceType.RestApi,
+                    MultiTenancy = true,
+                    InitialTenantId = Guid.Parse("3f2b8c1e-6a4d-4e2f-9b1a-7c5d8e9f0a1b"),
+                    Database = new DatabaseConfig { Engine = "postgresql" },
+                    Cognito = new CognitoConfig { UserPoolId = "us-east-1_Example", ClientIds = ["exampleclient123"] },
                     ComponentPrefix = "clv",
                     CloudProvider = "AWS",
                     GenesisModules = ["Messaging"],

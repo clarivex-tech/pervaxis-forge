@@ -67,7 +67,33 @@ internal static class VerticalEndpoints
             .Produces<ConnectivityValidationResponse>()
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        group.MapGet("/{slug}/press-infra", GetPressInfraStatus)
+            .WithName("GetPressInfraStatus")
+            .WithSummary("Read the Press Infra values published in the vertical's AWS account for an environment (read-only)")
+            .Produces<PressInfraStatusResponse>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         return app;
+    }
+
+    private static async Task<IResult> GetPressInfraStatus(
+        string slug,
+        string? environment,
+        IPressInfraStatusService service,
+        CancellationToken ct)
+    {
+        try
+        {
+            var status = await service.GetStatusAsync(slug, environment ?? "dev", ct);
+            return status is null
+                ? Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Vertical not found", detail: $"No vertical with slug '{slug}'.")
+                : Results.Ok(status);
+        }
+        catch (ArgumentException ex)
+        {
+            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Invalid environment", detail: ex.Message);
+        }
     }
 
     private static async Task<IResult> EnrollVertical(

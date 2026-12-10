@@ -1,0 +1,333 @@
+{{ if model.web_admin_layout }}
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnInit, ViewChild, signal } from '@angular/core';
+
+import { environment } from '../../../environments/environment';
+import { ChatApiService } from './chat-api.service';
+import { ChatPanelComponent } from './chat-panel.component';
+
+type ChatDisplayMode = 'closed' | 'expanded' | 'maximized';
+
+@Component({
+  selector: '{{ model.manifest.component_prefix }}-chat-launcher',
+  standalone: true,
+  imports: [ChatPanelComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    @if (enabled()) {
+      <button
+        #launcher
+        type="button"
+        class="chat-launcher"
+        aria-label="Open Pervaxis assistant"
+        title="Ask Pervaxis"
+        aria-controls="pervaxis-chat-panel"
+        [attr.aria-expanded]="displayMode() !== 'closed'"
+        (click)="open()"
+      >
+        <i class="pi pi-comments" aria-hidden="true"></i>
+        <span class="chat-launcher-accent" aria-hidden="true"><i class="pi pi-sparkles"></i></span>
+        <span class="chat-launcher-tooltip" aria-hidden="true">Ask Pervaxis</span>
+      </button>
+    }
+
+    @if (displayMode() !== 'closed') {
+      <button type="button" class="chat-backdrop" aria-label="Minimize assistant" (click)="minimize()"></button>
+    }
+
+    @if (panelMounted()) {
+      <aside
+        id="pervaxis-chat-panel"
+        class="chat-drawer"
+        [class.chat-drawer--hidden]="displayMode() === 'closed'"
+        [class.chat-drawer--maximized]="displayMode() === 'maximized'"
+        [attr.aria-hidden]="displayMode() === 'closed' ? 'true' : null"
+        [attr.aria-modal]="displayMode() !== 'closed' ? 'true' : null"
+        [attr.inert]="displayMode() === 'closed' ? '' : null"
+        role="dialog"
+        aria-labelledby="pervaxis-chat-title"
+        (click)="$event.stopPropagation()"
+      >
+        @defer (when panelMounted()) {
+          <{{ model.manifest.component_prefix }}-chat-panel
+            [previewMode]="previewMode()"
+            [maximized]="displayMode() === 'maximized'"
+            (close)="close()"
+            (minimize)="minimize()"
+            (maximize)="toggleMaximize()"
+          ></{{ model.manifest.component_prefix }}-chat-panel>
+        } @placeholder {
+          <div class="chat-loading" role="status">
+            <span class="chat-spinner" aria-hidden="true"></span>
+            <span>Preparing your assistant…</span>
+          </div>
+        }
+      </aside>
+    }
+
+    @if (loadError()) {
+      <p class="chat-load-error" role="alert" [textContent]="loadError()"></p>
+    }
+  `,
+  styles: [
+    `
+      .chat-launcher {
+        position: fixed;
+        z-index: 1000;
+        right: 1.5rem;
+        bottom: 1.5rem;
+        display: grid;
+        width: 3.75rem;
+        height: 3.75rem;
+        place-items: center;
+        border: 1px solid color-mix(in srgb, var(--color-primary-contrast) 24%, transparent);
+        border-radius: 50%;
+        color: var(--color-primary-contrast);
+        background: radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--color-primary-contrast) 24%, var(--color-primary)), var(--color-primary) 58%, color-mix(in srgb, var(--color-primary) 72%, var(--color-text)));
+        box-shadow: 0 0.75rem 1.75rem color-mix(in srgb, var(--color-primary) 34%, transparent);
+        cursor: pointer;
+        isolation: isolate;
+        transition: transform 160ms ease, box-shadow 160ms ease;
+      }
+
+      .chat-launcher > i {
+        font-size: 1.45rem;
+        transition: transform 160ms ease;
+      }
+
+      .chat-launcher-accent {
+        position: absolute;
+        top: -0.15rem;
+        right: -0.1rem;
+        display: grid;
+        width: 1.35rem;
+        height: 1.35rem;
+        place-items: center;
+        border: 2px solid var(--color-surface);
+        border-radius: 50%;
+        color: var(--color-primary-contrast);
+        background: color-mix(in srgb, var(--color-primary) 76%, var(--color-text));
+        font-size: 0.55rem;
+      }
+
+      .chat-launcher-tooltip {
+        position: absolute;
+        right: calc(100% + 0.75rem);
+        top: 50%;
+        padding: 0.45rem 0.7rem;
+        border: 1px solid var(--color-border);
+        border-radius: 0.65rem;
+        color: var(--color-text);
+        background: var(--color-surface);
+        box-shadow: 0 0.4rem 1rem color-mix(in srgb, var(--color-text) 14%, transparent);
+        font: inherit;
+        font-size: 0.78rem;
+        font-weight: 650;
+        white-space: nowrap;
+        opacity: 0;
+        pointer-events: none;
+        transform: translate(0.25rem, -50%);
+        transition: opacity 140ms ease, transform 140ms ease;
+      }
+
+      .chat-launcher:hover {
+        transform: translateY(-2px) scale(1.02);
+        box-shadow: 0 1rem 2rem color-mix(in srgb, var(--color-primary) 38%, transparent);
+      }
+
+      .chat-launcher:hover > i {
+        transform: scale(1.08);
+      }
+
+      .chat-launcher:hover .chat-launcher-tooltip,
+      .chat-launcher:focus-visible .chat-launcher-tooltip {
+        opacity: 1;
+        transform: translate(0, -50%);
+      }
+
+      .chat-launcher:active {
+        transform: translateY(0) scale(0.97);
+      }
+
+      .chat-launcher:focus-visible {
+        outline: 3px solid color-mix(in srgb, var(--color-primary) 45%, transparent);
+        outline-offset: 3px;
+      }
+
+      .chat-backdrop {
+        position: fixed;
+        z-index: 1001;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        padding: 0;
+        border: 0;
+        background: color-mix(in srgb, var(--color-text) 22%, transparent);
+        cursor: default;
+        animation: chat-fade-in 140ms ease-out;
+      }
+
+      .chat-drawer {
+        position: fixed;
+        z-index: 1002;
+        right: 1.5rem;
+        bottom: 1.5rem;
+        width: min(26.25rem, calc(100vw - 3rem));
+        height: min(40rem, calc(100dvh - 3rem));
+        animation: chat-rise-in 180ms ease-out;
+      }
+
+      .chat-drawer--hidden {
+        display: none;
+      }
+
+      .chat-drawer--maximized {
+        inset: 1.5rem;
+        width: auto;
+        height: auto;
+        animation: chat-fade-in 160ms ease-out;
+      }
+
+      .chat-loading,
+      .chat-load-error {
+        position: fixed;
+        z-index: 1003;
+        right: 1.5rem;
+        bottom: 1.5rem;
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        max-width: min(27rem, calc(100vw - 2rem));
+        margin: 0;
+        padding: 1rem 1.125rem;
+        border: 1px solid var(--color-border);
+        border-radius: 1rem;
+        color: var(--color-text);
+        background: var(--color-surface);
+        box-shadow: 0 1rem 2.5rem color-mix(in srgb, var(--color-text) 16%, transparent);
+      }
+
+      .chat-load-error {
+        bottom: 1rem;
+        color: var(--color-danger);
+      }
+
+      .chat-spinner {
+        width: 1rem;
+        height: 1rem;
+        border: 2px solid var(--color-border);
+        border-top-color: var(--color-primary);
+        border-radius: 50%;
+        animation: chat-spin 700ms linear infinite;
+      }
+
+      @keyframes chat-fade-in {
+        from { opacity: 0; }
+        to { opacity: 1; }
+      }
+
+      @keyframes chat-rise-in {
+        from { opacity: 0; transform: translateY(0.5rem) scale(0.985); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+      }
+
+      @keyframes chat-spin {
+        to { transform: rotate(360deg); }
+      }
+
+      @media (max-width: 600px) {
+        .chat-launcher {
+          right: 1rem;
+          bottom: 1rem;
+        }
+
+        .chat-drawer {
+          right: 0.75rem;
+          bottom: 0.75rem;
+          width: calc(100vw - 1.5rem);
+          height: calc(100dvh - 1.5rem);
+        }
+
+        .chat-drawer--maximized {
+          inset: 0;
+        }
+
+        .chat-loading {
+          right: 1rem;
+          bottom: 1rem;
+        }
+
+        .chat-load-error {
+          right: 1rem;
+          bottom: 1rem;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .chat-launcher,
+        .chat-launcher-tooltip,
+        .chat-backdrop,
+        .chat-drawer,
+        .chat-spinner {
+          animation: none;
+          transition: none;
+        }
+      }
+    `,
+  ],
+})
+export class ChatLauncherComponent implements OnInit {
+  @ViewChild('launcher') private launcher?: ElementRef<HTMLButtonElement>;
+  readonly enabled = signal(false);
+  readonly displayMode = signal<ChatDisplayMode>('closed');
+  readonly panelMounted = signal(false);
+  readonly loadError = signal('');
+  readonly previewMode = signal(false);
+
+  constructor(private readonly chatApi: ChatApiService) {}
+
+  ngOnInit(): void {
+    if (environment.chatPreview) {
+      this.previewMode.set(true);
+      this.enabled.set(true);
+      return;
+    }
+    void this.loadConfig();
+  }
+
+  open(): void {
+    this.panelMounted.set(true);
+    this.displayMode.set('expanded');
+  }
+
+  minimize(): void {
+    this.displayMode.set('closed');
+    queueMicrotask(() => this.launcher?.nativeElement.focus());
+  }
+
+  close(): void {
+    this.displayMode.set('closed');
+    this.panelMounted.set(false);
+    queueMicrotask(() => this.launcher?.nativeElement.focus());
+  }
+
+  toggleMaximize(): void {
+    this.displayMode.update((mode) => mode === 'maximized' ? 'expanded' : 'maximized');
+  }
+
+  @HostListener('document:keydown.escape')
+  closeOnEscape(): void {
+    if (this.displayMode() !== 'closed') {
+      this.minimize();
+    }
+  }
+
+  private async loadConfig(): Promise<void> {
+    try {
+      const config = await this.chatApi.getConfig();
+      this.enabled.set(config.enabled);
+    } catch (error) {
+      this.loadError.set(error instanceof Error ? error.message : 'Unable to load chat settings.');
+    }
+  }
+}
+{{ end }}

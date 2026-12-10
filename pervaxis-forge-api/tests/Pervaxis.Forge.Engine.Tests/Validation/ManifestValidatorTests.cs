@@ -64,6 +64,9 @@ public class ManifestValidatorTests
             VerticalSlug = string.Empty,
             ServiceName = string.Empty,
             ServiceType = ServiceType.RestApi,
+        MultiTenancy = true,
+        InitialTenantId = TestTenancy.InitialTenantId,
+        Cognito = TestTenancy.Cognito,
             ComponentPrefix = string.Empty,
             CloudProvider = string.Empty,
         };
@@ -80,7 +83,7 @@ public class ManifestValidatorTests
     {
         var modules = GenesisModules.GetAll();
 
-        modules.Should().HaveCount(13);
+        modules.Should().HaveCount(15);
         modules.Select(module => module.DisplayName).Should().Contain(new[]
         {
             "Caching",
@@ -114,6 +117,9 @@ public class ManifestValidatorTests
         VerticalSlug = "clarivolt",
         ServiceName = "billing-service",
         ServiceType = ServiceType.RestApi,
+        MultiTenancy = true,
+        InitialTenantId = TestTenancy.InitialTenantId,
+        Cognito = TestTenancy.Cognito,
         ComponentPrefix = "clv",
         CloudProvider = "AWS",
         Database = new DatabaseConfig { Engine = "postgresql" },

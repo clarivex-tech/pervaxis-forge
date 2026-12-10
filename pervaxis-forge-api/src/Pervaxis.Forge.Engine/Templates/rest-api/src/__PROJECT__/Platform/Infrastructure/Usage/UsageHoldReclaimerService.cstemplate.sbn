@@ -1,0 +1,85 @@
+{{ if model.manifest.tenant_ready && model.cloud_provider == "AWS" }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+
+using Amazon.Runtime;
+using Pervaxis.Genesis.Usage.AWS.Providers;
+
+namespace {{ model.names.namespace }}.Platform.Infrastructure.Usage;
+
+public sealed class UsageHoldReclaimerService : BackgroundService
+{
+    private const int DefaultIntervalSeconds = 300;
+    private readonly DynamoDbUsageHoldReclaimer _reclaimer;
+    private readonly TimeSpan _interval;
+    private readonly ILogger<UsageHoldReclaimerService> _logger;
+
+    public UsageHoldReclaimerService(
+        DynamoDbUsageHoldReclaimer reclaimer,
+        IConfiguration configuration,
+        ILogger<UsageHoldReclaimerService> logger)
+    {
+        _reclaimer = reclaimer;
+        _logger = logger;
+
+        var configuredInterval = configuration["Usage:ReclamationIntervalSeconds"];
+        if (configuredInterval is null)
+        {
+            _interval = TimeSpan.FromSeconds(DefaultIntervalSeconds);
+        }
+        else if (int.TryParse(configuredInterval, out var intervalSeconds) && intervalSeconds > 0)
+        {
+            _interval = TimeSpan.FromSeconds(intervalSeconds);
+        }
+        else
+        {
+            throw new InvalidOperationException(
+                "Usage:ReclamationIntervalSeconds must be a positive integer.");
+        }
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(_interval);
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                var reclaimed = await _reclaimer.ReclaimExpiredAsync(stoppingToken);
+                if (reclaimed > 0)
+                {
+                    _logger.LogInformation("Reclaimed {HoldCount} expired tenant usage holds", reclaimed);
+                }
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (AmazonServiceException exception)
+            {
+                _logger.LogError(exception, "Failed to reclaim expired tenant usage holds");
+            }
+
+            if (!await timer.WaitForNextTickAsync(stoppingToken))
+            {
+                break;
+            }
+        }
+    }
+}
+{{ end }}

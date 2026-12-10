@@ -8,7 +8,18 @@ This folder holds **copy-and-adapt examples** for the platform features this ser
 
 ## Examples in this service
 
+- [Local startup (PowerShell)](LocalDevelopment.md): exact project commands, AWS/database configuration, provisioning opt-in, readiness and UI pairing
+
+{{ if model.workspace_tasks_enabled }}
+- [Workspace tasks](WorkspaceTasks.md): reference CRUD module, ownership, ETags and safe database upgrades
+{{ end }}
+
+- [Portability.md](Portability.md): feature contracts, discovery, dependencies, configuration and safe upgrades
+
+- [Domain CRUD](DomainCrud.md): the standard routes, tenancy, Frappe rules, UI states and checklist for every new entity
 - [`Authentication.md`](Authentication.md): Cognito and other OIDC providers, policies and admin groups
+- [`Observability.md`](Observability.md): what the service logs, traces and measures, the settings each environment must provide, and how to find the cause of a production issue
+- [Self-profile](SelfProfile.md): caller context, Cognito self-service prerequisites and separate security decisions
 {{- if model.manifest.database != null }}
 - [`Database.md`](Database.md): PostgreSQL settings, password rotation, health checks, tables and EF migrations
 {{- end }}
@@ -30,4 +41,7 @@ This folder holds **copy-and-adapt examples** for the platform features this ser
 
 - Examples follow the standards in `.claude/guides/PERVAXIS_STANDARDS.md`.
 - The package behind each example is the source of truth. If an example and the package disagree, trust the package and tell the platform team.
-- Keep domain code in `Domains/`. Do not edit `Program.cs` to wire a feature. Raise a platform ticket instead.
+- Keep domain code in `Domains/`. Do not edit `Platform/Hosting/ForgeHost.cs` to wire a feature. Raise a platform ticket instead.
+
+
+Ownership: Platform contains print-owned runtime code; Domains contains business modules. Data/Migrations is application-owned upgrade history and snapshot state, excluded from Platform replacement. See [the ownership and upgrade policy](Ownership.md).

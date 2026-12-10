@@ -1,0 +1,42 @@
+meta {
+  name: Generate Angular Mfe
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/api/v1/generate
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+  X-Api-Key: {{apiKey}}
+}
+
+body:json {
+  {
+    "verticalSlug": "clarivolt",
+    "name": "intake-service-shell-ds",
+    "displayName": "intake service",
+    "description": "intake-service intake-service intake-service",
+    "version": "1.0.0",
+    "type": "AngularMfe",
+    "genesisModules": [],
+    "canvasModules": [
+      "Settings",
+      "Profile",
+      "Dashboard",
+      "Notifications",
+      "Search",
+      "Reports",
+      "Analytics",
+      "Admin",
+      "Support"
+    ],
+    "database": null,
+    "createGitHubRepo": false
+  }
+}

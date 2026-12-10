@@ -1,0 +1,218 @@
+{{ if model.manifest.tenant_ready }}
+using Microsoft.EntityFrameworkCore;
+using {{ model.names.namespace }}.Platform.Data;
+using {{ model.names.namespace }}.Data.Tenancy;
+{{- if model.manifest.frappe != null }}
+using Pervaxis.Genesis.Integrations.Frappe.Contracts;
+using Pervaxis.Genesis.Integrations.Frappe.Exceptions;
+{{- end }}
+
+namespace {{ model.names.namespace }}.Platform.Tenancy.Services;
+
+/// <summary>A tenant's Frappe Company link, as returned by the admin API.</summary>
+public sealed record TenantCompanyLinkSummary(Guid TenantId, string CompanyName, string Status, string? LastError, DateTimeOffset UpdatedAt);
+
+/// <summary>Why a link change was refused.</summary>
+public enum TenantCompanyLinkError
+{
+    /// <summary>The change was applied.</summary>
+    None,
+
+    /// <summary>The tenant does not exist.</summary>
+    TenantNotFound,
+
+    /// <summary>The tenant has no Company link yet.</summary>
+    LinkNotFound,
+
+    /// <summary>The Company name is empty or too long.</summary>
+    InvalidCompanyName,
+
+    /// <summary>Another tenant already uses this Company name.</summary>
+    CompanyNameTaken,
+
+    /// <summary>The Company of an active link cannot be renamed here.</summary>
+    CompanyRenameNotSupported,
+}
+
+/// <summary>Result of a link change.</summary>
+public sealed record TenantCompanyLinkResult(TenantCompanyLinkSummary? Link, TenantCompanyLinkError Error, string? Message = null)
+{
+    /// <summary>Whether the change was applied. A link can be applied and still be <c>failed</c> when Frappe refuses it.</summary>
+    public bool Succeeded => Error == TenantCompanyLinkError.None;
+}
+
+/// <summary>Creates the tenant's Frappe Company and records the result. Used by <c>TenantCompanyLinksController</c>.</summary>
+public interface ITenantCompanyLinkService
+{
+    /// <summary>Returns the tenant's link, or <c>null</c> when it has none.</summary>
+    Task<TenantCompanyLinkSummary?> GetAsync(Guid tenantId, CancellationToken cancellationToken = default);
+
+    /// <summary>Sets the tenant's Company name and creates the Frappe Company. The result is <c>active</c> or <c>failed</c>.</summary>
+    Task<TenantCompanyLinkResult> SetCompanyAsync(Guid tenantId, string companyName, CancellationToken cancellationToken = default);
+
+    /// <summary>Tries again to create the Frappe Company of a link that is not active yet.</summary>
+    Task<TenantCompanyLinkResult> RetryAsync(Guid tenantId, CancellationToken cancellationToken = default);
+}
+
+/// <summary>Company defaults for new Frappe Companies.</summary>
+public static class TenantCompanyDefaults
+{
+    /// <summary>Currency of every new Company.</summary>
+    public const string Currency = "INR";
+
+    /// <summary>Country of every new Company.</summary>
+    public const string Country = "India";
+
+    /// <summary>Largest length Frappe accepts for a Company abbreviation.</summary>
+    public const int AbbreviationMaxLength = 5;
+
+    /// <summary>
+    /// Builds a Company abbreviation from the name, plus two characters from the tenant ID so two tenants with
+    /// similar names still get different abbreviations.
+    /// </summary>
+    public static string Abbreviation(Guid tenantId, string companyName)
+    {
+        var letters = new string((companyName ?? string.Empty).Where(char.IsLetter).Take(3).ToArray()).ToUpperInvariant();
+        if (letters.Length == 0)
+            letters = "CO";
+
+        var suffixLength = AbbreviationMaxLength - letters.Length;
+        var suffix = tenantId.ToString("N").Substring(0, suffixLength).ToUpperInvariant();
+        return letters + suffix;
+    }
+}
+
+/// <inheritdoc />
+public sealed class TenantCompanyLinkService : ITenantCompanyLinkService
+{
+    private readonly {{ model.names.dot_net_class_name }}DbContext _dbContext;
+{{- if model.manifest.frappe != null }}
+    private readonly IFrappeClient _frappe;
+{{- end }}
+
+    /// <summary>Initializes a new instance of the <see cref="TenantCompanyLinkService"/> class.</summary>
+    public TenantCompanyLinkService({{ model.names.dot_net_class_name }}DbContext dbContext{{ if model.manifest.frappe != null }}, IFrappeClient frappe{{ end }})
+    {
+        _dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
+{{- if model.manifest.frappe != null }}
+        _frappe = frappe ?? throw new ArgumentNullException(nameof(frappe));
+{{- end }}
+    }
+
+    /// <inheritdoc />
+    public async Task<TenantCompanyLinkSummary?> GetAsync(Guid tenantId, CancellationToken cancellationToken = default)
+    {
+        var link = await _dbContext.Set<TenantCompanyLink>().AsNoTracking()
+            .FirstOrDefaultAsync(candidate => candidate.TenantId == tenantId, cancellationToken)
+            .ConfigureAwait(false);
+        return link is null ? null : ToSummary(link);
+    }
+
+    /// <inheritdoc />
+    public async Task<TenantCompanyLinkResult> SetCompanyAsync(Guid tenantId, string companyName, CancellationToken cancellationToken = default)
+    {
+        var name = (companyName ?? string.Empty).Trim();
+        if (name.Length == 0 || name.Length > TenantCompanyLink.CompanyNameMaxLength)
+            return Fail(TenantCompanyLinkError.InvalidCompanyName, $"The Company name is required and must be at most {TenantCompanyLink.CompanyNameMaxLength} characters.");
+
+        var tenantExists = await _dbContext.Set<Tenant>().AnyAsync(tenant => tenant.Id == tenantId, cancellationToken).ConfigureAwait(false);
+        if (!tenantExists)
+            return Fail(TenantCompanyLinkError.TenantNotFound, "Tenant not found.");
+
+        var nameTaken = await _dbContext.Set<TenantCompanyLink>()
+            .AnyAsync(link => link.CompanyName == name && link.TenantId != tenantId, cancellationToken).ConfigureAwait(false);
+        if (nameTaken)
+            return Fail(TenantCompanyLinkError.CompanyNameTaken, "Another tenant already uses this Company name.");
+
+        var now = DateTimeOffset.UtcNow;
+        var link = await _dbContext.Set<TenantCompanyLink>()
+            .FirstOrDefaultAsync(candidate => candidate.TenantId == tenantId, cancellationToken).ConfigureAwait(false);
+        if (link is not null && link.Status == TenantCompanyLinkStatus.Active)
+        {
+            if (string.Equals(link.CompanyName, name, StringComparison.Ordinal))
+                return new TenantCompanyLinkResult(ToSummary(link), TenantCompanyLinkError.None);
+
+            return Fail(TenantCompanyLinkError.CompanyRenameNotSupported, "The Company of an active link cannot be renamed here yet.");
+        }
+
+        if (link is null)
+        {
+            link = new TenantCompanyLink { TenantId = tenantId, CreatedAt = now };
+            _dbContext.Set<TenantCompanyLink>().Add(link);
+        }
+
+        link.CompanyName = name;
+        link.Status = TenantCompanyLinkStatus.Pending;
+        link.LastError = null;
+        link.UpdatedAt = now;
+        await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+        return await CreateCompanyAndSaveAsync(link, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<TenantCompanyLinkResult> RetryAsync(Guid tenantId, CancellationToken cancellationToken = default)
+    {
+        var link = await _dbContext.Set<TenantCompanyLink>()
+            .FirstOrDefaultAsync(candidate => candidate.TenantId == tenantId, cancellationToken).ConfigureAwait(false);
+        if (link is null)
+            return Fail(TenantCompanyLinkError.LinkNotFound, "This tenant has no Company link yet. Set the Company name first.");
+
+        if (link.Status == TenantCompanyLinkStatus.Active)
+            return new TenantCompanyLinkResult(ToSummary(link), TenantCompanyLinkError.None);
+
+        return await CreateCompanyAndSaveAsync(link, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<TenantCompanyLinkResult> CreateCompanyAndSaveAsync(TenantCompanyLink link, CancellationToken cancellationToken)
+    {
+        link.Status = TenantCompanyLinkStatus.Pending;
+        link.LastError = null;
+        link.UpdatedAt = DateTimeOffset.UtcNow;
+        await CreateCompanyAsync(link, cancellationToken).ConfigureAwait(false);
+        await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return new TenantCompanyLinkResult(ToSummary(link), TenantCompanyLinkError.None);
+    }
+
+{{- if model.manifest.frappe != null }}
+    private async Task CreateCompanyAsync(TenantCompanyLink link, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _frappe.CreateDocumentAsync<object>("Company", new
+            {
+                doctype = "Company",
+                company_name = link.CompanyName,
+                abbr = TenantCompanyDefaults.Abbreviation(link.TenantId, link.CompanyName),
+                default_currency = TenantCompanyDefaults.Currency,
+                country = TenantCompanyDefaults.Country,
+            }, cancellationToken).ConfigureAwait(false);
+
+            link.Status = TenantCompanyLinkStatus.Active;
+            link.LastError = null;
+        }
+        catch (Exception exception) when (exception is FrappeApiException or FrappeUnavailableException)
+        {
+            // Keep the reason, never the response body or credentials. The admin can retry.
+            link.Status = TenantCompanyLinkStatus.Failed;
+            link.LastError = exception.Message.Length > 2000 ? exception.Message[..2000] : exception.Message;
+        }
+
+        link.UpdatedAt = DateTimeOffset.UtcNow;
+    }
+{{- else }}
+    private static Task CreateCompanyAsync(TenantCompanyLink link, CancellationToken cancellationToken)
+    {
+        link.Status = TenantCompanyLinkStatus.Failed;
+        link.LastError = "Frappe is not configured for this service.";
+        link.UpdatedAt = DateTimeOffset.UtcNow;
+        return Task.CompletedTask;
+    }
+{{- end }}
+
+    private static TenantCompanyLinkSummary ToSummary(TenantCompanyLink link) =>
+        new(link.TenantId, link.CompanyName, link.Status, link.LastError, link.UpdatedAt);
+
+    private static TenantCompanyLinkResult Fail(TenantCompanyLinkError error, string message) => new(null, error, message);
+}
+{{ end }}

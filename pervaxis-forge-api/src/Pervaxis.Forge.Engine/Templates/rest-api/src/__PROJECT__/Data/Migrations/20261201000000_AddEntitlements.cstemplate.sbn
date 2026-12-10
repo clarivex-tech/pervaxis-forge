@@ -1,0 +1,60 @@
+{{- for module in model.selected_modules }}{{ if module.display_name == "Entitlements" }}
+using System;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using {{ model.names.namespace }}.Platform.Data;
+
+#nullable disable
+
+namespace {{ model.names.namespace }}.Data.Migrations
+{
+    [DbContext(typeof({{ model.names.dot_net_class_name }}DbContext))]
+    [Migration("20261201000000_AddEntitlements")]
+    /// <inheritdoc />
+    public partial class AddEntitlements : Migration
+    {
+        /// <inheritdoc />
+        protected override void Up(MigrationBuilder migrationBuilder)
+        {
+            migrationBuilder.CreateTable(
+                name: "entitlement_tenant_modules",
+                columns: table => new
+                {
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    ModuleKey = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    Enabled = table.Column<bool>(type: "boolean", nullable: false),
+                    UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_entitlement_tenant_modules", x => new { x.TenantId, x.ModuleKey });
+                });
+
+            migrationBuilder.CreateTable(
+                name: "entitlement_role_features",
+                columns: table => new
+                {
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    RoleName = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    FeatureKey = table.Column<string>(type: "character varying(150)", maxLength: 150, nullable: false),
+                    Enabled = table.Column<bool>(type: "boolean", nullable: false),
+                    UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_entitlement_role_features", x => new { x.TenantId, x.RoleName, x.FeatureKey });
+                });
+        }
+
+        /// <inheritdoc />
+        protected override void Down(MigrationBuilder migrationBuilder)
+        {
+            migrationBuilder.DropTable(
+                name: "entitlement_role_features");
+
+            migrationBuilder.DropTable(
+                name: "entitlement_tenant_modules");
+        }
+    }
+}
+{{- end }}{{ end }}

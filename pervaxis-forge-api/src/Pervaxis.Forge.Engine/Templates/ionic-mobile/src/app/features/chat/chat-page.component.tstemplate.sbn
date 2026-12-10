@@ -1,0 +1,243 @@
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import {
+  IonButton,
+  IonButtons,
+  IonContent,
+  IonHeader,
+  IonItem,
+  IonSpinner,
+  IonTextarea,
+  IonTitle,
+  IonToolbar,
+} from '@ionic/angular/standalone';
+
+import { ChatApiError, ChatApiService } from './chat-api.service';
+
+type ChatMessage = {
+  id: string;
+  role: 'user' | 'assistant' | 'error';
+  text: string;
+};
+
+@Component({
+  selector: '{{ model.manifest.component_prefix }}-chat-page',
+  standalone: true,
+  imports: [
+    FormsModule,
+    RouterLink,
+    IonButton,
+    IonButtons,
+    IonContent,
+    IonHeader,
+    IonItem,
+    IonSpinner,
+    IonTextarea,
+    IonTitle,
+    IonToolbar,
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <ion-header>
+      <ion-toolbar>
+        <ion-title>Assistant</ion-title>
+        <ion-buttons slot="end">
+          <ion-button routerLink="/home" aria-label="Close assistant">Close</ion-button>
+        </ion-buttons>
+      </ion-toolbar>
+    </ion-header>
+
+    <ion-content class="ion-padding">
+      @if (loading()) {
+        <div class="state-message" role="status"><ion-spinner name="crescent"></ion-spinner> Checking chat availability…</div>
+      } @else if (loadError()) {
+        <p class="error-message" role="alert" [textContent]="loadError()"></p>
+      } @else if (!enabled()) {
+        <p class="state-message" role="status">Chat is not enabled for this service.</p>
+      } @else {
+        <ol class="messages" role="log" aria-live="polite">
+          @for (message of messages(); track message.id) {
+            <li class="message" [class.user-message]="message.role === 'user'" [class.error-message]="message.role === 'error'">
+              <span
+                class="message-author"
+                [textContent]="message.role === 'user' ? 'You' : message.role === 'error' ? 'Notice' : 'Assistant'"
+              ></span>
+              <p [textContent]="message.text"></p>
+            </li>
+          }
+        </ol>
+
+        <form class="composer" (ngSubmit)="sendMessage()">
+          <ion-item>
+            <ion-textarea
+              name="message"
+              [(ngModel)]="draft"
+              [disabled]="sending()"
+              [autoGrow]="true"
+              [maxlength]="4000"
+              placeholder="Ask a question"
+              aria-label="Message"
+            ></ion-textarea>
+          </ion-item>
+          <div class="composer-actions">
+            @if (sending()) {
+              <ion-spinner name="crescent" aria-label="Sending"></ion-spinner>
+              <ion-button type="button" fill="clear" (click)="cancelMessage()">Cancel</ion-button>
+            } @else {
+              <ion-button type="submit" [disabled]="!draft.trim()">Send</ion-button>
+            }
+          </div>
+        </form>
+      }
+    </ion-content>
+  `,
+  styles: [
+    `
+      .state-message {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        color: var(--ion-color-medium);
+      }
+
+      .messages {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .message {
+        max-width: 90%;
+        padding: 0.75rem 1rem;
+        border-radius: 0.75rem;
+        background: var(--ion-color-light);
+      }
+
+      .user-message {
+        align-self: flex-end;
+        background: var(--ion-color-primary);
+        color: var(--ion-color-primary-contrast);
+      }
+
+      .error-message {
+        color: var(--ion-color-danger);
+      }
+
+      .message-author {
+        font-size: 0.75rem;
+        font-weight: 600;
+      }
+
+      .message p {
+        margin: 0.25rem 0 0;
+        white-space: pre-wrap;
+      }
+
+      .composer {
+        position: sticky;
+        bottom: 0;
+        margin-top: 1rem;
+        padding: 0.5rem;
+        background: var(--ion-background-color);
+      }
+
+      .composer-actions {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 0.75rem;
+        padding-top: 0.5rem;
+      }
+    `,
+  ],
+})
+export class ChatPageComponent implements OnInit, OnDestroy {
+  readonly loading = signal(true);
+  readonly enabled = signal(false);
+  readonly loadError = signal('');
+  readonly sending = signal(false);
+  readonly messages = signal<ChatMessage[]>([]);
+
+  draft = '';
+
+  private readonly conversationId = crypto.randomUUID();
+  private controller: AbortController | null = null;
+
+  constructor(private readonly chatApi: ChatApiService) {}
+
+  ngOnInit(): void {
+    void this.loadConfig();
+  }
+
+  ngOnDestroy(): void {
+    this.controller?.abort();
+  }
+
+  async sendMessage(): Promise<void> {
+    const message = this.draft.trim();
+    if (!message || this.sending() || !this.enabled()) {
+      return;
+    }
+
+    this.draft = '';
+    const responseId = crypto.randomUUID();
+    this.messages.update((messages) => [
+      ...messages,
+      { id: crypto.randomUUID(), role: 'user', text: message },
+      { id: responseId, role: 'assistant', text: '' },
+    ]);
+
+    this.sending.set(true);
+    this.controller = new AbortController();
+    try {
+      await this.chatApi.sendMessage(
+        this.conversationId,
+        message,
+        async (text) => {
+          this.messages.update((messages) =>
+            messages.map((entry) =>
+              entry.id === responseId ? { ...entry, text: entry.text + text } : entry
+            )
+          );
+        },
+        this.controller.signal
+      );
+    } catch (error) {
+      if (!(error instanceof Error && error.name === 'AbortError')) {
+        this.messages.update((messages) => [
+          ...messages,
+          { id: crypto.randomUUID(), role: 'error', text: errorMessage(error) },
+        ]);
+      }
+    } finally {
+      this.controller = null;
+      this.sending.set(false);
+    }
+  }
+
+  cancelMessage(): void {
+    this.controller?.abort();
+  }
+
+  private async loadConfig(): Promise<void> {
+    try {
+      const config = await this.chatApi.getConfig();
+      this.enabled.set(config.enabled);
+    } catch (error) {
+      this.loadError.set(errorMessage(error));
+    } finally {
+      this.loading.set(false);
+    }
+  }
+}
+
+function errorMessage(error: unknown): string {
+  if (error instanceof ChatApiError) {
+    return error.message;
+  }
+  return error instanceof Error ? error.message : 'The chat request failed unexpectedly.';
+}

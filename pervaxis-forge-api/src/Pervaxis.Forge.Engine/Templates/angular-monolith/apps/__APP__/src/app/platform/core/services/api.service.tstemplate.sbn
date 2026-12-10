@@ -1,0 +1,118 @@
+/**
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+
+import { Injectable, inject } from '@angular/core';
+import { HttpClient, HttpHeaders, HttpParams, HttpResponse } from '@angular/common/http';
+import { Observable, defer } from 'rxjs';
+import { AppConfigService } from '../config/app-config.service';
+
+/**
+ * HORIZONTAL: Base API service providing a standard way to make HTTP calls.
+ * All requests are prefixed with apiUrl from assets/app-config.json; the auth interceptor adds the
+ * access token to exactly these requests. Without a valid configuration every call fails.
+ *
+ * VERTICAL: Inject this service in your feature services for API calls:
+ *
+ *   export class AssetService {
+ *     private api = inject(ApiService);
+ *     getAssets() { return this.api.get<Asset[]>('/api/v1/assets'); }
+ *   }
+ */
+@Injectable({ providedIn: 'root' })
+export class ApiService {
+  private readonly http = inject(HttpClient);
+  private readonly appConfig = inject(AppConfigService);
+
+  get<T>(path: string, params?: Record<string, string>): Observable<T> {
+    const httpParams = params
+      ? new HttpParams({ fromObject: params })
+      : undefined;
+    return defer(() => this.http.get<T>(this.url(path), { params: httpParams }));
+  }
+
+  getResponse<T>(path: string, params?: Record<string, string>): Observable<HttpResponse<T>> {
+    const httpParams = params ? new HttpParams({ fromObject: params }) : undefined;
+    return defer(() => this.http.get<T>(this.url(path), { params: httpParams, observe: 'response' }));
+  }
+
+  post<T>(path: string, body: unknown): Observable<T> {
+    return defer(() => this.http.post<T>(this.url(path), body));
+  }
+
+  postResponse<T>(path: string, body: unknown): Observable<HttpResponse<T>> {
+    return defer(() => this.http.post<T>(this.url(path), body, { observe: 'response' }));
+  }
+
+  put<T>(path: string, body: unknown): Observable<T> {
+    return defer(() => this.http.put<T>(this.url(path), body));
+  }
+
+  putResponse<T>(path: string, body: unknown, headers?: Readonly<Record<string, string>>): Observable<HttpResponse<T>> {
+    const requestHeaders = new HttpHeaders({ ...(headers ?? {}) });
+    return defer(() => this.http.put<T>(this.url(path), body, {
+      headers: requestHeaders,
+      observe: 'response',
+    }));
+  }
+
+  patch<T>(path: string, body: unknown): Observable<T> {
+    return defer(() => this.http.patch<T>(this.url(path), body));
+  }
+
+  delete<T>(path: string): Observable<T> {
+    return defer(() => this.http.delete<T>(this.url(path)));
+  }
+
+  deleteResponse<T>(path: string, headers?: Readonly<Record<string, string>>): Observable<HttpResponse<T>> {
+    const requestHeaders = new HttpHeaders({ ...(headers ?? {}) });
+    return defer(() => this.http.delete<T>(this.url(path), {
+      headers: requestHeaders,
+      observe: 'response',
+    }));
+  }
+
+  private url(path: string): string {
+    const config = this.appConfig.config();
+    if (!config) {
+      throw new Error('The API is not configured (assets/app-config.json is missing or invalid).');
+    }
+
+    const base = config.apiUrl.replace(/\/+$/, '');
+    const requestedPath = path.startsWith('/') ? path : `/${path}`;
+    const pathEnd = requestedPath.search(/[?#]/);
+    const requestPath = pathEnd < 0 ? requestedPath : requestedPath.slice(0, pathEnd);
+    const requestSuffix = pathEnd < 0 ? '' : requestedPath.slice(pathEnd);
+    const schemeEnd = base.indexOf('://');
+    const pathStart = base.indexOf('/', schemeEnd < 0 ? 0 : schemeEnd + 3);
+    const origin = pathStart < 0 ? base : base.slice(0, pathStart);
+    const basePath = pathStart < 0 ? '' : base.slice(pathStart);
+    const baseSegments = basePath.split('/').filter(Boolean);
+    const requestSegments = requestPath.split('/').filter(Boolean);
+
+    let overlap = Math.min(baseSegments.length, requestSegments.length);
+    while (overlap > 0) {
+      const baseSuffix = baseSegments.slice(-overlap);
+      const requestPrefix = requestSegments.slice(0, overlap);
+      if (baseSuffix.every((segment, index) => segment === requestPrefix[index])) break;
+      overlap--;
+    }
+
+    const joinedPath = [...baseSegments, ...requestSegments.slice(overlap)].join('/');
+    return `${origin}/${joinedPath}${requestSuffix}`;
+  }
+}
