@@ -1,0 +1,83 @@
+/**
+ * Fixed settings for the Forge platform account (docs/FORGE_PLATFORM_ACCOUNT_PLAN.md). Forge has one account and one
+ * environment, so these are constants, not inputs. Sizes are the minimum on purpose; raise them here, in code.
+ */
+import { Tags } from 'aws-cdk-lib';
+import type { IConstruct } from 'constructs';
+
+export const PLATFORM = {
+  account: '024711275595',
+  region: 'us-east-1',
+  owner: 'forge@clarivex.tech',
+  costCenter: 'CLV-PLATFORM',
+  /** Every name starts with this. */
+  prefix: 'pervaxis-forge',
+  github: {
+    owner: 'clarivex-tech',
+    repository: 'pervaxis-forge',
+    /** The GitHub environment the deploy workflows run in. Only runs in it can assume the deploy role. */
+    environment: 'forge-platform',
+  },
+} as const;
+
+export const DATABASE = {
+  identifier: `${PLATFORM.prefix}-db`,
+  name: 'forge',
+  masterUsername: 'forge_admin',
+  instanceClass: 'db.t4g.micro',
+  engineVersion: '17.9',
+  parameterGroupFamily: 'postgres17',
+  port: 5432,
+  storageGb: 20,
+} as const;
+
+export const API = {
+  functionName: `${PLATFORM.prefix}-api`,
+  memoryMb: 512,
+  /** API Gateway HTTP APIs stop waiting after 30 seconds, so a longer Lambda timeout would not help. */
+  timeoutSeconds: 30,
+  /** The branch whose press-infra-deploy workflow Forge starts (PressInfra:GitHub:Ref). */
+  pressInfraRef: 'develop',
+} as const;
+
+/** The role every domain account creates for Forge (pervaxis-forge-infra/bootstrap). Forge may assume only this. */
+export const DOMAIN_READ_ROLE_NAME = `${PLATFORM.prefix}-read`;
+
+export const STACK_AREAS = ['data', 'ui', 'api', 'access'] as const;
+export type StackArea = (typeof STACK_AREAS)[number];
+
+export function stackName(area: StackArea): string {
+  return `PervaxisForge-${area[0]!.toUpperCase()}${area.slice(1)}`;
+}
+
+export const TAG_KEYS = {
+  domain: 'pervaxis:domain',
+  environment: 'pervaxis:environment',
+  owner: 'pervaxis:owner',
+  costCenter: 'pervaxis:cost-center',
+  managedBy: 'pervaxis:managed-by',
+  stack: 'pervaxis:stack',
+  dataClassification: 'pervaxis:data-classification',
+} as const;
+
+export function standardTags(area: StackArea): Readonly<Record<string, string>> {
+  return {
+    [TAG_KEYS.domain]: 'forge',
+    [TAG_KEYS.environment]: 'prod',
+    [TAG_KEYS.owner]: PLATFORM.owner,
+    [TAG_KEYS.costCenter]: PLATFORM.costCenter,
+    [TAG_KEYS.managedBy]: 'forge-platform',
+    [TAG_KEYS.stack]: area,
+  };
+}
+
+export function applyStandardTags(scope: IConstruct, area: StackArea): void {
+  for (const [key, value] of Object.entries(standardTags(area))) {
+    Tags.of(scope).add(key, value);
+  }
+}
+
+/** Vertical records, including GitHub tokens, live in the database. */
+export function classifyData(scope: IConstruct): void {
+  Tags.of(scope).add(TAG_KEYS.dataClassification, 'confidential');
+}

@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Match } from 'aws-cdk-lib/assertions';
+import { DATABASE, PLATFORM, standardTags, TAG_KEYS, type StackArea } from '../lib/config';
+import { build } from './support';
+
+function template(area: string) {
+  const found = build().templates.find((t) => t.name.toLowerCase() === `pervaxisforge-${area}`);
+  assert.ok(found, `stack for ${area}`);
+  return found.template;
+}
+
+test('database: micro, single zone, public, no backups, deletion protection, managed password, retained', () => {
+  const data = template('data');
+  data.hasResource('AWS::RDS::DBInstance', {
+    DeletionPolicy: 'Retain',
+    UpdateReplacePolicy: 'Retain',
+    Properties: Match.objectLike({
+      DBInstanceIdentifier: DATABASE.identifier,
+      DBInstanceClass: 'db.t4g.micro',
+      AllocatedStorage: '20',
+      MultiAZ: false,
+      PubliclyAccessible: true,
+      BackupRetentionPeriod: 0,
+      DeletionProtection: true,
+      StorageEncrypted: true,
+      ManageMasterUserPassword: true,
+      MasterUserPassword: Match.absent(),
+    }),
+  });
+  data.hasResourceProperties('AWS::RDS::DBParameterGroup', {
+    Parameters: Match.objectLike({ 'rds.force_ssl': '1' }),
+  });
+});
+
+test('network: no NAT gateways and no NAT instances', () => {
+  const data = template('data');
+  data.resourceCountIs('AWS::EC2::NatGateway', 0);
+  data.resourceCountIs('AWS::EC2::Instance', 0);
+});
+
+test('API Lambda: outside a VPC, .NET 10, password from the RDS secret, never in settings', () => {
+  const api = template('api');
+  api.hasResourceProperties('AWS::Lambda::Function', {
+    FunctionName: 'pervaxis-forge-api',
+    Runtime: 'dotnet10',
+    VpcConfig: Match.absent(),
+    Environment: {
+      Variables: Match.objectLike({
+        Database__CredentialsSecretId: Match.anyValue(),
+        PressInfra__GitHub__Ref: 'develop',
+      }),
+    },
+  });
+  const fn = Object.values(api.findResources('AWS::Lambda::Function'))[0] as { Properties: { Environment: { Variables: Record<string, unknown> } } };
+  const connection = JSON.stringify(fn.Properties.Environment.Variables['ConnectionStrings__ForgeDb']);
+  assert.ok(!/password/i.test(connection), 'the connection string must not contain a password');
+  assert.ok(connection.includes('SSL Mode=Require'), 'the connection must require TLS');
+});
+
+test('the API may assume only the Forge read role in other accounts', () => {
+  const statements = JSON.stringify(template('api').findResources('AWS::IAM::Policy'));
+  assert.ok(statements.includes('arn:aws:iam::*:role/pervaxis-forge-read'));
+  assert.ok(!statements.includes('"Resource":"*"'));
+});
+
+test('UI bucket blocks public access; CloudFront reads it through origin access control', () => {
+  const ui = template('ui');
+  ui.hasResourceProperties('AWS::S3::Bucket', {
+    PublicAccessBlockConfiguration: {
+      BlockPublicAcls: true,
+      BlockPublicPolicy: true,
+      IgnorePublicAcls: true,
+      RestrictPublicBuckets: true,
+    },
+  });
+  ui.resourceCountIs('AWS::CloudFront::OriginAccessControl', 1);
+});
+
+test('deploy role: only this repository in the forge-platform GitHub environment', () => {
+  template('access').hasResourceProperties('AWS::IAM::Role', {
+    RoleName: 'pervaxis-forge-deploy',
+    AssumeRolePolicyDocument: {
+      Statement: [Match.objectLike({
+        Condition: {
+          StringEquals: {
+            'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
+            'token.actions.githubusercontent.com:sub':
+              `repo:${PLATFORM.github.owner}/${PLATFORM.github.repository}:environment:${PLATFORM.github.environment}`,
+          },
+        },
+      })],
+    },
+  });
+});
+
+/** Resource types whose CloudFormation tags are a list of { Key, Value }. Types not listed here cannot be tagged. */
+const TAG_LIST_TYPES: ReadonlySet<string> = new Set([
+  'AWS::EC2::VPC', 'AWS::EC2::Subnet', 'AWS::EC2::RouteTable', 'AWS::EC2::InternetGateway', 'AWS::EC2::SecurityGroup',
+  'AWS::RDS::DBInstance', 'AWS::RDS::DBSubnetGroup', 'AWS::RDS::DBParameterGroup',
+  'AWS::S3::Bucket', 'AWS::CloudFront::Distribution', 'AWS::SecretsManager::Secret', 'AWS::Logs::LogGroup',
+  'AWS::IAM::Role', 'AWS::IAM::OIDCProvider', 'AWS::Lambda::Function',
+]);
+const TAG_MAP_TYPES: ReadonlySet<string> = new Set(['AWS::ApiGatewayV2::Api', 'AWS::ApiGatewayV2::Stage']);
+
+test('every taggable resource carries the standard tags', () => {
+  let checked = 0;
+  for (const { name, template: t } of build().templates) {
+    const area = name.replace('PervaxisForge-', '').toLowerCase() as StackArea;
+    const resources = t.toJSON()['Resources'] as Record<string, { Type: string; Properties?: { Tags?: unknown } }>;
+    for (const [id, resource] of Object.entries(resources)) {
+      const isList = TAG_LIST_TYPES.has(resource.Type);
+      if (!isList && !TAG_MAP_TYPES.has(resource.Type)) continue;
+      const raw = resource.Properties?.Tags;
+      const tags: Record<string, string> = isList
+        ? Object.fromEntries(((raw ?? []) as Array<{ Key: string; Value: string }>).map((tag) => [tag.Key, tag.Value]))
+        : ((raw ?? {}) as Record<string, string>);
+      for (const [key, value] of Object.entries(standardTags(area))) {
+        assert.equal(tags[key], value, `${name}/${id} (${resource.Type}): tag ${key}`);
+      }
+      if (resource.Type === 'AWS::RDS::DBInstance') {
+        assert.equal(tags[TAG_KEYS.dataClassification], 'confidential', `${name}/${id}: data classification`);
+      }
+      checked++;
+    }
+  }
+  assert.ok(checked > 10, `expected to check many resources, checked ${checked}`);
+});
