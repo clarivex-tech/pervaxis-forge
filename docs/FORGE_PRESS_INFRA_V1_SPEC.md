@@ -338,8 +338,13 @@ runs on AWS Lambda with a short request limit, so it starts a GitHub Actions run
 
 | Endpoint | Does |
 |---|---|
-| `POST /api/v1/verticals/{slug}/press-infra/runs` | Validates inputs (R1), then starts a `plan` or `deploy` run. Returns the `requestId`. |
-| `GET /api/v1/verticals/{slug}/press-infra/runs/{requestId}` | Run status (`queued`, `in_progress`, `completed`), conclusion, link to the GitHub run, and the `plan.json` or `result.json` content when finished. |
+| `POST /api/v1/verticals/{slug}/press-infra/runs` | Body: `mode`, `environment`, `costCenter`, optional `owner` (defaults to the vertical's owner email) and `confirmation`. Validates inputs (R1), then starts a `plan` or `deploy` run. Returns 202 with the GitHub `runId`, the `requestId` and the run link. |
+| `GET /api/v1/verticals/{slug}/press-infra/runs/{runId}` | Run state (`queued`, `in_progress`, `completed`), conclusion, link to the GitHub run, and the `result.json` content when finished. Runs of other verticals or other workflows return 404. |
+
+- The dispatch call uses `return_run_details`, so GitHub returns the run ID directly. Forge stores nothing about a
+  run: the run name (`Press Infra <mode> <domain>-<env> [<requestId>]`) ties it to the vertical.
+- The result artifact download redirects to short-lived storage; Forge follows it without the GitHub token.
+- A deploy must carry `DEPLOY` or `REPLACE <domain>-<env>`; the workflow re-checks it against its own fresh plan.
 
 - The GitHub token Forge uses to start runs is read from Secrets Manager (locally: user secrets). It needs only
   Actions read and write on `clarivex-tech/pervaxis-forge`.
@@ -376,7 +381,9 @@ runs on AWS Lambda with a short request limit, so it starts a GitHub Actions run
 - [ ] T11. Bootstrap script and per-account deploy role for GitHub OIDC (3.8, R2) — written
   (`bootstrap/github-deploy-role.yaml`, `scripts/bootstrap-account.ps1`); first run in the test account pending
 - [x] T12. `press-infra-deploy` workflow with `plan` and `deploy` modes and the shared data-risk check (3.8, R8.2)
-- [ ] T13. Forge API: start-run and run-status endpoints, GitHub token from Secrets Manager, run log (3.8, R1, R9)
+- [x] T13. Forge API: start-run and run-status endpoints, GitHub token from user secrets or Secrets Manager
+  (`PressInfra:GitHub:Token` / `TokenSecretId`), run start logged with who started it (3.8, R1, R9). A database
+  run history is not built yet.
 - [ ] T14. Launchpad: Preview changes, Deploy and progress in the Infrastructure step (3.8, R9.2)
 
 ### Phase 3 (to discuss before building)
