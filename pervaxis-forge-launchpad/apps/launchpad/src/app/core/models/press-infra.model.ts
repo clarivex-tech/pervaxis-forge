@@ -45,3 +45,65 @@ export interface PressInfraStatus {
 	usageTableName: string | null;
 	deployCommand: string | null;
 }
+
+/** plan: preview the changes only. deploy: apply them. */
+export type PressInfraRunMode = 'plan' | 'deploy';
+
+/** Body of POST /api/v1/verticals/{slug}/press-infra/runs. Account, region and domain come from the vertical. */
+export interface StartPressInfraRunRequest {
+	mode: PressInfraRunMode;
+	environment: PressInfraEnvironment;
+	costCenter: string;
+	/** Defaults to the vertical's owner email when empty. */
+	owner?: string | null;
+	/** Deploy only: DEPLOY, or REPLACE <domain>-<environment> when the preview reported data at risk. */
+	confirmation?: string | null;
+}
+
+export interface PressInfraRunStarted {
+	runId: number;
+	requestId: string;
+	mode: PressInfraRunMode;
+	environment: PressInfraEnvironment;
+	runUrl: string;
+}
+
+export type PressInfraRunState = 'queued' | 'in_progress' | 'completed';
+
+export interface PressInfraPlanResource {
+	change: 'add' | 'modify' | 'remove';
+	type: string;
+	logicalId: string;
+	replacement: boolean;
+	dataResource: boolean;
+}
+
+export interface PressInfraPlan {
+	hasChanges: boolean;
+	/** A data resource would be replaced or removed. Deploying then needs REPLACE <domain>-<environment>. */
+	dataRisk: boolean;
+	resources: PressInfraPlanResource[];
+	summary: { add: number; modify: number; remove: number; replace: number };
+}
+
+/** result.json written by the press-infra-deploy workflow. */
+export interface PressInfraRunResult {
+	status: 'planned' | 'deployed' | 'no-changes' | 'blocked' | 'failed';
+	failedStage: string | null;
+	summary: string | null;
+	plan: PressInfraPlan | null;
+	parameters: string[];
+}
+
+/** Response of GET /api/v1/verticals/{slug}/press-infra/runs/{runId}. */
+export interface PressInfraRun {
+	runId: number;
+	requestId: string | null;
+	mode: PressInfraRunMode;
+	environment: PressInfraEnvironment;
+	state: PressInfraRunState;
+	/** GitHub's conclusion once completed, for example success, failure or cancelled. */
+	conclusion: string | null;
+	runUrl: string;
+	result: PressInfraRunResult | null;
+}
