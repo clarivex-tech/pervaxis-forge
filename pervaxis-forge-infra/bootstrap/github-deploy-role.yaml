@@ -1,0 +1,95 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Press Infra access (spec 3.8, decision D4). Lets GitHub Actions runs of the Pervaxis Forge repository, in the GitHub
+  environment for this account's environment only, deploy Press Infra through the CDK bootstrap roles. Deploy once
+  per account with scripts/bootstrap-account.ps1.
+
+Parameters:
+  Environment:
+    Type: String
+    AllowedValues: [dev, stage, prod]
+    Description: The environment this account holds (one account per domain and environment, decision D1).
+  GitHubOwner:
+    Type: String
+    Default: clarivex-tech
+    AllowedPattern: '^[A-Za-z0-9][A-Za-z0-9-]{0,38}$'
+  GitHubRepository:
+    Type: String
+    Default: pervaxis-forge
+    AllowedPattern: '^[A-Za-z0-9._-]{1,100}$'
+  CreateOidcProvider:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'true'
+    Description: false when the account already has the token.actions.githubusercontent.com identity provider.
+  CdkQualifier:
+    Type: String
+    Default: hnb659fds
+    AllowedPattern: '^[a-z0-9]{1,10}$'
+    Description: The CDK bootstrap qualifier (the default unless the account was bootstrapped with a custom one).
+
+Conditions:
+  CreateProvider: !Equals [!Ref CreateOidcProvider, 'true']
+
+Resources:
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CreateProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+      # AWS verifies GitHub's certificate itself; these well-known values are kept for older API behaviour.
+      ThumbprintList:
+        - 6938fd4d98bab03faadb97b34396831e3780aea1
+        - 1c58a3a8518e8759bf075b76b750d4f2df264fcd
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: pervaxis-press-infra-deploy
+      Description: Assumed by the press-infra-deploy GitHub workflow. Can only use the CDK bootstrap roles and read.
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: GitHubActionsThisRepositoryAndEnvironmentOnly
+            Effect: Allow
+            Principal:
+              Federated: !If
+                - CreateProvider
+                - !Ref GitHubOidcProvider
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubOwner}/${GitHubRepository}:environment:press-infra-${Environment}
+      Policies:
+        - PolicyName: press-infra-deploy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              # CloudFormation makes the changes through the CDK roles; this role cannot change resources itself.
+              - Sid: UseCdkBootstrapRoles
+                Effect: Allow
+                Action: sts:AssumeRole
+                Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-${CdkQualifier}-*
+              - Sid: ReadBootstrapStack
+                Effect: Allow
+                Action: cloudformation:DescribeStacks
+                Resource: !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/CDKToolkit/*
+              - Sid: ReadPublishedParameters
+                Effect: Allow
+                Action:
+                  - ssm:GetParameter
+                  - ssm:GetParameters
+                  - ssm:GetParametersByPath
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/pervaxis
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/pervaxis/*
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/cdk-bootstrap/${CdkQualifier}/version
+
+Outputs:
+  DeployRoleArn:
+    Description: The role the press-infra-deploy workflow assumes.
+    Value: !GetAtt DeployRole.Arn

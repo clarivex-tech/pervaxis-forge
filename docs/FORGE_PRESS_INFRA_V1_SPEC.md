@@ -320,19 +320,31 @@ runs on AWS Lambda with a short request limit, so it starts a GitHub Actions run
 | `confirmation` | `deploy` only: `DEPLOY`, or `REPLACE <domain>-<env>` when the plan reported a data risk (R8.2) |
 | `requestId` | A Forge-generated ID, put into the run name so Forge can find the run |
 
-- The job runs in the GitHub environment `press-infra-<env>`. `prod` can require a GitHub reviewer.
-- `plan`: install, test (`npm test`), `cdk diff`, and write `plan.json` (`hasChanges`, `dataRisk`, the diff text) as a
-  run artifact and job summary.
-- `deploy`: the same checks again, then refuses if `dataRisk` is true and `confirmation` is not the REPLACE text;
-  otherwise `cdk deploy`, and writes `result.json` (stack outputs, published parameters).
-- The data-risk rule lives in one script (`scripts/plan-check.mjs`) used by both the workflow and `deploy.ps1`.
+- The job runs in the GitHub environment `press-infra-<env>`; the deploy role trusts only that environment. No
+  environment requires a reviewer, `prod` included: deploys run on demand from the wizard (decided 2026-12-03). The
+  typed confirmation (`DEPLOY` or `REPLACE ...`) is the safeguard. A reviewer can be added later in the GitHub
+  environment settings without code changes.
+- `plan`: install, test (`npm test`), `cdk diff`, and write `plan.json` (`hasChanges`, `dataRisk`, resource types and
+  logical IDs, counts) as a run artifact, and the counts as the job summary.
+- `deploy`: the same checks again, then refuses if the confirmation does not match the plan (`DEPLOY`, or the
+  REPLACE text when `dataRisk` is true); otherwise `cdk deploy`, and writes `result.json` (status, published
+  parameter names).
+- The repository is public, so the logs stay minimal: the owner email and account ID are masked, the diff and deploy
+  output go to files that are not uploaded, and only counts are printed.
+- The data-risk rule lives in one module (`lib/plan/plan-check.ts`, CLI `dist/bin/plan-check.js`) used by both the
+  workflow and `deploy.ps1`.
 
 **Forge API** (all endpoints require authorization):
 
 | Endpoint | Does |
 |---|---|
-| `POST /api/v1/verticals/{slug}/press-infra/runs` | Validates inputs (R1), then starts a `plan` or `deploy` run. Returns the `requestId`. |
-| `GET /api/v1/verticals/{slug}/press-infra/runs/{requestId}` | Run status (`queued`, `in_progress`, `completed`), conclusion, link to the GitHub run, and the `plan.json` or `result.json` content when finished. |
+| `POST /api/v1/verticals/{slug}/press-infra/runs` | Body: `mode`, `environment`, `costCenter`, optional `owner` (defaults to the vertical's owner email) and `confirmation`. Validates inputs (R1), then starts a `plan` or `deploy` run. Returns 202 with the GitHub `runId`, the `requestId` and the run link. |
+| `GET /api/v1/verticals/{slug}/press-infra/runs/{runId}` | Run state (`queued`, `in_progress`, `completed`), conclusion, link to the GitHub run, and the `result.json` content when finished. Runs of other verticals or other workflows return 404. |
+
+- The dispatch call uses `return_run_details`, so GitHub returns the run ID directly. Forge stores nothing about a
+  run: the run name (`Press Infra <mode> <domain>-<env> [<requestId>]`) ties it to the vertical.
+- The result artifact download redirects to short-lived storage; Forge follows it without the GitHub token.
+- A deploy must carry `DEPLOY` or `REPLACE <domain>-<env>`; the workflow re-checks it against its own fresh plan.
 
 - The GitHub token Forge uses to start runs is read from Secrets Manager (locally: user secrets). It needs only
   Actions read and write on `clarivex-tech/pervaxis-forge`.
@@ -366,15 +378,30 @@ runs on AWS Lambda with a short request limit, so it starts a GitHub Actions run
 ### Phase 2
 - [x] T15. Forge print generation reads SSM and refuses on missing values (R10) — done with the read-only
   Infrastructure step (Stage 1)
-- [ ] T11. Bootstrap script and per-account deploy role for GitHub OIDC (3.8, R2)
-- [ ] T12. `press-infra-deploy` workflow with `plan` and `deploy` modes and the shared data-risk check (3.8, R8.2)
-- [ ] T13. Forge API: start-run and run-status endpoints, GitHub token from Secrets Manager, run log (3.8, R1, R9)
+- [ ] T11. Bootstrap script and per-account deploy role for GitHub OIDC (3.8, R2) — written
+  (`bootstrap/github-deploy-role.yaml`, `scripts/bootstrap-account.ps1`); first run in the test account pending
+- [x] T12. `press-infra-deploy` workflow with `plan` and `deploy` modes and the shared data-risk check (3.8, R8.2)
+- [x] T13. Forge API: start-run and run-status endpoints, GitHub token from user secrets or Secrets Manager
+  (`PressInfra:GitHub:Token` / `TokenSecretId`), run start logged with who started it (3.8, R1, R9). A database
+  run history is not built yet.
 - [ ] T14. Launchpad: Preview changes, Deploy and progress in the Infrastructure step (3.8, R9.2)
+
+### Phase 3 (to discuss before building)
+- [ ] T19. **Remove infrastructure** button next to Onboard in the wizard (R12). Same workflow, new `destroy` mode,
+  typed confirmation `DELETE <domain>-<env>`.
+- [ ] T20. **Removal deletes everything, data included, in every environment** (decided 2026-12-03). No data is kept
+  after removal, so there is no leftover cost and no leftover names. The remove run turns off table deletion
+  protection and stack termination protection itself. Reopening a domain means a new AWS account and a fresh
+  onboarding, never re-using the old account. This replaces R5.1 and R12.1 at removal time only: while a domain is
+  live, data resources still keep `RETAIN` and the `prod` protections, so a normal deploy can never delete data by
+  accident.
+- After removal, the AWS account is closed by hand in the organization console. Account closure is not in the wizard,
+  because it needs the organization management account.
 
 ### Later
 - [ ] T16. Observability stack (Grafana Cloud or CloudWatch, saved Logs Insights queries)
 - [ ] T17. Network for ECS (NAT or VPC endpoints) and print infrastructure templates
-- [ ] T18. Offboarding (R12)
+- [ ] T18. Offboarding (R12): moved to Phase 3 (T19, T20)
 
 ## 5. Definition of Done (Phase 1)
 

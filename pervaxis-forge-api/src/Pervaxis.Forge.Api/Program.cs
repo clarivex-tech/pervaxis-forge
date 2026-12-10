@@ -192,6 +192,20 @@ builder.Services.AddScoped<IVerticalConnectivityValidator, VerticalConnectivityV
 builder.Services.AddSingleton<SsmClientFactory>(
     _ => (credentials, region) => new Amazon.SimpleSystemsManagement.AmazonSimpleSystemsManagementClient(credentials, region));
 builder.Services.AddScoped<IPressInfraStatusService, PressInfraStatusService>();
+// Press Infra runs: starts the press-infra-deploy GitHub workflow and reads its result (spec 3.8).
+builder.Services.AddOptions<PressInfraGitHubOptions>()
+    .BindConfiguration(PressInfraGitHubOptions.SectionName);
+// No retries: retrying a dispatch could start a second run. Redirects are off so the token never leaves GitHub.
+builder.Services.AddHttpClient(PressInfraRunService.HttpClientName, client =>
+{
+    client.BaseAddress = new Uri((builder.Configuration["GitHub:BaseUrl"] ?? "https://api.github.com").TrimEnd('/') + "/");
+    client.Timeout = TimeSpan.FromSeconds(20);
+})
+.ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+.AddHttpMessageHandler<CorrelationIdHandler>();
+builder.Services.AddHttpClient(PressInfraRunService.HttpClientName + ".Storage", client =>
+    client.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddScoped<IPressInfraRunService, PressInfraRunService>();
 
 const string ForgeUiCorsPolicy = "ForgeUi";
 builder.Services.AddCors(options =>

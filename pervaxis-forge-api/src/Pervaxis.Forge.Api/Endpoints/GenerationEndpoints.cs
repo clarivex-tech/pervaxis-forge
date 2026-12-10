@@ -236,7 +236,7 @@ internal static class GenerationEndpoints
         }
     }
 
-    private static string ResolveGeneratedBy(HttpContext httpContext)
+    internal static string ResolveGeneratedBy(HttpContext httpContext)
     {
         var userName = httpContext.User?.Identity?.Name;
         if (!string.IsNullOrWhiteSpace(userName))

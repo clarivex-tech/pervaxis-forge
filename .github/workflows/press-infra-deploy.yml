@@ -75,7 +75,6 @@ jobs:
         working-directory: pervaxis-forge-infra
     env:
       CDK_DISABLE_CLI_TELEMETRY: 'true'
-      OUT_DIR: ${{ github.workspace }}/press-infra-out
     steps:
       - name: Read and validate inputs
         working-directory: .
@@ -115,8 +114,11 @@ jobs:
             exit 1
           fi
 
-          mkdir -p "$OUT_DIR"
+          # Outside the workspace: actions/checkout cleans the workspace, which would delete files written before it.
+          out_dir="$RUNNER_TEMP/press-infra-out"
+          mkdir -p "$out_dir"
           {
+            echo "OUT_DIR=$out_dir"
             echo "PI_MODE=$mode"
             echo "PI_ACCOUNT=$account"
             echo "PI_REGION=$region"
@@ -144,6 +146,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "PI_STAGE=test" >> "$GITHUB_ENV"
+          mkdir -p "$OUT_DIR"
           npm ci --no-audit --no-fund
           npm test > "$OUT_DIR/test.log" 2>&1 || { tail -n 60 "$OUT_DIR/test.log"; exit 1; }
           grep -E '(tests|pass|fail) [0-9]+$' "$OUT_DIR/test.log" || true
@@ -232,6 +235,7 @@ jobs:
         if: always()
         run: |
           set -uo pipefail
+          OUT_DIR="${OUT_DIR:-$RUNNER_TEMP/press-infra-out}"
           mkdir -p "$OUT_DIR"
           plan_file="$OUT_DIR/plan.json"
           [ -f "$plan_file" ] || plan_file=""

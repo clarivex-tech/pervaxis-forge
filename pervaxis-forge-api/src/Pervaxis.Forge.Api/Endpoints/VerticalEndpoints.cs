@@ -74,7 +74,65 @@ internal static class VerticalEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        group.MapPost("/{slug}/press-infra/runs", StartPressInfraRun)
+            .WithName("StartPressInfraRun")
+            .WithSummary("Start a Press Infra preview (plan) or deploy run in GitHub Actions for the vertical's AWS account")
+            .Produces<PressInfraRunStartedResponse>(StatusCodes.Status202Accepted)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
+        group.MapGet("/{slug}/press-infra/runs/{runId:long}", GetPressInfraRun)
+            .WithName("GetPressInfraRun")
+            .WithSummary("Read a Press Infra run: its state, GitHub link and, once finished, its result")
+            .Produces<PressInfraRunResponse>()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
         return app;
+    }
+
+    private static async Task<IResult> StartPressInfraRun(
+        string slug,
+        StartPressInfraRunRequest request,
+        IPressInfraRunService service,
+        HttpContext httpContext,
+        CancellationToken ct)
+    {
+        try
+        {
+            var started = await service.StartAsync(slug, request, GenerationEndpoints.ResolveGeneratedBy(httpContext), ct);
+            return started is null
+                ? Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Vertical not found", detail: $"No vertical with slug '{slug}'.")
+                : Results.Accepted($"/api/v1/verticals/{slug}/press-infra/runs/{started.RunId}", started);
+        }
+        catch (PressInfraRunValidationException ex)
+        {
+            return Results.ValidationProblem(ex.Errors.ToDictionary(e => e.Key, e => e.Value));
+        }
+        catch (PressInfraRunUnavailableException ex)
+        {
+            return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Press Infra runs unavailable", detail: ex.Message);
+        }
+    }
+
+    private static async Task<IResult> GetPressInfraRun(
+        string slug,
+        long runId,
+        IPressInfraRunService service,
+        CancellationToken ct)
+    {
+        try
+        {
+            var run = await service.GetAsync(slug, runId, ct);
+            return run is null
+                ? Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Run not found", detail: $"No Press Infra run {runId} for vertical '{slug}'.")
+                : Results.Ok(run);
+        }
+        catch (PressInfraRunUnavailableException ex)
+        {
+            return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Press Infra runs unavailable", detail: ex.Message);
+        }
     }
 
     private static async Task<IResult> GetPressInfraStatus(
