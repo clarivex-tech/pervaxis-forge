@@ -19,14 +19,109 @@ import { Injectable } from '@angular/core';
 import { Observable, of } from 'rxjs';
 import { delay } from 'rxjs/operators';
 
-import { PressInfraEnvironment, PressInfraStatus } from '../models/press-infra.model';
+import {
+	PressInfraEnvironment,
+	PressInfraRun,
+	PressInfraRunResult,
+	PressInfraRunStarted,
+	PressInfraStatus,
+	StartPressInfraRunRequest,
+} from '../models/press-infra.model';
 import { IPressInfraApiService } from './press-infra-api.service';
 
-/** Mock data: dev is onboarded, stage and prod are not. */
+interface MockRun {
+	started: PressInfraRunStarted;
+	startedAt: number;
+}
+
+/** Mock data: dev is onboarded, stage and prod are not. Runs finish after about 6 seconds. */
 @Injectable({
 	providedIn: 'root',
 })
 export class MockPressInfraApiService implements IPressInfraApiService {
+	private readonly runs = new Map<number, MockRun>();
+	private readonly deployed = new Set<string>();
+	private nextRunId = 1000;
+
+	startRun(verticalSlug: string, request: StartPressInfraRunRequest): Observable<PressInfraRunStarted> {
+		const runId = this.nextRunId++;
+		const started: PressInfraRunStarted = {
+			runId,
+			requestId: `mock-${runId}-request`,
+			mode: request.mode,
+			environment: request.environment,
+			runUrl: `https://github.com/clarivex-tech/pervaxis-forge/actions/runs/${runId}`,
+		};
+		this.runs.set(runId, { started, startedAt: Date.now() });
+		if (request.mode === 'deploy') {
+			setTimeout(() => this.deployed.add(`${verticalSlug}-${request.environment}`), 6000);
+		}
+		return of(started).pipe(delay(300));
+	}
+
+	getRun(verticalSlug: string, runId: number): Observable<PressInfraRun> {
+		const run = this.runs.get(runId);
+		if (!run) throw new Error(`Unknown mock run ${runId}`);
+		const elapsed = Date.now() - run.startedAt;
+		const completed = elapsed > 6000;
+		const onboarded =
+			run.started.environment === 'dev' || this.deployed.has(`${verticalSlug}-${run.started.environment}`);
+		const result: PressInfraRunResult | null = !completed
+			? null
+			: run.started.mode === 'plan'
+				? {
+						status: 'planned',
+						failedStage: null,
+						summary: onboarded ? 'No changes.' : '2 to add, 0 to modify, 0 to replace, 0 to remove; no data at risk.',
+						plan: {
+							hasChanges: !onboarded,
+							dataRisk: false,
+							resources: onboarded
+								? []
+								: [
+										{
+											change: 'add',
+											type: 'AWS::DynamoDB::Table',
+											logicalId: 'UsageTable28300137',
+											replacement: false,
+											dataResource: true,
+										},
+										{
+											change: 'add',
+											type: 'AWS::SSM::Parameter',
+											logicalId: 'UsageTableNameParameter0093BAD7',
+											replacement: false,
+											dataResource: false,
+										},
+									],
+							summary: {
+								add: onboarded ? 0 : 2,
+								modify: 0,
+								remove: 0,
+								replace: 0,
+							},
+						},
+						parameters: [],
+					}
+				: {
+						status: 'deployed',
+						failedStage: null,
+						summary: '2 to add, 0 to modify, 0 to replace, 0 to remove; no data at risk.',
+						plan: null,
+						parameters: [`/pervaxis/${verticalSlug}/${run.started.environment}/chat/usage-table`],
+					};
+		return of<PressInfraRun>({
+			runId,
+			requestId: run.started.requestId,
+			mode: run.started.mode,
+			environment: run.started.environment,
+			state: completed ? 'completed' : elapsed > 1500 ? 'in_progress' : 'queued',
+			conclusion: completed ? 'success' : null,
+			runUrl: run.started.runUrl,
+			result,
+		}).pipe(delay(200));
+	}
+
 	getStatus(verticalSlug: string, environment: PressInfraEnvironment): Observable<PressInfraStatus> {
 		const accountId = '123456789012';
 		const region = 'us-east-1';
@@ -36,7 +131,7 @@ export class MockPressInfraApiService implements IPressInfraApiService {
 		const usagePath = `/pervaxis/${verticalSlug}/${environment}/chat/usage-table`;
 
 		const status: PressInfraStatus =
-			environment === 'dev'
+			environment === 'dev' || this.deployed.has(`${verticalSlug}-${environment}`)
 				? {
 						domain: verticalSlug,
 						environment,
@@ -44,7 +139,12 @@ export class MockPressInfraApiService implements IPressInfraApiService {
 						region,
 						status: 'Onboarded',
 						message: null,
-						parameters: [{ name: usagePath, value: `${verticalSlug}-${environment}-usage` }],
+						parameters: [
+							{
+								name: usagePath,
+								value: `${verticalSlug}-${environment}-usage`,
+							},
+						],
 						usageTableName: `${verticalSlug}-${environment}-usage`,
 						deployCommand,
 					}
