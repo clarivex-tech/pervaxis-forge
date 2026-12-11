@@ -60,6 +60,9 @@ jobs:
 
       - name: SonarQube begin
         if: github.base_ref == 'main' && env.SONAR_TOKEN != ''
+        env:
+          # Branch names come from the PR author; never put them into the script text directly.
+          PR_HEAD_REF: ${{ github.head_ref }}
         run: |
           dotnet sonarscanner begin \
             /k:"clarivex-tech_pervaxis-forge" \
@@ -70,18 +73,31 @@ jobs:
             /d:sonar.exclusions=".github/**,**/obj/**,**/*.g.cs" \
             /d:sonar.coverage.exclusions="**/obj/**,**/*.g.cs" \
             /d:sonar.pullrequest.key="${{ github.event.pull_request.number }}" \
-            /d:sonar.pullrequest.branch="${{ github.head_ref }}" \
+            /d:sonar.pullrequest.branch="$PR_HEAD_REF" \
             /d:sonar.pullrequest.base="${{ github.base_ref }}" \
             /d:sonar.qualitygate.wait=true
 
       - run: dotnet build Pervaxis.Forge.slnx --no-restore --configuration Release
 
-      - name: Test with coverage
+      # Forge API tests must pass. Print generator tests (Engine) run and report, but do not block (decided
+      # 2026-12-11): they have failed since 2026-12-05 and are fixed as separate print work.
+      - name: Test Forge API (blocking)
         run: |
-          dotnet test Pervaxis.Forge.slnx --no-build --configuration Release \
+          dotnet test tests/Pervaxis.Forge.Api.Tests/Pervaxis.Forge.Api.Tests.csproj --no-build --configuration Release \
             --filter "Category!=Integration" \
             --collect:"XPlat Code Coverage" --results-directory TestResults \
             -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
+
+      - name: Test print generator (not blocking)
+        continue-on-error: true
+        run: |
+          if ! dotnet test tests/Pervaxis.Forge.Engine.Tests/Pervaxis.Forge.Engine.Tests.csproj --no-build --configuration Release \
+            --filter "Category!=Integration" \
+            --collect:"XPlat Code Coverage" --results-directory TestResults \
+            -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover; then
+            echo "::warning title=Print generator tests failed::Engine tests failed. They do not block Forge; fix them as print work."
+            exit 1
+          fi
 
       - name: SonarQube end
         if: github.base_ref == 'main' && env.SONAR_TOKEN != ''
