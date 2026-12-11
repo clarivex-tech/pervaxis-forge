@@ -47,7 +47,10 @@ public static class SerilogExtensions
             }
             else
             {
-                if (options.CloudWatch is not null)
+                // In Lambda, console output already goes to the function's CloudWatch log group. A second sink would
+                // duplicate every log line and needs CloudWatch permissions the function does not have.
+                var runningInLambda = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("AWS_LAMBDA_FUNCTION_NAME"));
+                if (options.CloudWatch is not null && !runningInLambda)
                 {
                     var awsConfig = new AWS.Logger.AWSLoggerConfig
                     {

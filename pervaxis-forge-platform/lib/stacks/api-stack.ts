@@ -89,6 +89,8 @@ export class ApiStack extends Stack {
           `Host=${props.databaseHost};Port=${DATABASE.port};Database=${DATABASE.name};` +
           `Username=${DATABASE.masterUsername};SSL Mode=Require`,
         Database__CredentialsSecretId: props.databaseSecretArn,
+        // Clears the dev key in appsettings.json (public repo), so only the Secrets Manager key is accepted.
+        Forge__Authentication__ApiKey: '',
         Forge__Secrets__UseSecretsManager: 'true',
         Forge__Secrets__SecretId: apiKey.secretArn,
         Forge__Cors__AllowedOrigins__0: props.launchpadOrigin,
