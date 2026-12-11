@@ -49,6 +49,8 @@ test('API Lambda: outside a VPC, .NET 10, password from the RDS secret, never in
       Variables: Match.objectLike({
         Database__CredentialsSecretId: Match.anyValue(),
         PressInfra__GitHub__Ref: 'develop',
+        // The dev key in appsettings.json must never be accepted in the deployed API.
+        Forge__Authentication__ApiKey: '',
       }),
     },
   });

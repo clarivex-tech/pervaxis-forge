@@ -55,8 +55,11 @@ try {
     }
 
     # 2. What exists already.
+    # "Stack does not exist" is expected in a new account; Windows PowerShell 5 would otherwise stop on its stderr.
+    $ErrorActionPreference = 'Continue'
     & aws cloudformation describe-stacks --stack-name CDKToolkit --region $Region --profile $Profile --output text *> $null
     $needsCdkBootstrap = $LASTEXITCODE -ne 0
+    $ErrorActionPreference = 'Stop'
 
     # "Stack does not exist" is expected on a first run; Windows PowerShell 5 would otherwise stop on its stderr.
     $ErrorActionPreference = 'Continue'
@@ -95,8 +98,16 @@ try {
             if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed.' }
         }
         $tagArgs = $tags | ForEach-Object { @('--tags', $_) }
-        & npx --no-install cdk bootstrap "aws://$AccountId/$Region" --profile $Profile @tagArgs
-        if ($LASTEXITCODE -ne 0) { throw 'cdk bootstrap failed.' }
+        # Run outside the project folder: inside it, cdk loads the Press Infra app, which needs domain inputs.
+        $cdk = Join-Path $projectRoot 'node_modules\.bin\cdk.cmd'
+        Push-Location ([IO.Path]::GetTempPath())
+        try {
+            & $cdk bootstrap "aws://$AccountId/$Region" --profile $Profile @tagArgs
+            if ($LASTEXITCODE -ne 0) { throw 'cdk bootstrap failed.' }
+        }
+        finally {
+            Pop-Location
+        }
     }
 
     # 5. The access stack.
