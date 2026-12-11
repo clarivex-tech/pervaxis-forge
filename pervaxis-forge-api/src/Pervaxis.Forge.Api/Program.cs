@@ -48,8 +48,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddAWSLambdaHosting(LambdaEventSource.HttpApi);
 
 var isRunningInLambda = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("AWS_LAMBDA_FUNCTION_NAME"));
-var isLocalMode = builder.Configuration.GetValue<bool>("Forge:LocalMode");
-var dataProtectionEnabled = !isRunningInLambda && !isLocalMode && builder.Configuration.GetValue<bool>("Forge:DataProtection:Enabled");
+var dataProtectionEnabled = !isRunningInLambda && builder.Configuration.GetValue<bool>("Forge:DataProtection:Enabled");
 var dataProtectionPrefix = builder.Configuration["Forge:DataProtection:Prefix"] ?? "/Pervaxis/Forge/DataProtection";
 var dataProtectionKmsKeyId = builder.Configuration["Forge:DataProtection:KmsKeyId"];
 
@@ -77,24 +76,23 @@ builder.Services.AddResponseCompression(options =>
     options.EnableForHttps = true;
 });
 
-if (isLocalMode)
-{
-    builder.Services.AddDbContext<ForgeDbContext>(options =>
-        options.UseInMemoryDatabase("forge-local"));
-}
-else
+// Forge always uses PostgreSQL. Tests use their own in-memory database.
 {
     var dbSecretId = builder.Configuration["Database:SecretId"];
+    var dbCredentialsSecretId = builder.Configuration["Database:CredentialsSecretId"];
 
-    if (!string.IsNullOrWhiteSpace(dbSecretId))
+    if (!string.IsNullOrWhiteSpace(dbSecretId) || !string.IsNullOrWhiteSpace(dbCredentialsSecretId))
     {
-        // AWS Secrets Manager path — credential rotation enabled.
+        // AWS Secrets Manager path — credential rotation enabled. Either a full connection secret (Database:SecretId),
+        // or ConnectionStrings:ForgeDb without a password plus a username/password secret such as the RDS-managed one
+        // (Database:CredentialsSecretId).
         // NpgsqlDataSource is a singleton; DatabaseConnectionOpener handles 28P01 retries.
         builder.Services.AddSingleton(provider => new DatabaseSecretReader(
             provider.GetRequiredService<IAmazonSecretsManager>(),
             dbSecretId,
             builder.Configuration["Database:RootCertificate"],
-            builder.Configuration["Database:CredentialsSecretId"]));
+            dbCredentialsSecretId,
+            builder.Configuration.GetConnectionString("ForgeDb")));
 
         builder.Services.AddSingleton<NpgsqlDataSource>(provider =>
         {
@@ -333,7 +331,7 @@ app.UseAuthorization();
 
 // Keep Lambda startup lean: schema migrations must run out of band because
 // they can exceed the cold-start budget and cause INIT timeouts.
-if (!isLocalMode && !isRunningInLambda && app.Environment.IsDevelopment())
+if (!isRunningInLambda && app.Environment.IsDevelopment())
 {
     await ApplyPendingMigrationsAsync(app.Services);
 }
@@ -342,128 +340,7 @@ app.MapVerticalEndpoints();
 app.MapGenerationEndpoints();
 app.MapModuleEndpoints();
 
-if (app.Environment.IsDevelopment())
-{
-    await SeedSampleVerticalsAsync(app.Services);
-}
-
 app.Run();
-
-static async Task SeedSampleVerticalsAsync(IServiceProvider services)
-{
-    using var scope = services.CreateScope();
-    var verticalService = scope.ServiceProvider.GetRequiredService<IVerticalService>();
-
-    if (await verticalService.ListAsync() is { Count: > 0 })
-    {
-        return;
-    }
-
-    var sampleVerticals = new[]
-    {
-        new VerticalEnrollmentRequest
-        {
-            Slug = "clarivex-ops",
-            DisplayName = "Clarivex Operations",
-            Description = "Operations and internal platform vertical.",
-            OwnerTeam = "Platform Ops",
-            OwnerEmail = "ops@clarivex.tech",
-            ComponentPrefix = "CLV",
-            CloudProvider = new CloudProviderConfig
-            {
-                Provider = "AWS",
-                AwsAccountId = "111111111111",
-                IamRoleArn = "arn:aws:iam::111111111111:role/forge-dev-ops",
-                DefaultRegion = "us-east-1",
-            },
-            SourceControl = new SourceControlConfig
-            {
-                Platform = "GitHub",
-                GitHubOrg = "clarivex-tech",
-                AccessToken = "ghp_sampletoken_ops",
-                DefaultVisibility = "Private",
-                DefaultBranchProtection = true,
-            },
-            TechDefaults = new VerticalTechDefaults
-            {
-                Environments = ["dev", "test", "prod"],
-                DefaultEnvironment = "dev",
-                GenerateTerraform = true,
-                GenerateCdk = true,
-                DefaultDbEngine = "postgresql",
-            },
-        },
-        new VerticalEnrollmentRequest
-        {
-            Slug = "clarivex-analytics",
-            DisplayName = "Clarivex Analytics",
-            Description = "Analytics and reporting vertical.",
-            OwnerTeam = "Data Platform",
-            OwnerEmail = "data@clarivex.tech",
-            ComponentPrefix = "CNA",
-            CloudProvider = new CloudProviderConfig
-            {
-                Provider = "AWS",
-                AwsAccountId = "222222222222",
-                IamRoleArn = "arn:aws:iam::222222222222:role/forge-dev-analytics",
-                DefaultRegion = "us-east-1",
-            },
-            SourceControl = new SourceControlConfig
-            {
-                Platform = "GitHub",
-                GitHubOrg = "clarivex-tech",
-                AccessToken = "ghp_sampletoken_analytics",
-                DefaultVisibility = "Private",
-                DefaultBranchProtection = true,
-            },
-            TechDefaults = new VerticalTechDefaults
-            {
-                Environments = ["dev", "stage", "prod"],
-                DefaultEnvironment = "dev",
-                GenerateTerraform = true,
-                GenerateCdk = true,
-                DefaultDbEngine = "postgresql",
-            },
-        },
-        new VerticalEnrollmentRequest
-        {
-            Slug = "clarivex-customer-portal",
-            DisplayName = "Clarivex Customer Portal",
-            Description = "Customer-facing portal vertical.",
-            OwnerTeam = "Customer Experience",
-            OwnerEmail = "cx@clarivex.tech",
-            ComponentPrefix = "CCP",
-            CloudProvider = new CloudProviderConfig
-            {
-                Provider = "AWS",
-                AwsAccountId = "333333333333",
-                IamRoleArn = "arn:aws:iam::333333333333:role/forge-dev-customer-portal",
-                DefaultRegion = "us-east-1",
-            },
-            SourceControl = new SourceControlConfig
-            {
-                Platform = "GitHub",
-                GitHubOrg = "clarivex-tech",
-                AccessToken = "ghp_sampletoken_portal",
-                DefaultVisibility = "Private",
-                DefaultBranchProtection = true,
-            },
-            TechDefaults = new VerticalTechDefaults
-            {
-                Environments = ["dev", "qa", "prod"],
-                DefaultEnvironment = "dev",
-                GenerateTerraform = true,
-                GenerateCdk = true,
-                DefaultDbEngine = "postgresql",
-            },
-        },
-    };
-
-    foreach (var request in sampleVerticals)
-    {
-        await verticalService.EnrollAsync(request);
-    }
-}
 
 static async Task ApplyPendingMigrationsAsync(IServiceProvider services)
 {

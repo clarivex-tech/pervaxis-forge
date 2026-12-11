@@ -113,8 +113,11 @@ try {
 
     $roleArn = & aws cloudformation describe-stacks --stack-name $stackName --region $Region --profile $Profile `
         --query "Stacks[0].Outputs[?OutputKey=='DeployRoleArn'].OutputValue" --output text
+    $readRoleArn = & aws cloudformation describe-stacks --stack-name $stackName --region $Region --profile $Profile `
+        --query "Stacks[0].Outputs[?OutputKey=='ForgeReadRoleArn'].OutputValue" --output text
     Write-Host "`nSetup complete. The wizard can now onboard $Domain-$Environment in this account."
     Write-Host "  Deploy role: $roleArn"
+    Write-Host "  Forge read role (set this as the vertical's IAM role ARN): $readRoleArn"
 }
 finally {
     Pop-Location

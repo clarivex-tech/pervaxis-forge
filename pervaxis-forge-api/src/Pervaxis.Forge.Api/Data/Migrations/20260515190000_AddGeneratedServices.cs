@@ -5,6 +5,9 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Pervaxis.Forge.Api.Data.Migrations;
 
+// Written by hand without a Designer file, so EF did not find it; these attributes register it.
+[Microsoft.EntityFrameworkCore.Infrastructure.DbContext(typeof(ForgeDbContext))]
+[Migration("20260515190000_AddGeneratedServices")]
 public partial class AddGeneratedServices : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)

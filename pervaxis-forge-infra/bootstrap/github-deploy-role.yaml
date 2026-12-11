@@ -22,6 +22,11 @@ Parameters:
     AllowedValues: ['true', 'false']
     Default: 'true'
     Description: false when the account already has the token.actions.githubusercontent.com identity provider.
+  ForgeAccountId:
+    Type: String
+    Default: '024711275595'
+    AllowedPattern: '^\d{12}$'
+    Description: The Forge platform account. Its API role may read this account's Press Infra values.
   CdkQualifier:
     Type: String
     Default: hnb659fds
@@ -89,7 +94,44 @@ Resources:
                   - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/pervaxis/*
                   - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/cdk-bootstrap/${CdkQualifier}/version
 
+  # Lets the Forge API (in the Forge platform account) read the published values: the wizard's Infrastructure step.
+  # Read-only, and only the Forge API role can assume it. Set the vertical's IAM role ARN to this role.
+  ForgeReadRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: pervaxis-forge-read
+      Description: Assumed by the Forge API to read /pervaxis/* parameters. Read-only.
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: ForgeApiOnly
+            Effect: Allow
+            Principal:
+              AWS: !Sub arn:${AWS::Partition}:iam::${ForgeAccountId}:root
+            Action: sts:AssumeRole
+            Condition:
+              ArnEquals:
+                aws:PrincipalArn: !Sub arn:${AWS::Partition}:iam::${ForgeAccountId}:role/pervaxis-forge-api-role
+      Policies:
+        - PolicyName: read-press-infra-values
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: ReadPublishedParameters
+                Effect: Allow
+                Action:
+                  - ssm:GetParameter
+                  - ssm:GetParameters
+                  - ssm:GetParametersByPath
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/pervaxis
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/pervaxis/*
+
 Outputs:
+  ForgeReadRoleArn:
+    Description: Set the vertical's IAM role ARN to this value.
+    Value: !GetAtt ForgeReadRole.Arn
   DeployRoleArn:
     Description: The role the press-infra-deploy workflow assumes.
     Value: !GetAtt DeployRole.Arn

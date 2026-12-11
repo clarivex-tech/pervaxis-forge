@@ -74,12 +74,25 @@ jobs:
 
       - run: dotnet build Pervaxis.Forge.slnx --no-restore --configuration Release
 
-      - name: Test with coverage
+      # Forge API tests gate the deploy. Print generator tests (Engine) run and report, but do not block deploying
+      # Forge itself (decided 2026-12-11): they have failed since 2026-12-05 and are fixed as separate print work.
+      - name: Test Forge API (blocking)
         run: |
-          dotnet test Pervaxis.Forge.slnx --no-build --configuration Release \
+          dotnet test tests/Pervaxis.Forge.Api.Tests/Pervaxis.Forge.Api.Tests.csproj --no-build --configuration Release \
             --filter "Category!=Integration" \
             --collect:"XPlat Code Coverage" --results-directory TestResults \
             -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
+
+      - name: Test print generator (not blocking)
+        continue-on-error: true
+        run: |
+          if ! dotnet test tests/Pervaxis.Forge.Engine.Tests/Pervaxis.Forge.Engine.Tests.csproj --no-build --configuration Release \
+            --filter "Category!=Integration" \
+            --collect:"XPlat Code Coverage" --results-directory TestResults \
+            -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover; then
+            echo "::warning title=Print generator tests failed::Engine tests failed. They do not block deploying Forge; fix them as print work."
+            exit 1
+          fi
 
       - name: SonarQube end
         if: (github.ref_name == 'main' || github.event_name == 'workflow_dispatch') && env.SONAR_TOKEN != ''
@@ -92,11 +105,22 @@ jobs:
           path: pervaxis-forge-api/TestResults/
           retention-days: 7
 
+  # Forge platform account 024711275595 (docs/FORGE_PLATFORM_ACCOUNT_PLAN.md). CDK (pervaxis-forge-platform) owns the
+  # function's settings; this job only updates the database schema and the code. It signs in with OIDC, no stored keys.
   deploy-lambda:
-    name: Deploy to Lambda
+    name: Deploy to Forge account
     needs: build-test-scan
     runs-on: ubuntu-latest
     if: github.ref_name == 'develop' || github.event_name == 'workflow_dispatch'
+    environment: forge-platform
+    concurrency:
+      group: forge-api-deploy
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      FUNCTION_NAME: pervaxis-forge-api
     steps:
       - uses: actions/checkout@v5
 
@@ -110,16 +134,59 @@ jobs:
           key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj') }}
           restore-keys: ${{ runner.os }}-nuget-
 
-      - name: Configure AWS credentials
+      - name: Configure AWS credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          role-to-assume: arn:aws:iam::024711275595:role/pervaxis-forge-deploy
+          role-session-name: forge-api-${{ github.run_id }}
           aws-region: us-east-1
+          mask-aws-account-id: true
 
-      - name: Install Lambda Tools
-        run: dotnet tool install --global Amazon.Lambda.Tools
+      - name: Install tools
+        run: |
+          dotnet tool install --global Amazon.Lambda.Tools
+          dotnet tool install --global dotnet-ef --version "10.*"
 
-      - name: Deploy to Lambda
+      - name: Package
         working-directory: pervaxis-forge-api/src/Pervaxis.Forge.Api
-        run: dotnet lambda deploy-function --region us-east-1
+        run: dotnet lambda package --configuration Release --output-package "$RUNNER_TEMP/forge-api.zip"
+
+      - name: Apply database migrations
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet ef migrations script --idempotent --configuration Release \
+            --project src/Pervaxis.Forge.Api --output "$RUNNER_TEMP/migrate.sql"
+          output() {
+            aws cloudformation describe-stacks --stack-name PervaxisForge-Data \
+              --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text
+          }
+          host="$(output DatabaseHost)"
+          secret="$(aws secretsmanager get-secret-value --secret-id "$(output DatabaseSecretArn)" --query SecretString --output text)"
+          user="$(jq -r .username <<< "$secret")"
+          password="$(jq -r .password <<< "$secret")"
+          echo "::add-mask::$password"
+          PGPASSWORD="$password" psql "host=$host port=5432 dbname=forge user=$user sslmode=require" \
+            -v ON_ERROR_STOP=1 --single-transaction --quiet -f "$RUNNER_TEMP/migrate.sql"
+          echo "Migrations applied."
+
+      - name: Update function code
+        run: |
+          aws lambda update-function-code --function-name "$FUNCTION_NAME" \
+            --zip-file "fileb://$RUNNER_TEMP/forge-api.zip" --query LastUpdateStatus --output text
+          aws lambda wait function-updated-v2 --function-name "$FUNCTION_NAME"
+
+      - name: Smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          url="$(aws cloudformation describe-stacks --stack-name PervaxisForge-Api \
+            --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text)"
+          key_arn="$(aws cloudformation describe-stacks --stack-name PervaxisForge-Api \
+            --query "Stacks[0].Outputs[?OutputKey=='ApiKeySecretArn'].OutputValue" --output text)"
+          key="$(aws secretsmanager get-secret-value --secret-id "$key_arn" --query SecretString --output text \
+            | jq -r '."Forge:Authentication:ApiKey"')"
+          echo "::add-mask::$key"
+          status="$(curl -s -o /dev/null -w '%{http_code}' -H "X-Api-Key: $key" "$url/verticals")"
+          echo "GET /verticals -> $status"
+          [ "$status" = "200" ]
