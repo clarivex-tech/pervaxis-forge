@@ -1,12 +1,12 @@
 # Forge GitHub: prints into `clarivex-studio` (spec for approval)
 
-Status: draft for review. Nothing in this spec has been built yet.
+Status: approved 2026-12-11. Being built on `feature/forge-github-studio`.
 
 ## 1. Goal
 
-When a vertical (product) is onboarded, Forge creates one private repository for it in the GitHub organization
+When a vertical (product) is onboarded, Forge creates its private repositories in the GitHub organization
 `clarivex-studio`, pushes the generated print, and sets up `main` and `develop`, with `develop` as the default branch.
-Vertical developers clone and work from `develop`. One repository per product (the print is a monorepo: UI and BFF).
+Vertical developers clone and work from `develop`. A product has **two repositories**: `<product>-ui` and `<product>-bff`, each a modular monolith (one repo per print).
 
 ## 2. Decisions
 
@@ -17,7 +17,7 @@ Vertical developers clone and work from `develop`. One repository per product (t
 | G3 | Repositories are **private**. | Public (would expose product code, account IDs and endpoints) |
 | G4 | Branches `main` and `develop` from the same first commit; **`develop` is the default branch**. | Only `main` |
 | G5 | Branch protection on `main` and `develop` **when the plan allows it**. GitHub Free cannot protect private branches: the repo is still created and the wizard shows a note, not an error. Upgrading the org turns protection on with no code change. | Fail the generation |
-| G6 | Repository name defaults to the **vertical slug** (for example `loanlytic`), editable, checked live. | Service name (collides across products in one org) |
+| G6 | Repository name defaults to `<vertical slug>-<part>` from the build type: Backend Service → `-bff`, Frontend App (incl. Monolithic) → `-ui`, Identity Token Enrichment → `-token-enrichment`. For example `loanlytic-bff`, `loanlytic-ui`. Editable, checked live. | Service name (collides across products in one org); one repo for UI and BFF |
 | G7 | No pushing into an existing repository (for now). A taken name means: choose another name or download the ZIP. | Push to existing repo / pull request (later) |
 | G8 | Forge's existing **PostgreSQL** keeps verticals and prints; each print record also stores where its code went. | DynamoDB |
 
@@ -27,11 +27,11 @@ Vertical developers clone and work from `develop`. One repository per product (t
 - GitHub step shows **Organization: clarivex-studio** (read-only) and the rules above in one line. No token field, no
   visibility or branch-protection choice (G2, G3, G5).
 - Remove the token rotation stub from vertical settings. The Forge token is rotated in Secrets Manager.
-- Connectivity check verifies the **Forge token can create repositories in the org**, not only that the org exists.
+- Connectivity check uses the **Forge token** and verifies it can read the org. GitHub does not report a fine-grained token's permissions, so repository creation is first proven by the end-to-end test (section 7).
 
 **Generation wizard: "Source code" section** (replaces the two GitHub checkboxes)
 - [x] **Push to a new GitHub repository** (ticked by default)
-  - **Repository name**: pre-filled with the vertical slug; GitHub naming rules (letters, digits, `-`, `_`, `.`, up to
+  - **Repository name**: pre-filled per G6 (for example `loanlytic-bff`); GitHub naming rules (letters, digits, `-`, `_`, `.`, up to
     100 characters); live check shows ✓ available or ✗ taken.
   - **Address preview**: `github.com/clarivex-studio/<name>`.
   - Fixed facts shown: private · `main` + `develop` · default branch `develop`.
@@ -62,8 +62,8 @@ New nullable columns on `generated_services` (migration `AddPrintRepository`):
 
 | Column | Example |
 |---|---|
-| `RepositoryName` | `loanlytic` |
-| `RepositoryUrl` | `https://github.com/clarivex-studio/loanlytic` |
+| `RepositoryName` | `loanlytic-bff` |
+| `RepositoryUrl` | `https://github.com/clarivex-studio/loanlytic-bff` |
 | `DefaultBranch` | `develop` |
 | `BranchProtection` | `applied`, `not-available`, `failed` |
 | `PushedAt` | timestamp |
@@ -73,8 +73,9 @@ Prints downloaded as ZIP only keep these empty.
 ## 6. What you set up once
 
 1. Create the GitHub organization **`clarivex-studio`** (free plan).
-2. Create a fine-grained token, resource owner `clarivex-studio`, **All repositories**, permissions:
-   Administration read/write, Contents read/write (Metadata read is added automatically). Expiry 90 days.
+2. Create a fine-grained token, resource owner `clarivex-studio`, **All repositories**, permissions: Administration,
+   Contents and Workflows read/write, Actions read (Metadata read is added automatically). Expiry 90 days.
+   Done: expires 2027-03-15.
 3. Give it to Forge: I put it into `pervaxis-forge/github-studio-token` (never into code).
 
 ## 7. Tests
@@ -82,8 +83,8 @@ Prints downloaded as ZIP only keep these empty.
 - API: name rules, availability (free/taken), push order (`main` then `develop`, default branch), protection
   "not available" becomes a warning, clean-up on failure, ZIP-only skips GitHub, records the repository on the print.
 - Launchpad: build and lint; checkbox rules (at least one), name validation and preview.
-- End to end: onboard `onboardtest` from the deployed wizard → repo `clarivex-studio/onboardtest` with `main` and
-  `develop`, default `develop`.
+- End to end: generate a backend print for `onboardtest` from the deployed wizard → repo
+  `clarivex-studio/onboardtest-bff` with `main` and `develop`, default `develop`.
 
 ## 8. Out of scope
 

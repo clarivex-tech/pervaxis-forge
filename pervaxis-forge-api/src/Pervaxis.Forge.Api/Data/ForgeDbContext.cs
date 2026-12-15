@@ -190,6 +190,10 @@ public class ForgeDbContext(
             e.Property(s => s.CloudProvider).HasMaxLength(50).IsRequired();
             e.Property(s => s.GeneratedAt).HasDefaultValueSql("NOW()");
             e.Property(s => s.GeneratedBy).HasMaxLength(255).IsRequired();
+            e.Property(s => s.RepositoryName).HasMaxLength(100);
+            e.Property(s => s.RepositoryUrl).HasMaxLength(500);
+            e.Property(s => s.DefaultBranch).HasMaxLength(100);
+            e.Property(s => s.BranchProtection).HasMaxLength(20);
 
             e.HasIndex(s => new { s.VerticalId, s.ServiceName }).IsUnique().HasDatabaseName("idx_generated_services_vertical_name");
             e.HasIndex(s => new { s.VerticalId, s.GeneratedAt }).HasDatabaseName("idx_generated_services_vertical_generated_at");

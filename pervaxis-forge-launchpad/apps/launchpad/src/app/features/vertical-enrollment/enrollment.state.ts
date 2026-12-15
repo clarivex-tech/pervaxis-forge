@@ -74,8 +74,7 @@ export const initialEnrollmentState: EnrollmentState = {
 	},
 	sourceControl: {
 		platform: 'GitHub',
-		gitHubOrg: '',
-		accessToken: '',
+		gitHubOrg: 'clarivex-studio',
 		defaultVisibility: 'Private',
 		defaultBranchProtection: true,
 	},

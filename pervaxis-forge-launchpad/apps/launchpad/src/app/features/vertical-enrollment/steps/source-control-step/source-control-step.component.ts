@@ -1,106 +1,108 @@
 // Copyright © Clarivex Technologies. All rights reserved.
-
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
-import { AbstractControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormGroup } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
-import { MatCheckboxModule } from '@angular/material/checkbox';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
+import { MatIconModule } from '@angular/material/icon';
 import { MatStepperModule } from '@angular/material/stepper';
+import { catchError, of } from 'rxjs';
 
+import { DEFAULT_GITHUB_SETTINGS, GitHubApiService, GitHubSettings } from '@core/api/github-api.service';
+
+/**
+ * GitHub for the vertical: every vertical uses the Forge organization and Forge's own token, so there is nothing to
+ * enter (docs/FORGE_GITHUB_STUDIO_SPEC.md, G1–G5). The form group only carries the fixed values to the request.
+ */
 @Component({
 	selector: 'forge-source-control-step',
 	standalone: true,
-	imports: [
-		ReactiveFormsModule,
-		MatFormFieldModule,
-		MatInputModule,
-		MatSelectModule,
-		MatCheckboxModule,
-		MatButtonModule,
-		MatStepperModule,
-	],
+	imports: [MatButtonModule, MatIconModule, MatStepperModule],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
-		<form [formGroup]="formGroup()" class="form-grid">
-			<mat-form-field appearance="outline">
-				<mat-label>Platform</mat-label>
-				<mat-select formControlName="platform">
-					<mat-option value="GitHub">GitHub</mat-option>
-				</mat-select>
-			</mat-form-field>
-			<mat-form-field appearance="outline">
-				<mat-label>GitHub Organization</mat-label>
-				<input matInput type="text" formControlName="gitHubOrg" />
-				@if (hasError('gitHubOrg', 'required')) {
-					<mat-error>GitHub organization is required.</mat-error>
-				}
-				@if (hasError('gitHubOrg', 'pattern')) {
-					<mat-error>Use a valid GitHub organization name.</mat-error>
-				}
-			</mat-form-field>
-			<mat-form-field appearance="outline" class="full-width">
-				<mat-label>Access Token</mat-label>
-				<input matInput type="password" formControlName="accessToken" />
-				@if (hasError('accessToken', 'required')) {
-					<mat-error>Access token is required.</mat-error>
-				}
-				@if (hasError('accessToken', 'minlength')) {
-					<mat-error>Access token looks too short.</mat-error>
-				}
-			</mat-form-field>
-			<mat-form-field appearance="outline">
-				<mat-label>Visibility</mat-label>
-				<mat-select formControlName="defaultVisibility">
-					<mat-option value="Private">Private</mat-option>
-					<mat-option value="Public">Public</mat-option>
-				</mat-select>
-			</mat-form-field>
-			<mat-checkbox formControlName="defaultBranchProtection"
-				>Default branch protection</mat-checkbox
-			>
-			<div class="actions full-width">
-				<button mat-button matStepperPrevious>Back</button>
-				<button mat-raised-button color="primary" matStepperNext [disabled]="formGroup().invalid">
-					Next
-				</button>
+		<div class="github-panel">
+			<div class="github-row">
+				<mat-icon>corporate_fare</mat-icon>
+				<div>
+					<div class="label">GitHub organization</div>
+					<div class="value">
+						<a [href]="'https://github.com/' + settings().organization" target="_blank" rel="noopener">
+							{{ settings().organization }}
+						</a>
+					</div>
+				</div>
 			</div>
-		</form>
+			<ul class="github-facts">
+				<li>Repositories are <strong>{{ settings().visibility }}</strong>.</li>
+				<li>
+					Each print gets its own repository, for example
+					<code>&lt;vertical&gt;-ui</code> and <code>&lt;vertical&gt;-bff</code>.
+				</li>
+				<li>
+					Branches <code>{{ settings().mainBranch }}</code> and <code>{{ settings().defaultBranch }}</code>;
+					developers work from <code>{{ settings().defaultBranch }}</code> (the default branch).
+				</li>
+				<li>Forge uses its own GitHub access. No token is needed here.</li>
+			</ul>
+		</div>
+		<div class="actions">
+			<button mat-button matStepperPrevious>Back</button>
+			<button mat-raised-button color="primary" matStepperNext>Next</button>
+		</div>
 	`,
 	styles: [
 		`
-			.form-grid {
-				display: grid;
-				grid-template-columns: repeat(2, minmax(0, 1fr));
-				gap: 1.15rem;
+			.github-panel {
+				border: 1px solid #e2e8f0;
+				border-radius: 0.5rem;
+				padding: 1rem;
+				background: #f8fafc;
 			}
-
-			.form-grid mat-form-field {
-				margin-bottom: 0.5rem;
+			.github-row {
+				display: flex;
+				align-items: center;
+				gap: 0.75rem;
 			}
-
-			.full-width {
-				grid-column: 1 / -1;
+			.label {
+				font-size: 0.8rem;
+				color: #64748b;
 			}
-
+			.value {
+				font-weight: 600;
+			}
+			.github-facts {
+				margin: 0.75rem 0 0;
+				padding-left: 1.25rem;
+				color: #475569;
+				font-size: 0.9rem;
+				line-height: 1.6;
+			}
 			.actions {
 				display: flex;
 				justify-content: flex-end;
 				gap: 0.5rem;
+				margin-top: 1rem;
 			}
 		`,
 	],
 })
-export class SourceControlStepComponent {
+export class SourceControlStepComponent implements OnInit {
+	/** Carries the fixed values (platform, organization) into the enrollment request. */
 	readonly formGroup = input.required<FormGroup>();
+	readonly settings = signal<GitHubSettings>(DEFAULT_GITHUB_SETTINGS);
 
-	control(name: string): AbstractControl | null {
-		return this.formGroup().get(name);
-	}
+	private readonly gitHubApi = inject(GitHubApiService);
+	private readonly destroyRef = inject(DestroyRef);
 
-	hasError(name: string, errorCode: string): boolean {
-		const control = this.control(name);
-		return !!control && control.hasError(errorCode) && (control.touched || control.dirty);
+	ngOnInit(): void {
+		this.gitHubApi
+			.getSettings()
+			.pipe(
+				catchError(() => of(DEFAULT_GITHUB_SETTINGS)),
+				takeUntilDestroyed(this.destroyRef),
+			)
+			.subscribe((settings) => {
+				this.settings.set(settings);
+				this.formGroup().patchValue({ gitHubOrg: settings.organization });
+			});
 	}
 }

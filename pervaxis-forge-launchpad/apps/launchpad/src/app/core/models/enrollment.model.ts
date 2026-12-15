@@ -25,7 +25,8 @@ export type DefaultDbEngine = 'postgresql' | 'mysql';
 export interface SourceControlConfig {
 	platform: SourceControlPlatform;
 	gitHubOrg: string;
-	accessToken: string;
+	/** No longer used: Forge pushes with its own token (docs/FORGE_GITHUB_STUDIO_SPEC.md, G2). */
+	accessToken?: string;
 	defaultVisibility: RepoVisibility;
 	defaultBranchProtection: boolean;
 }

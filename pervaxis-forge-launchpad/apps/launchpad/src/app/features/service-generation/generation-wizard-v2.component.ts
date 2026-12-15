@@ -45,6 +45,15 @@ import { infraOptionsValidator } from './utils/infra-options-validator';
 import { InfrastructureOptionsComponent } from './steps/infrastructure-step/infrastructure-options.component';
 import { PressInfraStepComponent } from './steps/press-infra-step/press-infra-step.component';
 import { PressInfraEnvironment, PressInfraStatus } from '@core/models/press-infra.model';
+import {
+	DEFAULT_GITHUB_SETTINGS,
+	GitHubApiService,
+	GitHubSettings,
+	RepositoryAvailability,
+	repositoryNameProblem,
+	repositoryPartFor,
+} from '@core/api/github-api.service';
+import { catchError, debounceTime, distinctUntilChanged, map, merge, of, startWith, switchMap, tap } from 'rxjs';
 
 type BuildTypeOption = {
 	label: string;
@@ -847,16 +856,51 @@ const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency',
 						<mat-card-title>Step {{ stepNumber('Deployment Settings') }}: Deployment Settings</mat-card-title>
 					</mat-card-header>
 					<mat-card-content>
-						<!-- GitHub & Infrastructure -->
+						<!-- Source code (docs/FORGE_GITHUB_STUDIO_SPEC.md) -->
 						<div class="settings-section">
-							<h4>GitHub &amp; Infrastructure</h4>
+							<h4>Source code</h4>
 							<div class="checkbox-col">
 								<mat-checkbox formControlName="pushToGitHub">
-									Push scaffold to GitHub
+									Push to a new GitHub repository
 								</mat-checkbox>
-								<mat-checkbox formControlName="createGitHubRepo" [disabled]="!form.controls.pushToGitHub.value">
-									Create GitHub repository
+								@if (form.controls.pushToGitHub.value) {
+									<div class="repo-box">
+										<mat-form-field appearance="outline" class="repo-name-field">
+											<mat-label>Repository name</mat-label>
+											<span matTextPrefix>{{ gitHubSettings().organization }}/</span>
+											<input matInput formControlName="repositoryName" autocomplete="off" (input)="repositoryNameEdited.set(true)" />
+											<mat-hint>Suggested from the vertical and build type, for example <code>loanlytic-bff</code>.</mat-hint>
+										</mat-form-field>
+										<div class="repo-status" [class.ok]="repositoryStatus() === 'available'" [class.bad]="repositoryStatus() === 'taken' || repositoryStatus() === 'invalid' || repositoryStatus() === 'error'">
+											@switch (repositoryStatus()) {
+												@case ('checking') { <mat-icon>hourglass_empty</mat-icon> Checking… }
+												@case ('available') { <mat-icon>check_circle</mat-icon> Available }
+												@default { <mat-icon>error</mat-icon> {{ repositoryAvailability()?.reason || repositoryCheckError() || 'Check the name.' }} }
+											}
+										</div>
+										<p class="repo-preview">
+											<mat-icon>link</mat-icon>
+											github.com/{{ gitHubSettings().organization }}/{{ form.controls.repositoryName.value || '…' }}
+										</p>
+										<p class="step-hint">
+											{{ gitHubSettings().visibility | titlecase }} · branches <code>{{ gitHubSettings().mainBranch }}</code> and
+											<code>{{ gitHubSettings().defaultBranch }}</code> · default branch <code>{{ gitHubSettings().defaultBranch }}</code>
+										</p>
+									</div>
+								}
+								<mat-checkbox formControlName="downloadZip">
+									Download ZIP
 								</mat-checkbox>
+								@if (!form.controls.pushToGitHub.value && !form.controls.downloadZip.value) {
+									<p class="repo-status bad"><mat-icon>error</mat-icon> Choose at least one: push to GitHub or download the ZIP.</p>
+								}
+							</div>
+						</div>
+
+						<!-- Infrastructure -->
+						<div class="settings-section">
+							<h4>Infrastructure</h4>
+							<div class="checkbox-col">
                                 @if (!isTokenEnrichmentSelected()) {
 								<mat-checkbox formControlName="deployInfrastructure">
 									Deploy infrastructure
@@ -979,9 +1023,13 @@ const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency',
 							</div>
 						}
 
-						@if (generationGitHubUrl()) {
+						@if (generationGitHubUrl(); as repoUrl) {
 							<div class="success-card">
-								<p><strong>Repository:</strong> <a [href]="generationGitHubUrl()" target="_blank">{{ generationGitHubUrl() }}</a></p>
+								<p><strong>Repository:</strong> <a [href]="repoUrl" target="_blank" rel="noopener">{{ repoUrl }}</a></p>
+								<p><strong>Clone:</strong> <code>git clone -b {{ generationDefaultBranch() || 'develop' }} {{ repoUrl }}.git</code></p>
+								@for (warning of generationWarnings(); track warning) {
+									<p class="repo-warning"><mat-icon>info</mat-icon> {{ warning }}</p>
+								}
 							</div>
 						}
 
@@ -1533,6 +1581,45 @@ const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency',
 				margin: 0 0 0.75rem;
 			}
 
+			.repo-box {
+				margin: 0.25rem 0 0.75rem 2rem;
+				padding: 0.75rem 1rem;
+				border: 1px solid #e2e8f0;
+				border-radius: 0.5rem;
+				background: #f8fafc;
+			}
+
+			.repo-name-field {
+				width: min(100%, 520px);
+			}
+
+			.repo-status,
+			.repo-preview,
+			.repo-warning {
+				display: flex;
+				align-items: center;
+				gap: 0.35rem;
+				margin: 0.25rem 0;
+				font-size: 0.875rem;
+				color: #475569;
+			}
+
+			.repo-status.ok {
+				color: #166534;
+			}
+
+			.repo-status.bad {
+				color: #b91c1c;
+			}
+
+			.repo-status mat-icon,
+			.repo-preview mat-icon,
+			.repo-warning mat-icon {
+				font-size: 18px;
+				width: 18px;
+				height: 18px;
+			}
+
 			.checkbox-row,
 			.checkbox-col {
 				display: flex;
@@ -1868,7 +1955,8 @@ export class GenerationWizardV2Component {
 		databaseSchema: [''],
 		deployInfrastructure: [false],
 		pushToGitHub: [true],
-		createGitHubRepo: [true],
+		downloadZip: [false],
+		repositoryName: [''],
 		authenticationEnabled: [true],
 		secretsManagementEnabled: [false],
 		resilienceEnabled: [false],
@@ -2060,6 +2148,25 @@ export class GenerationWizardV2Component {
 	readonly validationError = signal<string | null>(null);
 	readonly generationError = signal<string | null>(null);
 	readonly generationGitHubUrl = signal<string | null>(null);
+	readonly generationDefaultBranch = signal<string | null>(null);
+	readonly generationWarnings = signal<string[]>([]);
+
+	// Source code: the Forge GitHub organization and the repository name check (docs/FORGE_GITHUB_STUDIO_SPEC.md).
+	private readonly gitHubApi = inject(GitHubApiService);
+	readonly gitHubSettings = signal<GitHubSettings>(DEFAULT_GITHUB_SETTINGS);
+	readonly repositoryAvailability = signal<RepositoryAvailability | null>(null);
+	readonly repositoryChecking = signal(false);
+	readonly repositoryCheckError = signal<string | null>(null);
+	/** Once the user types a name, changing the vertical or build type no longer replaces it. */
+	readonly repositoryNameEdited = signal(false);
+	readonly repositoryStatus = computed<'checking' | 'available' | 'taken' | 'invalid' | 'error'>(() => {
+		if (this.repositoryChecking()) return 'checking';
+		if (this.repositoryCheckError()) return 'error';
+		const result = this.repositoryAvailability();
+		if (!result) return 'checking';
+		if (!result.valid) return 'invalid';
+		return result.available ? 'available' : 'taken';
+	});
 	readonly generatedZipFileName = signal<string | null>(null);
 	readonly generatedAt = signal<string | null>(null);
 
@@ -2094,11 +2201,53 @@ export class GenerationWizardV2Component {
 			}
 		});
 
-		this.form.controls.pushToGitHub.valueChanges.subscribe((pushEnabled) => {
-			if (!pushEnabled) {
-				this.form.controls.createGitHubRepo.setValue(false, { emitEvent: false });
-			}
-		});
+		this.gitHubApi
+			.getSettings()
+			.pipe(catchError(() => of(DEFAULT_GITHUB_SETTINGS)))
+			.subscribe((settings) => this.gitHubSettings.set(settings));
+
+		// Suggest <vertical>-bff / -ui / -token-enrichment until the user types their own name (spec G6).
+		merge(this.form.controls.verticalSlug.valueChanges, this.form.controls.type.valueChanges)
+			.pipe(startWith(null))
+			.subscribe(() => {
+				if (this.repositoryNameEdited()) return;
+				const slug = this.form.controls.verticalSlug.value.trim();
+				const type = this.form.controls.type.value;
+				const suggestion = slug ? `${slug}-${repositoryPartFor(type)}` : '';
+				if (suggestion !== this.form.controls.repositoryName.value) {
+					this.form.controls.repositoryName.setValue(suggestion);
+				}
+			});
+
+		// Live name check against GitHub, only while "Push to GitHub" is ticked.
+		merge(this.form.controls.repositoryName.valueChanges, this.form.controls.pushToGitHub.valueChanges)
+			.pipe(
+				startWith(null),
+				map(() => (this.form.controls.pushToGitHub.value ? this.form.controls.repositoryName.value.trim() : null)),
+				distinctUntilChanged(),
+				tap(() => {
+					this.repositoryChecking.set(true);
+					this.repositoryCheckError.set(null);
+				}),
+				debounceTime(400),
+				switchMap((name) => {
+					if (name === null) return of(null);
+					const problem = repositoryNameProblem(name);
+					if (problem) {
+						return of<RepositoryAvailability>({ name, valid: false, available: false, reason: problem, url: '' });
+					}
+					return this.gitHubApi.checkAvailability(name).pipe(
+						catchError(() => {
+							this.repositoryCheckError.set('Could not check the name with GitHub. Try again in a moment.');
+							return of(null);
+						}),
+					);
+				}),
+			)
+			.subscribe((result) => {
+				this.repositoryChecking.set(false);
+				this.repositoryAvailability.set(result);
+			});
 
 		this.form.controls.useDatabase.valueChanges.subscribe((enabled) => {
 			if (!enabled) {
@@ -2200,11 +2349,19 @@ export class GenerationWizardV2Component {
 			return false;
 		}
 
+		const push = this.form.controls.pushToGitHub.value;
+		const zip = this.form.controls.downloadZip.value;
+		if (!push && !zip) return false;
+		if (push && this.repositoryStatus() !== 'available') return false;
+
 		return this.validationPreview()?.isValid === true;
 	}
 
 	generateActionLabel(): string {
-		return this.form.controls.pushToGitHub.value ? 'Generate + Push' : 'Generate ZIP';
+		const push = this.form.controls.pushToGitHub.value;
+		const zip = this.form.controls.downloadZip.value;
+		if (push && zip) return 'Generate + Push + ZIP';
+		return push ? 'Generate + Push' : 'Generate ZIP';
 	}
 
 	selectedBuildTypeLabel(): string {
@@ -2248,8 +2405,12 @@ export class GenerationWizardV2Component {
 	}
 
 	reviewGitHubSummary(): string {
-		if (!this.form.controls.pushToGitHub.value) return 'Disabled';
-		return this.form.controls.createGitHubRepo.value ? 'Push + Create' : 'Push only';
+		const parts: string[] = [];
+		if (this.form.controls.pushToGitHub.value) {
+			parts.push(`New repository ${this.gitHubSettings().organization}/${this.form.controls.repositoryName.value.trim()}`);
+		}
+		if (this.form.controls.downloadZip.value) parts.push('ZIP download');
+		return parts.length > 0 ? parts.join(' + ') : 'Nothing selected';
 	}
 
 	reviewQueuesSummary(): string {
@@ -2456,14 +2617,26 @@ export class GenerationWizardV2Component {
 		this.isGenerating.set(true);
 		this.generationError.set(null);
 
+		this.generationGitHubUrl.set(null);
+		this.generationDefaultBranch.set(null);
+		this.generationWarnings.set([]);
 		this.generationApiService.generateService(request).subscribe({
 			next: (metadata) => {
 				this.generatedAt.set(metadata.generatedAt);
 				this.generationGitHubUrl.set(metadata.gitHubRepoUrl);
+				this.generationDefaultBranch.set(metadata.defaultBranch ?? null);
+				this.generationWarnings.set(metadata.warnings ?? []);
 				this.generatedZipFileName.set(`${metadata.serviceName}-scaffold.zip`);
 
-				// Auto-download the ZIP
-				this.generationApiService.downloadServiceZip(request).subscribe({
+				if (!this.form.controls.downloadZip.value) {
+					this.isGenerating.set(false);
+					// The name is now taken; check again so the form shows the real state.
+					this.form.controls.repositoryName.updateValueAndValidity();
+					return;
+				}
+
+				// Download the ZIP as well, because it was requested. The ZIP request never pushes to GitHub.
+				this.generationApiService.downloadServiceZip({ ...request, pushToGitHub: false }).subscribe({
 					next: (zipResult) => {
 						this.downloadZip(zipResult.zipBlob, zipResult.fileName);
 						this.isGenerating.set(false);
@@ -2618,7 +2791,8 @@ export class GenerationWizardV2Component {
 				engine: databaseEngineMap[value.databaseEngine.trim()] ?? value.databaseEngine.trim(),
 				schema: value.databaseSchema.trim(),
 			} : null,
-			createGitHubRepo: value.createGitHubRepo,
+			pushToGitHub: value.pushToGitHub,
+			...(value.pushToGitHub ? { repositoryName: value.repositoryName.trim() } : {}),
 			...(this.isBackendTypeSelected() ? { enterprise } : {}),
 			...(value.cognitoEnabled && value.type === 'RestApi'
 				? {

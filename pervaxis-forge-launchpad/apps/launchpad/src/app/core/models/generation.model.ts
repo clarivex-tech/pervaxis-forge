@@ -114,7 +114,10 @@ export interface GenerationRequest {
 	frappe?: GenerationFrappeConfig;
 	canvasModules?: string[];
 	database: GenerationDatabaseConfig | null;
-	createGitHubRepo: boolean;
+	/** Create a private repository in the Forge GitHub organization and push the print. */
+	pushToGitHub: boolean;
+	/** The new repository's name, for example loanlytic-bff. */
+	repositoryName?: string | null;
 	enterprise?: EnterpriseScaffoldOptions;
 
 	// Infrastructure toggle fields (optional — omitted when all defaults)
@@ -201,6 +204,10 @@ export interface GenerationMetadataResult {
 	serviceName: string;
 	verticalSlug: string;
 	gitHubRepoUrl: string | null;
+	/** The branch developers clone (develop), when the print was pushed. */
+	defaultBranch?: string | null;
+	/** Things that did not block the generation, for example branch protection not available on the plan. */
+	warnings?: string[];
 	generatedAt: string;
 	artifacts: GenerationArtifact[];
 }

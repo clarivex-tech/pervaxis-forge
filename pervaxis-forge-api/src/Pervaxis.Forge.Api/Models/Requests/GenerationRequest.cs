@@ -34,7 +34,11 @@ public record GenerationRequest
     public GenerationDatabaseConfig? Database { get; init; }
     public List<GenerationQueueConfig> Queues { get; init; } = [];
     public GenerationMetadata Metadata { get; init; } = new();
-    public bool CreateGitHubRepo { get; init; } = false;
+    /// <summary>Create a private repository in the Forge GitHub organization and push the print (docs/FORGE_GITHUB_STUDIO_SPEC.md).</summary>
+    public bool PushToGitHub { get; init; } = false;
+
+    /// <summary>The new repository's name. Defaults to <c>&lt;vertical&gt;-bff</c>, <c>-ui</c> or <c>-token-enrichment</c>.</summary>
+    public string? RepositoryName { get; init; }
     public AuthConfig? Auth { get; init; }
     public ResilienceConfig? Resilience { get; init; }
     public ObservabilityConfig? Observability { get; init; }

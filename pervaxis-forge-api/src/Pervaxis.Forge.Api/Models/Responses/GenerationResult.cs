@@ -23,6 +23,10 @@ public record GenerationResult
     public required string ServiceName { get; init; }
     public required string VerticalSlug { get; init; }
     public string? GitHubRepoUrl { get; init; }
+    /// <summary>The branch developers clone (<c>develop</c>), when the print was pushed.</summary>
+    public string? DefaultBranch { get; init; }
+    /// <summary>Things that did not block the generation, for example branch protection not available on the plan.</summary>
+    public IReadOnlyList<string> Warnings { get; init; } = [];
     public bool InfrastructureDeployed { get; init; }
     public IReadOnlyList<string> DeployedResources { get; init; } = [];
     public IReadOnlyList<GenerationArtifactResponse> Artifacts { get; init; } = [];

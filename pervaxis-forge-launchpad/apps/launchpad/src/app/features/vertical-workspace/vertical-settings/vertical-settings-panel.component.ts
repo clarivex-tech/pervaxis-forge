@@ -65,7 +65,6 @@ export class VerticalSettingsPanelComponent {
 	private readonly verticalApiService = inject(VERTICAL_API_SERVICE);
 	private readonly router = inject(Router);
 
-	readonly showTokenInput = signal(false);
 	readonly isSaving = signal(false);
 	readonly showUnenrollConfirm = signal(false);
 
@@ -74,10 +73,6 @@ export class VerticalSettingsPanelComponent {
 		description: [''],
 		ownerTeam: ['', Validators.required],
 		ownerEmail: ['', [Validators.required, Validators.email]],
-	});
-
-	readonly tokenForm = this.fb.group({
-		newToken: ['', Validators.required],
 	});
 
 	constructor() {
@@ -125,11 +120,6 @@ export class VerticalSettingsPanelComponent {
 		});
 	}
 
-	onRotateToken(): void {
-		this.tokenForm.reset();
-		this.showTokenInput.set(false);
-	}
-
 	onUnenrollConfirm(): void {
 		this.isSaving.set(true);
 		this.verticalApiService.unenrollVertical(this.slug()).subscribe({
@@ -143,13 +133,6 @@ export class VerticalSettingsPanelComponent {
 				this.isSaving.set(false);
 			},
 		});
-	}
-
-	toggleTokenInput(): void {
-		this.showTokenInput.set(!this.showTokenInput());
-		if (!this.showTokenInput()) {
-			this.tokenForm.reset();
-		}
 	}
 
 	toggleUnenrollConfirm(): void {
