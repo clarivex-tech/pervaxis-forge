@@ -144,8 +144,6 @@ public static class VerticalRequestValidator
             failures.Add(new ValidationFailure("SourceControl.GitHubOrg", "GitHub org must not contain whitespace."));
         }
 
-        ValidateTrimmedLength(config.AccessToken, "SourceControl.AccessToken", 1, 512, failures);
-
         if (!string.Equals(config.DefaultVisibility, "Private", StringComparison.Ordinal) &&
             !string.Equals(config.DefaultVisibility, "Public", StringComparison.Ordinal))
         {

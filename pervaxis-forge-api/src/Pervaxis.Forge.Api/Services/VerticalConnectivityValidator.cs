@@ -28,7 +28,9 @@ namespace Pervaxis.Forge.Api.Services;
 public sealed class VerticalConnectivityValidator(
     ForgeDbContext db,
     IAmazonSecurityTokenService sts,
-    Func<string, IGitHubClient> gitHubClientFactory) : IVerticalConnectivityValidator
+    Func<string, IGitHubClient> gitHubClientFactory,
+    IGitHubStudioTokenProvider studioTokenProvider,
+    Microsoft.Extensions.Options.IOptions<Pervaxis.Forge.Api.Models.Configuration.ForgeGitHubOptions> gitHubOptions) : IVerticalConnectivityValidator
 {
     public async Task<ConnectivityValidationResponse?> ValidateAsync(string slug, CancellationToken ct = default)
     {
@@ -43,7 +45,8 @@ public sealed class VerticalConnectivityValidator(
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
 
         var awsTask = CheckAwsAsync(vertical.CloudConfig?.IamRoleArn ?? string.Empty, vertical.CloudConfig?.AwsAccountId ?? string.Empty, timeout.Token);
-        var gitHubTask = CheckGitHubAsync(vertical.SourceControlConfig?.AccessToken ?? string.Empty, vertical.SourceControlConfig?.GitHubOrg ?? string.Empty, timeout.Token);
+        // Every vertical pushes to the Forge organization with Forge's token (docs/FORGE_GITHUB_STUDIO_SPEC.md, G1–G2).
+        var gitHubTask = CheckGitHubAsync(gitHubOptions.Value.Organization, timeout.Token);
 
         await Task.WhenAll(awsTask, gitHubTask);
 
@@ -73,11 +76,11 @@ public sealed class VerticalConnectivityValidator(
         }
     }
 
-    private async Task<GitHubConnectivityResult> CheckGitHubAsync(string accessToken, string org, CancellationToken ct)
+    private async Task<GitHubConnectivityResult> CheckGitHubAsync(string org, CancellationToken ct)
     {
         try
         {
-            var client = gitHubClientFactory(accessToken);
+            var client = gitHubClientFactory(await studioTokenProvider.GetTokenAsync(ct));
             var organization = await client.Organization.Get(org);
             return new GitHubConnectivityResult { Success = true, Org = organization.Login };
         }

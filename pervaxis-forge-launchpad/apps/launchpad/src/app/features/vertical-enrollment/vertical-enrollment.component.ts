@@ -29,6 +29,7 @@ import {
 	VerticalSummaryResponse,
 } from '../../core/models/vertical.model';
 import { CloudProvider } from '../../core/models/cloud-provider.model';
+import { DEFAULT_GITHUB_SETTINGS } from '../../core/api/github-api.service';
 import {
 	DefaultDbEngine,
 	RepoVisibility,
@@ -82,7 +83,6 @@ import { ReviewEnrollStepComponent } from './steps/review-enroll-step/review-enr
 					<forge-review-enroll-step
 						[state]="state()"
 						[maskedIamRoleArn]="maskedIamRoleArn()"
-						[maskedAccessToken]="maskedAccessToken()"
 						(validateConnectivity)="validateConnectivity()"
 						(enrollVertical)="enrollVertical()"
 					/>
@@ -129,13 +129,10 @@ export class VerticalEnrollmentComponent {
 		defaultRegion: ['ap-south-1', Validators.required],
 	});
 
+	// Fixed values: every vertical uses the Forge organization and Forge's token (docs/FORGE_GITHUB_STUDIO_SPEC.md).
 	readonly sourceControlForm = this.fb.nonNullable.group({
 		platform: ['GitHub'],
-		gitHubOrg: [
-			'',
-			[Validators.required, Validators.pattern(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/)],
-		],
-		accessToken: ['', [Validators.required, Validators.minLength(8)]],
+		gitHubOrg: [DEFAULT_GITHUB_SETTINGS.organization],
 		defaultVisibility: ['Private'],
 		defaultBranchProtection: [true],
 	});
@@ -161,10 +158,6 @@ export class VerticalEnrollmentComponent {
 
 	maskedIamRoleArn(): string {
 		return this.maskSecret(this.state().cloudProvider.iamRoleArn);
-	}
-
-	maskedAccessToken(): string {
-		return this.maskSecret(this.state().sourceControl.accessToken);
 	}
 
 	onStepSelection(index: number): void {
@@ -316,6 +309,10 @@ export class VerticalEnrollmentComponent {
 
 		try {
 			const restored = JSON.parse(persisted) as EnrollmentState;
+			// Drafts saved before 2026-12-11 may hold a GitHub token; never keep it in the browser.
+			const sourceControl = { ...restored.sourceControl, gitHubOrg: DEFAULT_GITHUB_SETTINGS.organization };
+			delete sourceControl.accessToken;
+			restored.sourceControl = sourceControl;
 			this.state.set(restored);
 			this.identityForm.patchValue(restored.identity);
 			this.cloudForm.patchValue(restored.cloudProvider);
@@ -350,8 +347,7 @@ export class VerticalEnrollmentComponent {
 		});
 		this.sourceControlForm.reset({
 			platform: 'GitHub',
-			gitHubOrg: '',
-			accessToken: '',
+			gitHubOrg: DEFAULT_GITHUB_SETTINGS.organization,
 			defaultVisibility: 'Private',
 			defaultBranchProtection: true,
 		});

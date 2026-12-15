@@ -48,6 +48,13 @@ export class ApiStack extends Stack {
       generateSecretString: { passwordLength: 32, excludePunctuation: true },
     });
 
+    const studioToken = new Secret(this, 'GitHubStudioToken', {
+      secretName: `${PLATFORM.prefix}/github-studio-token`,
+      description: `GitHub token that creates print repositories in ${API.githubOrganization} (Administration, Contents, Workflows). Set by hand.`,
+      // A placeholder: the real token is put in with the AWS CLI, never through code.
+      generateSecretString: { passwordLength: 32, excludePunctuation: true },
+    });
+
     const logGroup = new LogGroup(this, 'ApiLogs', {
       logGroupName: `/aws/lambda/${API.functionName}`,
       retention: RetentionDays.ONE_WEEK,
@@ -62,6 +69,7 @@ export class ApiStack extends Stack {
     logGroup.grantWrite(role);
     apiKey.grantRead(role);
     pressInfraToken.grantRead(role);
+    studioToken.grantRead(role);
     role.addToPolicy(new PolicyStatement({
       actions: ['secretsmanager:GetSecretValue', 'secretsmanager:DescribeSecret'],
       resources: [props.databaseSecretArn],
@@ -97,6 +105,9 @@ export class ApiStack extends Stack {
         Forge__Cors__AllowedOrigins__1: 'http://localhost:4200',
         PressInfra__GitHub__TokenSecretId: pressInfraToken.secretArn,
         PressInfra__GitHub__Ref: API.pressInfraRef,
+        // Print repositories (docs/FORGE_GITHUB_STUDIO_SPEC.md).
+        Forge__GitHub__Organization: API.githubOrganization,
+        Forge__GitHub__TokenSecretId: studioToken.secretArn,
       },
     });
 
@@ -130,6 +141,7 @@ export class ApiStack extends Stack {
     new CfnOutput(this, 'ApiFunctionName', { value: this.function.functionName });
     new CfnOutput(this, 'ApiKeySecretArn', { value: apiKey.secretArn });
     new CfnOutput(this, 'PressInfraTokenSecretArn', { value: pressInfraToken.secretArn });
+    new CfnOutput(this, 'GitHubStudioTokenSecretArn', { value: studioToken.secretArn });
 
     NagSuppressions.addResourceSuppressions(role, [
       {
@@ -138,7 +150,7 @@ export class ApiStack extends Stack {
         appliesTo: [`Resource::arn:aws:iam::*:role/${DOMAIN_READ_ROLE_NAME}`],
       },
     ], true);
-    NagSuppressions.addResourceSuppressions([apiKey, pressInfraToken], [
+    NagSuppressions.addResourceSuppressions([apiKey, pressInfraToken, studioToken], [
       { id: 'AwsSolutions-SMG4', reason: 'Rotated by hand: the API key is shared with the Launchpad build and the GitHub token is created in GitHub.' },
     ]);
     NagSuppressions.addResourceSuppressions(api, [

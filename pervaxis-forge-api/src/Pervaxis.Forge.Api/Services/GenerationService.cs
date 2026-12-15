@@ -35,20 +35,20 @@ public sealed class GenerationService : IGenerationService
     private readonly ForgeDbContext db;
     private readonly IVerticalService verticalService;
     private readonly PrintGenerator printGenerator;
-    private readonly IGitHubService gitHubService;
+    private readonly IPrintRepositoryService printRepositoryService;
     private readonly IPressInfraStatusService? pressInfraStatusService;
 
     public GenerationService(
         ForgeDbContext db,
         IVerticalService verticalService,
         PrintGenerator printGenerator,
-        IGitHubService gitHubService,
+        IPrintRepositoryService printRepositoryService,
         IPressInfraStatusService? pressInfraStatusService = null)
     {
         this.db = db;
         this.verticalService = verticalService;
         this.printGenerator = printGenerator;
-        this.gitHubService = gitHubService;
+        this.printRepositoryService = printRepositoryService;
         this.pressInfraStatusService = pressInfraStatusService;
     }
 
@@ -99,51 +99,28 @@ public sealed class GenerationService : IGenerationService
         var zipBytes = await printGenerator.GenerateAsync(manifest, vertical.CloudProvider, ct);
         var artifacts = BuildArtifacts(manifest, zipBytes, null);
 
-        var verticalEntity = await db.Verticals
-            .Include(v => v.SourceControlConfig)
-            .FirstOrDefaultAsync(v => v.Slug == request.VerticalSlug, ct);
-
-        string? gitHubRepoUrl = null;
-        var gitHubReposCreated = false;
-
-        if (request.CreateGitHubRepo && verticalEntity?.SourceControlConfig != null)
+        // Push to the Forge GitHub organization (docs/FORGE_GITHUB_STUDIO_SPEC.md). Failures throw
+        // PrintRepositoryException before anything is recorded, so a failed push leaves no history and no repository.
+        PrintRepository? repository = null;
+        if (request.PushToGitHub)
         {
-            var plainToken = verticalEntity.SourceControlConfig.AccessToken!;
-
-            gitHubRepoUrl = await gitHubService.CreateRepositoryAsync(
-                plainToken,
-                verticalEntity.SourceControlConfig.GitHubOrg!,
-                request.Name,
-                request.Description,
-                isPrivate: true,
-                ct);
-
-            await gitHubService.PushInitialCommitAsync(
-                gitHubRepoUrl,
-                plainToken,
-                zipBytes,
-                "Pervaxis Forge",
-                "forge@clarivex.tech",
-                ct);
-
-            await gitHubService.ConfigureBranchProtectionAsync(
-                plainToken,
-                verticalEntity.SourceControlConfig.GitHubOrg!,
-                request.Name,
-                "main",
-                ct);
-
-            gitHubReposCreated = true;
+            var repositoryName = string.IsNullOrWhiteSpace(request.RepositoryName)
+                ? PrintRepositoryService.DefaultName(request.VerticalSlug, request.Type)
+                : request.RepositoryName.Trim();
+            repository = await printRepositoryService.PublishAsync(repositoryName, request.Description, zipBytes, ct);
         }
+        var gitHubReposCreated = repository is not null;
 
         await WriteGenerationLogAsync(vertical.Id, manifest, 1, gitHubReposCreated, ct);
-        await WriteGeneratedServiceAsync(vertical.Id, manifest, generatedBy, ct);
+        await WriteGeneratedServiceAsync(vertical.Id, manifest, generatedBy, ct, repository);
 
         return new GenerationResult
         {
             ServiceName = request.Name,
             VerticalSlug = request.VerticalSlug,
-            GitHubRepoUrl = gitHubRepoUrl,
+            GitHubRepoUrl = repository?.Url,
+            DefaultBranch = repository?.DefaultBranch,
+            Warnings = repository?.Warnings ?? [],
             GeneratedAt = DateTimeOffset.UtcNow,
             Artifacts = artifacts
         };
@@ -469,7 +446,7 @@ public sealed class GenerationService : IGenerationService
         await db.SaveChangesAsync(ct);
     }
 
-    private async Task WriteGeneratedServiceAsync(Guid verticalId, ForgeManifest manifest, string generatedBy, CancellationToken ct = default)
+    private async Task WriteGeneratedServiceAsync(Guid verticalId, ForgeManifest manifest, string generatedBy, CancellationToken ct = default, PrintRepository? repository = null)
     {
         var manifestJson = JsonSerializer.Serialize(manifest);
         var jsonDoc = JsonDocument.Parse(manifestJson);
@@ -483,7 +460,12 @@ public sealed class GenerationService : IGenerationService
             ManifestJson = jsonDoc,
             CloudProvider = manifest.CloudProvider,
             GeneratedAt = DateTimeOffset.UtcNow,
-            GeneratedBy = generatedBy
+            GeneratedBy = generatedBy,
+            RepositoryName = repository?.Name,
+            RepositoryUrl = repository?.Url,
+            DefaultBranch = repository?.DefaultBranch,
+            BranchProtection = repository?.BranchProtection,
+            PushedAt = repository is null ? null : DateTimeOffset.UtcNow,
         });
 
         await db.SaveChangesAsync(ct);

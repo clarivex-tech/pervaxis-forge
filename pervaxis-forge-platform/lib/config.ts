@@ -38,6 +38,8 @@ export const API = {
   timeoutSeconds: 30,
   /** The branch whose press-infra-deploy workflow Forge starts (PressInfra:GitHub:Ref). */
   pressInfraRef: 'develop',
+  /** The GitHub organization that holds every print repository (docs/FORGE_GITHUB_STUDIO_SPEC.md, G1). */
+  githubOrganization: 'clarivex-studio',
 } as const;
 
 /** The role every domain account creates for Forge (pervaxis-forge-infra/bootstrap). Forge may assume only this. */

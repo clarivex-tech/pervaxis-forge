@@ -137,6 +137,10 @@ builder.Services.AddSingleton<Pervaxis.Forge.Engine.NuGet.INuGetVersionResolver,
 
 builder.Services.AddScoped<PrintGenerator>();
 builder.Services.AddScoped<IGitHubService, GitHubService>();
+// Print repositories in the Forge GitHub organization (docs/FORGE_GITHUB_STUDIO_SPEC.md).
+builder.Services.AddOptions<ForgeGitHubOptions>().BindConfiguration(ForgeGitHubOptions.SectionName);
+builder.Services.AddSingleton<IGitHubStudioTokenProvider, GitHubStudioTokenProvider>();
+builder.Services.AddScoped<IPrintRepositoryService, PrintRepositoryService>();
 builder.Services.AddScoped<IGenerationService, GenerationService>();
 
 builder.Services.AddDefaultAWSOptions(builder.Configuration.GetAWSOptions());
@@ -339,6 +343,7 @@ if (!isRunningInLambda && app.Environment.IsDevelopment())
 app.MapVerticalEndpoints();
 app.MapGenerationEndpoints();
 app.MapModuleEndpoints();
+app.MapGitHubEndpoints();
 
 app.Run();
 

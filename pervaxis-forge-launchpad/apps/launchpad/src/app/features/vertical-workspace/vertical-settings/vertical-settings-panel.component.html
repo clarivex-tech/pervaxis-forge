@@ -106,54 +106,14 @@
 		<section class="settings-section">
 			<div class="section-header">
 				<div>
-					<h3>GitHub Access Token</h3>
+					<h3>GitHub</h3>
 					<p class="section-description">
-						Rotate your GitHub access token for improved security
+						Prints are pushed to the <strong>clarivex-studio</strong> organization as private repositories,
+						with <code>main</code> and <code>develop</code> (the default branch). Forge uses its own GitHub
+						access, so no token is stored for this vertical.
 					</p>
 				</div>
-				<button
-					mat-button
-					(click)="toggleTokenInput()"
-					[color]="showTokenInput() ? 'warn' : 'primary'"
-				>
-					{{ showTokenInput() ? 'Cancel' : 'Rotate Token' }}
-				</button>
 			</div>
-
-			@if (showTokenInput()) {
-				<form [formGroup]="tokenForm" class="token-form">
-					<mat-form-field appearance="outline" class="full-width">
-						<mat-label>New GitHub Token</mat-label>
-						<input
-							matInput
-							type="password"
-							formControlName="newToken"
-							placeholder="ghp_..."
-						/>
-						@if (tokenForm.get('newToken')?.hasError('required')) {
-							<mat-error>
-								Token is required
-							</mat-error>
-						}
-					</mat-form-field>
-
-					<button
-						mat-raised-button
-						color="accent"
-						(click)="onRotateToken()"
-						[disabled]="!tokenForm.valid || isSaving()"
-						class="confirm-btn"
-					>
-						@if (!isSaving()) {
-							<mat-icon>security</mat-icon>
-						}
-						@if (isSaving()) {
-							<mat-spinner diameter="20" class="spinner"></mat-spinner>
-						}
-						{{ isSaving() ? 'Updating...' : 'Update Token' }}
-					</button>
-				</form>
-			}
 		</section>
 
 		<mat-divider class="section-divider"></mat-divider>

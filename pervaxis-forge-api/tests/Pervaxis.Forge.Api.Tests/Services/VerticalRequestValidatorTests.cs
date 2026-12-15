@@ -210,18 +210,16 @@ public class VerticalRequestValidatorTests
         failures.Any(f => f.Field == "SourceControl.GitHubOrg").Should().Be(!isValid);
     }
 
+    // Verticals no longer provide a GitHub token: Forge pushes with its own (docs/FORGE_GITHUB_STUDIO_SPEC.md, G2).
     [Theory]
-    [InlineData("ghp_test", true)]
-    [InlineData("   ghp_test   ", true)]
-    [InlineData("", false)]
-    [InlineData("   ", false)]
-    public void ValidateSourceControlAccessToken_TrimmedLength_IsEnforced(string accessToken, bool isValid)
+    [InlineData("ghp_test")]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void ValidateSourceControlAccessToken_IsNotRequired(string accessToken)
     {
         var request = CreateRequest(sourceControl: CreateSourceControl(accessToken: accessToken));
-
         var failures = VerticalRequestValidator.Validate(request);
-
-        failures.Any(f => f.Field == "SourceControl.AccessToken").Should().Be(!isValid);
+        failures.Should().NotContain(f => f.Field == "SourceControl.AccessToken");
     }
 
     [Theory]

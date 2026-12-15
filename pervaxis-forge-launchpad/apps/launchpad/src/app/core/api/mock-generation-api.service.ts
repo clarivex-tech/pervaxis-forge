@@ -303,8 +303,8 @@ export class MockGenerationApiService implements IGenerationApiService {
 		return of({
 			serviceName: request.name,
 			verticalSlug: request.verticalSlug,
-			gitHubRepoUrl: request.createGitHubRepo
-				? `https://github.com/clarivex-tech/${request.name}`
+			gitHubRepoUrl: request.pushToGitHub
+				? `https://github.com/clarivex-studio/${request.repositoryName ?? request.name}`
 				: null,
 			generatedAt: new Date().toISOString(),
 			artifacts,
@@ -318,8 +318,8 @@ export class MockGenerationApiService implements IGenerationApiService {
 		return of({
 			zipBlob,
 			fileName: `${request.name}-scaffold.zip`,
-			gitHubRepoUrl: request.createGitHubRepo
-				? `https://github.com/clarivex-tech/${request.name}`
+			gitHubRepoUrl: request.pushToGitHub
+				? `https://github.com/clarivex-studio/${request.repositoryName ?? request.name}`
 				: null,
 			generatedServiceName: request.name,
 			generatedVertical: request.verticalSlug,

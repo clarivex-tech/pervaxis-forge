@@ -103,6 +103,13 @@ internal static class GenerationEndpoints
         {
             return Results.NotFound(new { errors = new[] { ex.Message } });
         }
+        catch (PrintRepositoryException ex)
+        {
+            // A taken name is a conflict the user can fix; anything else is GitHub or configuration.
+            return ex.Message.Contains("already exists", StringComparison.OrdinalIgnoreCase)
+                ? Results.Conflict(new { errors = new[] { ex.Message } })
+                : Results.UnprocessableEntity(new { errors = new[] { ex.Message } });
+        }
         catch (InvalidOperationException ex)
         {
             if (ex.Message.Contains("already exists", StringComparison.OrdinalIgnoreCase))

@@ -28,7 +28,9 @@ using EntityTechDefaults = Pervaxis.Forge.Api.Data.Entities.VerticalTechDefaults
 
 namespace Pervaxis.Forge.Api.Services;
 
-public sealed class VerticalService(ForgeDbContext db) : IVerticalService
+public sealed class VerticalService(
+    ForgeDbContext db,
+    Microsoft.Extensions.Options.IOptions<Pervaxis.Forge.Api.Models.Configuration.ForgeGitHubOptions>? gitHubOptions = null) : IVerticalService
 {
     public async Task<VerticalResponse> EnrollAsync(
         VerticalEnrollmentRequest request,
@@ -61,10 +63,12 @@ public sealed class VerticalService(ForgeDbContext db) : IVerticalService
             {
                 Id = Guid.NewGuid(),
                 Platform = request.SourceControl.Platform,
-                GitHubOrg = request.SourceControl.GitHubOrg,
-                AccessToken = request.SourceControl.AccessToken,
-                DefaultVisibility = request.SourceControl.DefaultVisibility,
-                DefaultBranchProtection = request.SourceControl.DefaultBranchProtection,
+                // Every vertical uses the Forge organization and Forge's own token (docs/FORGE_GITHUB_STUDIO_SPEC.md,
+                // G1–G3): the org is not taken from the request, and no token is stored.
+                GitHubOrg = gitHubOptions?.Value.Organization ?? request.SourceControl.GitHubOrg,
+                AccessToken = null,
+                DefaultVisibility = "Private",
+                DefaultBranchProtection = true,
             },
             TechDefaults = new EntityTechDefaults
             {

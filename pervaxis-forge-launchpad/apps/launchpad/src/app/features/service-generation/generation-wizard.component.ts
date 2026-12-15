@@ -1605,7 +1605,7 @@ export class GenerationWizardComponent {
 					schema: value.databaseSchema.trim(),
 				}
 				: null,
-			createGitHubRepo: value.createGitHubRepo,
+			pushToGitHub: value.createGitHubRepo,
 		};
 	}
 

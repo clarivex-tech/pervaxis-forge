@@ -22,7 +22,8 @@ public record SourceControlConfig
 {
     public required string Platform { get; init; }
     public required string GitHubOrg { get; init; }
-    public required string AccessToken { get; init; }
+    /// <summary>Ignored and never stored: Forge pushes with its own token (docs/FORGE_GITHUB_STUDIO_SPEC.md, G2).</summary>
+    public string? AccessToken { get; init; }
     public required string DefaultVisibility { get; init; }
     public bool DefaultBranchProtection { get; init; }
 }

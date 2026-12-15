@@ -31,5 +31,13 @@ public class GeneratedService
     public DateTimeOffset GeneratedAt { get; set; }
     public required string GeneratedBy { get; set; }
 
+    // Where the print's code went (docs/FORGE_GITHUB_STUDIO_SPEC.md §5). Empty for ZIP-only prints.
+    public string? RepositoryName { get; set; }
+    public string? RepositoryUrl { get; set; }
+    public string? DefaultBranch { get; set; }
+    /// <summary><c>applied</c>, <c>not-available</c> or <c>failed</c>.</summary>
+    public string? BranchProtection { get; set; }
+    public DateTimeOffset? PushedAt { get; set; }
+
     public Vertical Vertical { get; set; } = null!;
 }

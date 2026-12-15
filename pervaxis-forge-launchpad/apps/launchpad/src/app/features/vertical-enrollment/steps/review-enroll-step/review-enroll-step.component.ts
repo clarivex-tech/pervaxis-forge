@@ -30,12 +30,8 @@ import { EnrollmentState } from '../../enrollment.state';
 			<h4 class="full-width">Source Control</h4>
 			<p><strong>Platform:</strong> {{ state().sourceControl.platform }}</p>
 			<p><strong>GitHub Org:</strong> {{ state().sourceControl.gitHubOrg }}</p>
-			<p class="full-width"><strong>Access Token:</strong> {{ maskedAccessToken() }}</p>
-			<p><strong>Visibility:</strong> {{ state().sourceControl.defaultVisibility }}</p>
-			<p>
-				<strong>Branch Protection:</strong>
-				{{ state().sourceControl.defaultBranchProtection ? 'Enabled' : 'Disabled' }}
-			</p>
+			<p><strong>Visibility:</strong> Private</p>
+			<p><strong>Branches:</strong> main + develop (default develop)</p>
 
 			<h4 class="full-width">Technical Defaults</h4>
 			<p class="full-width">
@@ -121,7 +117,6 @@ import { EnrollmentState } from '../../enrollment.state';
 export class ReviewEnrollStepComponent {
 	readonly state = input.required<EnrollmentState>();
 	readonly maskedIamRoleArn = input.required<string>();
-	readonly maskedAccessToken = input.required<string>();
 
 	readonly validateConnectivity = output<void>();
 	readonly enrollVertical = output<void>();

@@ -71,8 +71,8 @@ public sealed class VerticalServiceIntegrationTests : IAsyncLifetime
             .Include(v => v.SourceControlConfig)
             .FirstAsync(v => v.Slug == _slug);
 
-        loaded.SourceControlConfig!.AccessToken.Should().Be("ghp_secret_token",
-            because: "EncryptedStringConverter should transparently decrypt on read");
+        loaded.SourceControlConfig!.AccessToken.Should().BeNull(
+            because: "verticals no longer store a GitHub token; Forge pushes with its own (docs/FORGE_GITHUB_STUDIO_SPEC.md, G2)");
         loaded.CloudConfig!.IamRoleArn.Should().Be("arn:aws:iam::111111111111:role/X");
     }
 

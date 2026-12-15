@@ -189,7 +189,7 @@ public sealed class GenerationServiceTests
     }
 
     [Fact]
-    public async Task GenerateAsync_CreatesInitialCommitBeforeBranchProtection()
+    public async Task GenerateAsync_PushesToTheStudioOrg_AndRecordsTheRepository()
     {
         await using var fixture = await TestDb.CreateAsync();
 
@@ -231,33 +231,70 @@ public sealed class GenerationServiceTests
                 ComponentPrefix = "clv"
             });
 
-        var gitHubService = new Mock<IGitHubService>(MockBehavior.Strict);
-        gitHubService.Setup(s => s.CreateRepositoryAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), true, It.IsAny<CancellationToken>()))
-            .ReturnsAsync("https://github.com/clarivex-tech/intake-service-shell-d");
-        gitHubService.Setup(s => s.PushInitialCommitAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
-        gitHubService.Setup(s => s.ConfigureBranchProtectionAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
+        var repositories = new Mock<IPrintRepositoryService>(MockBehavior.Strict);
+        repositories.Setup(s => s.PublishAsync("clarivolt-ui", It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PrintRepository(
+                "clarivolt-ui", "https://github.com/clarivex-studio/clarivolt-ui", "develop", ["main", "develop"],
+                PrintRepositoryService.ProtectionNotAvailable, ["Branch protection is not available."]));
 
         var service = new GenerationService(
             fixture.Db,
             verticalService.Object,
             new PrintGenerator(),
-            gitHubService.Object);
+            repositories.Object);
 
         var request = CreateRequest("clarivolt", "intake-service-shell-d") with
         {
             Type = "AngularMfe",
             Cognito = null,
-            CreateGitHubRepo = true,
+            PushToGitHub = true,
             CanvasModules = ["Settings", "Profile"]
         };
 
         var result = await service.GenerateAsync(request, "api-user");
 
-        result.GitHubRepoUrl.Should().Be("https://github.com/clarivex-tech/intake-service-shell-d");
-        gitHubService.Verify(s => s.PushInitialCommitAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
-        gitHubService.Verify(s => s.ConfigureBranchProtectionAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
+        // A frontend print defaults to <vertical>-ui (spec G6).
+        result.GitHubRepoUrl.Should().Be("https://github.com/clarivex-studio/clarivolt-ui");
+        result.DefaultBranch.Should().Be("develop");
+        result.Warnings.Should().ContainSingle();
+        var saved = await fixture.Db.GeneratedServices.SingleAsync(s => s.ServiceName == "intake-service-shell-d");
+        saved.RepositoryName.Should().Be("clarivolt-ui");
+        saved.RepositoryUrl.Should().Be("https://github.com/clarivex-studio/clarivolt-ui");
+        saved.DefaultBranch.Should().Be("develop");
+        saved.BranchProtection.Should().Be("not-available");
+        saved.PushedAt.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task GenerateAsync_UsesTheRequestedRepositoryName_AndRecordsNothingWhenThePushFails()
+    {
+        await using var fixture = await TestDb.CreateAsync();
+        var repositories = new Mock<IPrintRepositoryService>(MockBehavior.Strict);
+        repositories.Setup(s => s.PublishAsync("loanlytic-bff", It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new PrintRepositoryException("Repository clarivex-studio/loanlytic-bff already exists."));
+        var service = new GenerationService(fixture.Db, CreateVerticalService(), new PrintGenerator(), repositories.Object);
+
+        var act = () => service.GenerateAsync(
+            CreateRequest("clarivolt", "billing-service") with { PushToGitHub = true, RepositoryName = " loanlytic-bff " }, "api-user");
+
+        await act.Should().ThrowAsync<PrintRepositoryException>();
+        (await fixture.Db.GeneratedServices.AnyAsync()).Should().BeFalse("a failed push must not leave a print record");
+        (await fixture.Db.GenerationLogs.AnyAsync()).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task GenerateAsync_WithoutPush_DoesNotCallGitHub()
+    {
+        await using var fixture = await TestDb.CreateAsync();
+        var repositories = new Mock<IPrintRepositoryService>(MockBehavior.Strict);
+        var service = new GenerationService(fixture.Db, CreateVerticalService(), new PrintGenerator(), repositories.Object);
+
+        var result = await service.GenerateAsync(CreateRequest("clarivolt", "billing-service") with { PushToGitHub = false }, "api-user");
+
+        result.GitHubRepoUrl.Should().BeNull();
+        var saved = await fixture.Db.GeneratedServices.SingleAsync();
+        saved.RepositoryName.Should().BeNull();
+        saved.PushedAt.Should().BeNull();
     }
 
     [Fact]
@@ -346,7 +383,10 @@ public sealed class GenerationServiceTests
         manifest.InitialTenantId.Should().Be(request.InitialTenantId);
     }
 
-    private static GenerationService CreateService(ForgeDbContext db)
+    private static GenerationService CreateService(ForgeDbContext db) =>
+        new(db, CreateVerticalService(), new PrintGenerator(), Mock.Of<IPrintRepositoryService>());
+
+    private static IVerticalService CreateVerticalService()
     {
         var verticalService = new Mock<IVerticalService>();
         verticalService.Setup(v => v.GetAsync("clarivolt", It.IsAny<CancellationToken>()))
@@ -363,11 +403,7 @@ public sealed class GenerationServiceTests
                 ComponentPrefix = "clv"
             });
 
-        return new GenerationService(
-            db,
-            verticalService.Object,
-            new PrintGenerator(),
-            Mock.Of<IGitHubService>());
+        return verticalService.Object;
     }
 
     private static GenerationRequest CreateRequest(string verticalSlug, string name) => new()
