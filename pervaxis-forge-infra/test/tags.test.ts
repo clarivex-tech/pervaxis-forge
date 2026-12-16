@@ -9,24 +9,46 @@ import { build, ENVIRONMENTS } from './support';
  * is added, so nobody adds an untagged resource by accident.
  * - `list`: CloudFormation `Tags: [{ Key, Value }]`
  * - `map`:  CloudFormation `Tags: { key: value }`
+ * - `userPool`: Cognito `UserPoolTags: { key: value }`
  */
-const TAGGABLE: Readonly<Record<string, 'list' | 'map'>> = {
+type TagFormat = 'list' | 'map' | 'userPool';
+const TAGGABLE: Readonly<Record<string, TagFormat>> = {
   'AWS::DynamoDB::Table': 'list',
   'AWS::SSM::Parameter': 'map',
+  'AWS::Logs::LogGroup': 'list',
+  'AWS::IAM::Role': 'list',
+  'AWS::Lambda::Function': 'list',
+  'AWS::SecretsManager::Secret': 'list',
+  'AWS::Cognito::UserPool': 'userPool',
 };
 
-/** Types AWS does not allow to be tagged. Keep this in sync with the README. */
-const NOT_TAGGABLE: ReadonlySet<string> = new Set(['AWS::CDK::Metadata']);
+/**
+ * Types AWS does not allow to be tagged (spec R3.9). Keep this in sync with the README. The Cognito domain, app client
+ * and groups take no tags; the pool that holds them does. Policies, permissions and custom resources are not tagged
+ * resources.
+ */
+const NOT_TAGGABLE: ReadonlySet<string> = new Set([
+  'AWS::CDK::Metadata',
+  'AWS::IAM::Policy',
+  'AWS::Lambda::Permission',
+  'AWS::Cognito::UserPoolDomain',
+  'AWS::Cognito::UserPoolClient',
+  'AWS::Cognito::UserPoolGroup',
+  'Custom::PlatformAdmin',
+]);
 
-/** Data resources also carry a data classification (R3.5). */
-const DATA_RESOURCES: ReadonlySet<string> = new Set(['AWS::DynamoDB::Table']);
+/** Data resources also carry a data classification (R3.5). The user pool holds users and their tenant assignments. */
+const DATA_RESOURCES: ReadonlySet<string> = new Set(['AWS::DynamoDB::Table', 'AWS::Cognito::UserPool']);
 
 interface Resource {
   readonly Type: string;
-  readonly Properties?: { readonly Tags?: unknown };
+  readonly Properties?: { readonly Tags?: unknown; readonly UserPoolTags?: unknown };
 }
 
-function tagsOf(resource: Resource, format: 'list' | 'map'): Record<string, string> {
+function tagsOf(resource: Resource, format: TagFormat): Record<string, string> {
+  if (format === 'userPool') {
+    return (resource.Properties?.UserPoolTags ?? {}) as Record<string, string>;
+  }
   const raw = resource.Properties?.Tags;
   if (format === 'map') {
     return (raw ?? {}) as Record<string, string>;

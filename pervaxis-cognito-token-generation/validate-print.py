@@ -11,7 +11,26 @@ import sys
 import tempfile
 
 
+def check_handler_copies(root):
+    """Press Infra deploys handler/index.py; the print inlines the same code. They must never drift apart."""
+    lines = (root / "Templates" / "template.yaml.sbn").read_text(encoding="utf-8").splitlines()
+    start = lines.index("      InlineCode: |") + 1
+    inline = []
+    for line in lines[start:]:
+        if line and not line.startswith("        "):
+            break
+        inline.append(line[8:])
+    shared = (root / "handler" / "index.py").read_text(encoding="utf-8")
+    if "\n".join(inline).rstrip() != shared.rstrip():
+        print("handler/index.py and the InlineCode in Templates/template.yaml.sbn differ. Keep them identical.")
+        return False
+    print("handler/index.py matches the template InlineCode.")
+    return True
+
+
 def main():
+    if not check_handler_copies(Path(__file__).resolve().parent):
+        return 1
     templates = Path(__file__).resolve().parent / "Templates"
     settings = {
         "{{ model.token_region }}": "us-east-1",

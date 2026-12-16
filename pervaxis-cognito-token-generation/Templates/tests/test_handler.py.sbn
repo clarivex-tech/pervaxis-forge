@@ -103,6 +103,16 @@ class TokenEnrichmentTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.claim(event)
 
+    def test_without_pool_setting_the_invoke_permission_is_the_pool_check(self):
+        # Press Infra deploys the function without USER_POOL_ID; its invoke permission names the one pool instead.
+        with patch.dict(os.environ, {"POOL_REGION": self.event["region"]}, clear=True):
+            event = copy.deepcopy(self.event)
+            event["userPoolId"] = "any-pool-allowed-by-the-permission"
+            self.claim(event)
+            with self.assertRaises(ValueError):
+                event["region"] = "another-region"
+                self.claim(event)
+
 
 if __name__ == "__main__":
     unittest.main()

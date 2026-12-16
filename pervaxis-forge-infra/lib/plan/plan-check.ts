@@ -34,6 +34,12 @@ export const DATA_RESOURCE_TYPE_PREFIXES: readonly string[] = [
   'AWS::SecretsManager::Secret',
 ];
 
+/**
+ * Exact resource types that hold data. A user pool holds every user, so replacing it deletes them. Matched exactly,
+ * because its app clients, groups and domain (`AWS::Cognito::UserPoolClient`, ...) hold no data.
+ */
+export const DATA_RESOURCE_TYPES: ReadonlySet<string> = new Set(['AWS::Cognito::UserPool']);
+
 const ANSI = /\u001b\[[0-9;]*m/g;
 const ANY_CHANGE = /^\s*\[[+~-]\]/;
 const RESOURCE_LINE = /^\[([+~-])\]\s+(AWS::[A-Za-z0-9]+::[A-Za-z0-9]+)\s+(?:\S+\s+)?(\S+?)(?:\s+(replace|may be replaced|destroy|orphan))?\s*$/;
@@ -42,7 +48,7 @@ const PROPERTY_REPLACEMENT = /requires replacement|may cause replacement/i;
 const CHANGE_KIND: Readonly<Record<string, ChangeKind>> = { '+': 'add', '~': 'modify', '-': 'remove' };
 
 export function isDataResource(type: string): boolean {
-  return DATA_RESOURCE_TYPE_PREFIXES.some((prefix) => type.startsWith(prefix));
+  return DATA_RESOURCE_TYPES.has(type) || DATA_RESOURCE_TYPE_PREFIXES.some((prefix) => type.startsWith(prefix));
 }
 
 export function checkPlan(diffText: string): PlanResult {

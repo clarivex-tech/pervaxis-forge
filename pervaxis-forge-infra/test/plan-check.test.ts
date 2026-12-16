@@ -92,3 +92,21 @@ test('the summary has counts only, no names', () => {
   assert.equal(text, '2 to add, 0 to modify, 0 to replace, 0 to remove; no data at risk.');
   assert.ok(!text.includes('UsageTable'));
 });
+
+test('replacing a user pool is a data risk, but replacing its app client is not', () => {
+  const pool = checkPlan(`
+[~] AWS::Cognito::UserPool UserPool UserPool6BA7E5F2 replace
+ └─ [~] Schema (requires replacement)
+`);
+  assert.equal(pool.dataRisk, true, 'every user would be deleted');
+  assert.equal(pool.resources[0]?.dataResource, true);
+
+  const client = checkPlan(`
+[~] AWS::Cognito::UserPoolClient UserPool/UiClient UserPoolUiClientA1B2C3D4 replace
+ └─ [~] ClientName (requires replacement)
+`);
+  assert.equal(client.dataRisk, false);
+  assert.equal(client.resources[0]?.dataResource, false);
+
+  assert.equal(checkPlan('[-] AWS::Cognito::UserPool UserPool UserPool6BA7E5F2 destroy').dataRisk, true);
+});

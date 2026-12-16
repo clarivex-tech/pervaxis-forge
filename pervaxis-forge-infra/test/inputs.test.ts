@@ -11,14 +11,25 @@ const valid: Record<InputKey, string> = {
   environment: 'dev',
   owner: 'ops@clarivex.tech',
   costCenter: 'CLV-LOAN',
+  localPort: '4205',
 };
 
 const parse = (overrides: Partial<Record<InputKey, unknown>> = {}) =>
   parseInputs((key) => (key in overrides ? overrides[key] : valid[key]));
 
 test('accepts valid inputs and trims spaces', () => {
-  assert.deepEqual(parse({ domain: '  loanlytic ' }), { ...valid, domain: 'loanlytic' });
+  assert.deepEqual(parse({ domain: '  loanlytic ' }), { ...valid, domain: 'loanlytic', localPort: 4205 });
 });
+
+test('localPort defaults to 4201', () => {
+  assert.equal(parse({ localPort: undefined }).localPort, 4201);
+});
+
+for (const port of ['80', 'abc', '70000', '4201.5']) {
+  test(`rejects localPort "${port}"`, () => {
+    assert.throws(() => parse({ localPort: port }), InputValidationError);
+  });
+}
 
 test('region defaults to us-east-1', () => {
   assert.equal(parse({ region: undefined }).region, DEFAULT_REGION);

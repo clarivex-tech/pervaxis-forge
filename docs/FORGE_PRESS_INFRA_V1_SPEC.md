@@ -367,7 +367,8 @@ runs on AWS Lambda with a short request limit, so it starts a GitHub Actions run
   (R1, R3, R7)
 - [ ] T3. Foundation stack: budget alarm, contract-version parameter (R4.1)
 - [ ] T4. Network stack: VPC without NAT (3.5)
-- [ ] T5. Identity stack: user pool, UI client, `PlatformAdmin` group, pre-token Lambda, hosted UI domain (R4.2)
+- [x] T5. Identity stack: user pool, UI client, groups, pre-token Lambda as the V2 trigger, hosted UI domain, first
+  PlatformAdmin and platform tenant (R4.2) — built; see "Identity decisions" in section 6
 - [ ] T6. Data stack: RDS with managed secret, sizing table, safe defaults (R4.3, R5, R6)
 - [ ] T7. Chat stack: usage table, source bucket, S3 Vectors, Knowledge Base (R4.4, R6.5)
 - [ ] T8. Integrations stack: empty Frappe secret (R4.5)
@@ -425,6 +426,25 @@ runs on AWS Lambda with a short request limit, so it starts a GitHub Actions run
   each team setting it up.
 - **D4. Deploys from the wizard run in GitHub Actions** (section 3.8). The Forge API only starts runs and reads their
   status, because it runs on AWS Lambda. Each account trusts GitHub through OIDC, so no AWS keys are stored.
+
+### Identity decisions (2026-12-15)
+
+- **No self sign-up.** Only a `PlatformAdmin` creates `TenantAdmin` users, and only a `TenantAdmin` creates other users. The
+  print's admin backend enforces who may create whom; Press Infra creates the groups `PlatformAdmin`, `TenantAdmin`, `TenantUser`.
+- **First PlatformAdmin is always `platformadmin@clarivex.tech`**, email pre-verified, no invitation email. A temporary
+  password is generated into Secrets Manager (`pervaxis/<domain>/<env>/cognito/platform-admin`); only the secret's ARN is
+  published to SSM. Cognito forces a new password at first sign-in.
+- **Platform tenant ID:** a stable UUID v5 from account, domain and environment, set on that user and published to
+  `/pervaxis/<domain>/<env>/tenancy/platform-tenant-id`. The print's initial tenant ID comes from it.
+- **MFA is optional** (authenticator apps). Requiring it for everyone can only be chosen when a pool is created.
+- **Pre-token Lambda:** the one handler in `pervaxis-cognito-token-generation/handler`, shared with the Token Enrichment
+  print (`validate-print.py` fails if the two copies differ). No `USER_POOL_ID` setting: the invoke permission names the
+  one pool, because the trigger and the function environment cannot reference each other.
+- **Login return addresses:** `dev` only, `http://localhost:<port>/auth/callback` and `/login`, one port per vertical
+  (default 4201). `stage` and `prod` have no OAuth until UI hosting exists.
+- **Delete protection on the user pool in `prod` only.** The pool is retained when its stack is deleted; the plan check
+  treats a pool as a data resource, so replacing or removing it needs `REPLACE <domain>-<env>`.
+- Cognito built-in email sender for now (about 50 emails a day).
 
 ## 7. Open items and assumptions
 
