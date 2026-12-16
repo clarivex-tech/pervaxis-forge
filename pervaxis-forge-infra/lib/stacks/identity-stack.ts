@@ -99,7 +99,7 @@ export interface IdentityStackProps extends StackProps {
 
 /**
  * Identity (spec R4.2): the Cognito user pool, the pre-token Lambda that adds `tenant_id` (attached as the V2
- * trigger), the PlatformAdmin / TenantAdmin / User groups, the first PlatformAdmin, the hosted login and the UI app
+ * trigger), the PlatformAdmin / TenantAdmin / TenantUser groups, the first PlatformAdmin, the hosted login and the UI app
  * client. Every ID a print needs is published to SSM.
  */
 export class IdentityStack extends Stack {
@@ -179,7 +179,7 @@ export class IdentityStack extends Stack {
     const groups = [
       { name: IDENTITY.groups.platformAdmin, precedence: 0, description: 'Runs the platform; creates TenantAdmins.' },
       { name: IDENTITY.groups.tenantAdmin, precedence: 10, description: "Runs one tenant; creates that tenant's users." },
-      { name: IDENTITY.groups.user, precedence: 100, description: 'A tenant user.' },
+      { name: IDENTITY.groups.tenantUser, precedence: 100, description: 'A user of one tenant.' },
     ].map((group) => new CfnUserPoolGroup(this, `${group.name}Group`, {
       userPoolId: this.userPool.userPoolId,
       groupName: group.name,
@@ -288,7 +288,7 @@ export class IdentityStack extends Stack {
     publish('DomainParameter', ['cognito', 'domain'], this.domain.baseUrl(), 'Cognito hosted login base URL.');
     publish('AdminGroupParameter', ['cognito', 'admin-group'], IDENTITY.groups.platformAdmin, 'Platform administrators group.');
     publish('TenantAdminGroupParameter', ['cognito', 'tenant-admin-group'], IDENTITY.groups.tenantAdmin, 'Tenant administrators group.');
-    publish('UserGroupParameter', ['cognito', 'user-group'], IDENTITY.groups.user, 'Tenant users group.');
+    publish('TenantUserGroupParameter', ['cognito', 'tenant-user-group'], IDENTITY.groups.tenantUser, 'Tenant users group.');
     publish('PlatformAdminSecretParameter', ['cognito', 'platform-admin-secret-arn'], adminPassword.secretArn,
       `ARN of the secret holding ${IDENTITY.platformAdminEmail}'s temporary password (not the password).`);
     publish('PlatformTenantParameter', ['tenancy', 'platform-tenant-id'], this.platformTenantId,

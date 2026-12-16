@@ -430,7 +430,7 @@ runs on AWS Lambda with a short request limit, so it starts a GitHub Actions run
 ### Identity decisions (2026-12-15)
 
 - **No self sign-up.** Only a `PlatformAdmin` creates `TenantAdmin` users, and only a `TenantAdmin` creates other users. The
-  print's admin backend enforces who may create whom; Press Infra creates the groups `PlatformAdmin`, `TenantAdmin`, `User`.
+  print's admin backend enforces who may create whom; Press Infra creates the groups `PlatformAdmin`, `TenantAdmin`, `TenantUser`.
 - **First PlatformAdmin is always `platformadmin@clarivex.tech`**, email pre-verified, no invitation email. A temporary
   password is generated into Secrets Manager (`pervaxis/<domain>/<env>/cognito/platform-admin`); only the secret's ARN is
   published to SSM. Cognito forces a new password at first sign-in.

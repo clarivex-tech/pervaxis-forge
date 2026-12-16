@@ -79,9 +79,9 @@ test('app client: public PKCE client that can read but never write custom:tenant
   });
 });
 
-test('groups: PlatformAdmin, TenantAdmin and User', () => {
+test('groups: PlatformAdmin, TenantAdmin and TenantUser', () => {
   const { template } = identity();
-  for (const [name, precedence] of [['PlatformAdmin', 0], ['TenantAdmin', 10], ['User', 100]] as const) {
+  for (const [name, precedence] of [['PlatformAdmin', 0], ['TenantAdmin', 10], ['TenantUser', 100]] as const) {
     template.hasResourceProperties('AWS::Cognito::UserPoolGroup', { GroupName: name, Precedence: precedence });
   }
 });
@@ -162,7 +162,7 @@ test('SSM parameters: the contract Forge reads', () => {
     ['cognito', 'domain'],
     ['cognito', 'admin-group'],
     ['cognito', 'tenant-admin-group'],
-    ['cognito', 'user-group'],
+    ['cognito', 'tenant-user-group'],
     ['cognito', 'platform-admin-secret-arn'],
     ['tenancy', 'platform-tenant-id'],
   ]) {

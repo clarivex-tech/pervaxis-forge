@@ -24,7 +24,7 @@ export const ENVIRONMENT_SETTINGS: Readonly<Record<EnvironmentName, EnvironmentS
  * first PlatformAdmin, with no self sign-up.
  */
 export const IDENTITY = {
-  groups: { platformAdmin: 'PlatformAdmin', tenantAdmin: 'TenantAdmin', user: 'User' },
+  groups: { platformAdmin: 'PlatformAdmin', tenantAdmin: 'TenantAdmin', tenantUser: 'TenantUser' },
   platformAdminEmail: 'platformadmin@clarivex.tech',
   passwordMinLength: 12,
 } as const;
