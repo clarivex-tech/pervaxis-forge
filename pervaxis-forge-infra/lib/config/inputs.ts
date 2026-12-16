@@ -15,10 +15,16 @@ export interface OnboardingInputs {
   /** Owner email, used for the owner tag. */
   readonly owner: string;
   readonly costCenter: string;
+  /**
+   * The vertical's local UI port. In `dev` the login return addresses are `http://localhost:<port>/auth/callback` and
+   * `/login`. Each vertical has its own port so local apps do not clash. Defaults to 4201.
+   */
+  readonly localPort: number;
 }
 
 /** The CDK context keys the inputs are read from, for example `-c domain=loanlytic`. */
-export const INPUT_KEYS = ['account', 'region', 'domain', 'environment', 'owner', 'costCenter'] as const;
+export const INPUT_KEYS = ['account', 'region', 'domain', 'environment', 'owner', 'costCenter', 'localPort'] as const;
+export const DEFAULT_LOCAL_PORT = 4201;
 export type InputKey = (typeof INPUT_KEYS)[number];
 
 export const DEFAULT_REGION = 'us-east-1';
@@ -83,11 +89,17 @@ export function parseInputs(read: (key: InputKey) => unknown): OnboardingInputs 
     );
   }
 
+  const localPortText = text('localPort') || String(DEFAULT_LOCAL_PORT);
+  const localPort = /^\d{4,5}$/.test(localPortText) ? Number(localPortText) : Number.NaN;
+  if (!(localPort >= 1024 && localPort <= 65535)) {
+    problems.push(`localPort must be a port number from 1024 to 65535 (got "${localPortText}").`);
+  }
+
   if (problems.length > 0 || !isEnvironment(environment)) {
     throw new InputValidationError(problems);
   }
 
-  return { account, region, domain, environment, owner, costCenter };
+  return { account, region, domain, environment, owner, costCenter, localPort };
 }
 
 function isEnvironment(value: string): value is EnvironmentName {

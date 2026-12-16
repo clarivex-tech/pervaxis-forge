@@ -8,10 +8,23 @@ export interface EnvironmentSettings {
   readonly stackTerminationProtection: boolean;
   /** DynamoDB table deletion protection: the table cannot be deleted until this is turned off. */
   readonly tableDeletionProtection: boolean;
+  /** Cognito user pool deletion protection (decided 2026-12-15: prod only). */
+  readonly userPoolDeletionProtection: boolean;
 }
 
 export const ENVIRONMENT_SETTINGS: Readonly<Record<EnvironmentName, EnvironmentSettings>> = {
-  dev: { stackTerminationProtection: false, tableDeletionProtection: false },
-  stage: { stackTerminationProtection: false, tableDeletionProtection: true },
-  prod: { stackTerminationProtection: true, tableDeletionProtection: true },
+  dev: { stackTerminationProtection: false, tableDeletionProtection: false, userPoolDeletionProtection: false },
+  stage: { stackTerminationProtection: false, tableDeletionProtection: true, userPoolDeletionProtection: false },
+  prod: { stackTerminationProtection: true, tableDeletionProtection: true, userPoolDeletionProtection: true },
 };
+
+/**
+ * Identity settings (spec R4.2, decided 2026-12-15). Only a PlatformAdmin creates TenantAdmins, and only a
+ * TenantAdmin creates other users: the print's admin backend enforces that. Press Infra creates the groups and the
+ * first PlatformAdmin, with no self sign-up.
+ */
+export const IDENTITY = {
+  groups: { platformAdmin: 'PlatformAdmin', tenantAdmin: 'TenantAdmin', user: 'User' },
+  platformAdminEmail: 'platformadmin@clarivex.tech',
+  passwordMinLength: 12,
+} as const;

@@ -3,7 +3,7 @@
 Creates the default AWS resources a Pervaxis domain and environment need, and publishes their IDs to SSM Parameter
 Store so Forge can generate prints that work without manual setup. Spec: [`docs/FORGE_PRESS_INFRA_V1_SPEC.md`](../docs/FORGE_PRESS_INFRA_V1_SPEC.md).
 
-**Current scope (first slice):** the chat usage DynamoDB table only. Cognito, the database, the Knowledge Base and
+**Current scope:** the chat usage DynamoDB table and the Identity stack (Cognito). The database, the Knowledge Base and
 integrations are added later as separate stacks on the same standards.
 
 One AWS account holds exactly one domain and environment, for example `loanlytic-dev` (spec decision D1).

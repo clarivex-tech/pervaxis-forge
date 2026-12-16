@@ -52,9 +52,12 @@ Resources:
 
         def handler(event, context):
             # Never log the event: it contains personal attributes and session data.
+            # USER_POOL_ID is optional: Press Infra limits who can invoke the function to its own pool instead, because the
+            # pool's trigger and the function's environment cannot reference each other in one stack.
+            expected_pool = os.environ.get("USER_POOL_ID")
             if (event.get("version") != "2" or
                 event.get("triggerSource") not in SOURCES or
-                event.get("userPoolId") != os.environ["USER_POOL_ID"] or
+                (expected_pool and event.get("userPoolId") != expected_pool) or
                 event.get("region") != os.environ["POOL_REGION"]):
                 raise ValueError("Unsupported token enrichment event")
             request = event.get("request")

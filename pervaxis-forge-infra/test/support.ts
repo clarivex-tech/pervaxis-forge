@@ -13,6 +13,7 @@ export function sampleInputs(environment: EnvironmentName = 'dev'): OnboardingIn
     environment,
     owner: 'ops@clarivex.tech',
     costCenter: 'CLV-LOAN',
+    localPort: 4201,
   };
 }
 
