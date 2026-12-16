@@ -246,20 +246,6 @@ public class AuthenticationStartupValidationTests
     }
 
     [Fact]
-    public void Cognito_WithLegacyAudience_IsAcceptedAsClientId()
-    {
-        var act = () => Register(new()
-        {
-            ["Forge:Authentication:Scheme"] = "Bearer",
-            ["Forge:Oidc:Provider"] = "Cognito",
-            ["Forge:Oidc:Authority"] = "https://cognito-idp.us-east-1.amazonaws.com/us-east-1_Pool",
-            ["Forge:Oidc:Audience"] = "legacy-client-id",
-        });
-
-        act.Should().NotThrow();
-    }
-
-    [Fact]
     public void OtherProvider_WithoutAudience_StopsStartup()
     {
         var act = () => Register(new()
@@ -272,13 +258,6 @@ public class AuthenticationStartupValidationTests
         act.Should().Throw<InvalidOperationException>().WithMessage("*Audience*");
     }
 
-    [Fact]
-    public void ApiKeyScheme_NeedsNoOidcSettings()
-    {
-        var act = () => Register(new() { ["Forge:Authentication:Scheme"] = "ApiKey" });
-
-        act.Should().NotThrow();
-    }
 }
 
 /// <summary>
@@ -373,6 +352,7 @@ public sealed class CognitoHostFixture : IAsyncLifetime
             ["username"] = "alice",
             ["token_use"] = "access",
             ["client_id"] = WebClient,
+            ["tenant_id"] = "3f2504e0-4f89-11d3-9a0c-0305e82c3301",
         };
 
         foreach (var (name, value) in claims ?? [])

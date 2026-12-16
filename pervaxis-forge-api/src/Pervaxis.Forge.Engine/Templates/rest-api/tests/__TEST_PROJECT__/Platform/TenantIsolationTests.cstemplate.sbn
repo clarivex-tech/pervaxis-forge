@@ -243,17 +243,17 @@ public class TenantIsolationHttpTests(TenantHostFixture host) : IClassFixture<Te
     [InlineData("\"tenant_id\":\"\"")]
     [InlineData("\"tenant_id\":\"not-a-guid\"")]
     [InlineData("\"tenant_id\":\"00000000-0000-0000-0000-000000000000\"")]
-    public async Task MalformedOrAmbiguousTenantClaim_IsForbidden(string tenantMembers)
+    public async Task MalformedOrAmbiguousTenantClaim_IsRejected(string tenantMembers)
     {
         var (status, _) = await host.GetAsync("/tenant", host.CreateToken(tenantMembers));
 
-        status.Should().Be(HttpStatusCode.Forbidden);
+        status.Should().Be(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
-    public async Task AuthenticatedWithoutTenantClaim_IsForbidden()
+    public async Task AuthenticatedWithoutTenantClaim_IsRejected()
     {
-        (await host.GetAsync("/tenant", host.CreateToken(null))).Status.Should().Be(HttpStatusCode.Forbidden);
+        (await host.GetAsync("/tenant", host.CreateToken(null))).Status.Should().Be(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
@@ -269,7 +269,7 @@ public class TenantIsolationHttpTests(TenantHostFixture host) : IClassFixture<Te
         var withoutClaim = await host.GetAsync("/tenant", host.CreateToken(null), tenantHeader: TenantHostFixture.TenantB);
 
         withClaim.Body.Should().Be(TenantHostFixture.TenantA);
-        withoutClaim.Status.Should().Be(HttpStatusCode.Forbidden);
+        withoutClaim.Status.Should().Be(HttpStatusCode.Unauthorized);
     }
 
     [Fact]

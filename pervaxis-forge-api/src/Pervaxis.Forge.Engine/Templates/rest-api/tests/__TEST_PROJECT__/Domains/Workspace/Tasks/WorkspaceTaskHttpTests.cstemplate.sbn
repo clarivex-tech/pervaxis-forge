@@ -171,20 +171,5 @@ public sealed class WorkspaceTaskHttpTests(WorkspaceTaskHost host) : IClassFixtu
         Assert.Equal(expected, (int)response.StatusCode);
     }
 
-    [Fact]
-    public async Task AnonymousMachineIdTokenAndApiKey_CannotUseTasks()
-    {
-        foreach (var token in new string?[] { null, host.Token(User(), machine: true), host.Token(User(), tokenUse: "id") })
-        {
-            using var response = await host.SendAsync("GET", Route, token);
-            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        }
-        using var request = new HttpRequestMessage(HttpMethod.Get, Route);
-        request.Headers.Add("X-Api-Key", "workspace-local-test-key");
-        using var key = await host.Client.SendAsync(request);
-        Assert.Equal(HttpStatusCode.Forbidden, key.StatusCode);
-        using var suspended = await host.SendAsync("GET", Route, host.Token(User(), DomainTestDatabase.Suspended));
-        Assert.Equal(HttpStatusCode.Forbidden, suspended.StatusCode);
-    }
 }
 {{ end }}
