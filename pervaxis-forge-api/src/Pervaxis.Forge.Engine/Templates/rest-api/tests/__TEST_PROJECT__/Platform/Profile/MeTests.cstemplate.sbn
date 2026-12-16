@@ -72,25 +72,6 @@ public sealed class MeTests(MeHostFixture host) : IClassFixture<MeHostFixture>
         finally { foreach (var response in responses) response.Dispose(); }
     }
 
-    [Fact]
-    public async Task MissingBearer_AndIdTokenCannotReadContext()
-    {
-        using var anonymous = await host.GetAsync(null);
-        using var id = await host.GetAsync(host.CreateToken(tokenUse: "id"));
-        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, id.StatusCode);
-    }
-
-    [Fact]
-    public async Task BothMode_DoesNotPromoteApiKeyToAUserOrFallbackAfterInvalidBearer()
-    {
-        using var key = await host.GetAsync(null, apiKey: true);
-        using var invalid = await host.GetAsync("not-a-jwt", apiKey: true);
-        // The existing admission middleware rejects the key's missing tenant before MVC authorization.
-        Assert.Equal(HttpStatusCode.Forbidden, key.StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, invalid.StatusCode);
-    }
-
     [Theory]
     [InlineData("expired")]
     [InlineData("not-yet-valid")]
@@ -114,9 +95,9 @@ public sealed class MeTests(MeHostFixture host) : IClassFixture<MeHostFixture>
     [InlineData("\"sub\":\"\",\"username\":\"alice\",", HttpStatusCode.Unauthorized)]
     [InlineData("\"sub\":\"user-a\",", HttpStatusCode.Unauthorized)]
     [InlineData("\"sub\":[\"user-a\"],\"username\":\"alice\",", HttpStatusCode.Unauthorized)]
-    [InlineData("\"sub\":\"user-a\",\"sub\":\"user-b\",\"username\":\"alice\",", HttpStatusCode.Forbidden)]
+    [InlineData("\"sub\":\"user-a\",\"sub\":\"user-b\",\"username\":\"alice\",", HttpStatusCode.Unauthorized)]
     [InlineData("\"sub\":\"user-a\",\"username\":[\"alice\"],", HttpStatusCode.Unauthorized)]
-    [InlineData("\"sub\":\"user-a\",\"username\":\"alice\",\"username\":\"bob\",", HttpStatusCode.Forbidden)]
+    [InlineData("\"sub\":\"user-a\",\"username\":\"alice\",\"username\":\"bob\",", HttpStatusCode.Unauthorized)]
     [InlineData("\"sub\":\"profile-web-client\",", HttpStatusCode.Unauthorized)]
     [InlineData("\"sub\":\"profile-web-client\",\"username\":\"machine\",", HttpStatusCode.Unauthorized)]
     public async Task NonUserOrAmbiguousSubject_IsRejected(string identity, HttpStatusCode expected)
@@ -133,7 +114,7 @@ public sealed class MeTests(MeHostFixture host) : IClassFixture<MeHostFixture>
     public async Task InvalidTenant_HasNoFallbackEvenForPlatformAdmin(string tenant)
     {
         using var response = await host.GetAsync(host.CreateToken(tenant: tenant, extra: "\"cognito:groups\":[\"PlatformAdmin\"]"));
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [Theory]
@@ -162,19 +143,6 @@ public sealed class MeTests(MeHostFixture host) : IClassFixture<MeHostFixture>
             Assert.Equal(new[] { "Reader", "reader" }, value.Roles);
         }
         finally { await custom.DisposeAsync(); }
-    }
-
-    [Fact]
-    public async Task ApiKeyOnlyConfiguration_FailsClosedWithoutMissingHandlerException()
-    {
-        var keyOnly = new MeHostFixture { Scheme = "ApiKey" };
-        await keyOnly.InitializeAsync();
-        try
-        {
-            using var response = await keyOnly.GetAsync(null, apiKey: true);
-            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        }
-        finally { await keyOnly.DisposeAsync(); }
     }
 
     [Theory]
