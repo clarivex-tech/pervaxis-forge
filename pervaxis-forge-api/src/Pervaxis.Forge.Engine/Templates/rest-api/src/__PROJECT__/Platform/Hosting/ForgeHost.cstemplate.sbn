@@ -197,7 +197,7 @@ public static class ForgeHost
 {{- if !model.manifest.tenant_ready }}
         builder.Services.Configure<ForgeTenantOptions>(builder.Configuration.GetSection(ForgeTenantOptions.SectionName));
 {{- else }}
-        // -- Tenancy (see DeveloperReference/Tenancy.md) ------------------------------------------
+        // -- Tenancy (see legacy_documents/DeveloperReference/Tenancy.md) ------------------------------------------
         // Multi-tenant only. The initial tenant seed is never used as a request fallback.
         // Forge:Tenant:Mode = MultiTenant: the tenant comes only from the validated access-token claim, never from a header.
         builder.Services.AddPervaxisClaimsMultiTenancy(options =>
@@ -378,7 +378,7 @@ public static class ForgeHost
             app.UseOutputCache();
         }
 {{- if has_sanitization }}
-        // Input sanitization (see DeveloperReference/Sanitization.md).
+        // Input sanitization (see legacy_documents/DeveloperReference/Sanitization.md).
         // 1. JSON bodies are capped at Genesis:Sanitization:MaxInputLength (413), so no string exceeds the sanitizer's limit.
         app.UseMiddleware<JsonBodyLimitMiddleware>();
         // 2. Cleans every string in JSON POST, PUT and PATCH bodies, including nested values, but only when

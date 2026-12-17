@@ -28,7 +28,7 @@ namespace {{ model.names.namespace }}.Platform.Entitlements.Controllers;
 
 /// <summary>
 /// Platform admin: reads a tenant's entitlements and turns a module on or off for that tenant.
-/// Platform code; see DeveloperReference/Entitlements.md.
+/// Platform code; see legacy_documents/DeveloperReference/Entitlements.md.
 /// </summary>
 /// <remarks>
 /// <list type="bullet">

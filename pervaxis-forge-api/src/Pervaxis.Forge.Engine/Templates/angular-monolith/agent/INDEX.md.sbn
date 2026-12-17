@@ -1,6 +1,6 @@
 # Agent index (Angular monolith print)
 
-This folder is for AI agents. Read only what the task needs. Do not read `DeveloperReference/`, `.kiro/` or other human docs unless the playbook points you there.
+This folder is for AI agents. Read only what the task needs. Do not read `legacy_documents/` or other human docs unless the playbook points you there.
 
 | Read this | When |
 |---|---|

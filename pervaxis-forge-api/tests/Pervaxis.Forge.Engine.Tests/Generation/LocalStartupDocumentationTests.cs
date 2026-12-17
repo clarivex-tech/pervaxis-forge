@@ -54,13 +54,13 @@ public sealed class LocalStartupDocumentationTests
             using var reader = new StreamReader(entry.Open());
             files[entry.FullName] = await reader.ReadToEndAsync();
         }
-        const string guidePath = "DeveloperReference/LocalDevelopment.md";
+        const string guidePath = "legacy_documents/DeveloperReference/LocalDevelopment.md";
         var guide = files[guidePath];
         var project = files.Keys.Single(path => path.StartsWith("src/", StringComparison.Ordinal) && path.EndsWith(".csproj", StringComparison.Ordinal));
         Assert.Contains("dotnet run --project './" + project + "' --no-launch-profile --urls 'http://localhost:5080'", guide);
         Assert.Contains("dotnet build './" + project + "' --no-restore", guide);
-        Assert.Contains("DeveloperReference/LocalDevelopment.md", files["README.md"]);
-        Assert.Contains("LocalDevelopment.md", files["DeveloperReference/README.md"]);
+        Assert.Contains("legacy_documents/DeveloperReference/LocalDevelopment.md", files["README.md"]);
+        Assert.Contains("LocalDevelopment.md", files["legacy_documents/DeveloperReference/README.md"]);
         Assert.DoesNotContain("{{", guide);
         Assert.DoesNotContain("$env:Forge__LocalMode =", guide);
         Assert.DoesNotContain("dotnet ef database update", files["README.md"]);
@@ -75,7 +75,7 @@ public sealed class LocalStartupDocumentationTests
         Assert.Contains("migration credentials", guide);
         foreach (Match link in Regex.Matches(guide, @"\]\(([^)#]+\.md)\)"))
         {
-            var target = "DeveloperReference/" + link.Groups[1].Value;
+            var target = "legacy_documents/DeveloperReference/" + link.Groups[1].Value;
             Assert.True(files.ContainsKey(target), "Broken local guide link: " + target);
         }
         var settingsPath = project[..project.LastIndexOf('/')];

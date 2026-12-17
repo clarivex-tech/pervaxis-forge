@@ -64,6 +64,5 @@ Raw `ng build/serve/test` skip domain preparation. Plain `npm test` starts watch
 - No i18n (strings are English literals), no e2e framework, no CD pipeline; dashboard is a placeholder.
 - The shipped grid reference uses AG Grid client-side paging; do not copy that part (section 2).
 - Workspaces screen is mock-only; Tasks screen needs the REST Workspace Tasks API and migration present.
-- `.kiro/steering/vertical-development.md` is stale (mentions `features/` and `_reference/`); follow this playbook.
 - Native/mobile sign-in is unsupported; `web+mobile` prints get an older, reduced shell.
 - Generate and commit `package-lock.json` after first `npm install`.

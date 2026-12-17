@@ -59,11 +59,11 @@ public class DocumentationLinkTests
 
     private static bool IsEntryDocument(string path) =>
         path == "README.md"
-        || path == "FORGE_DEVELOPER_GUIDE.md"
+        || path == "legacy_documents/FORGE_DEVELOPER_GUIDE.md"
         || path == "SCAFFOLD_VERSION.md"
         || path == ".claude/CLAUDE.md"
         || path.EndsWith("/Data/Migrations/README.md", StringComparison.Ordinal)
-        || path.StartsWith("DeveloperReference/", StringComparison.Ordinal)
+        || path.StartsWith("legacy_documents/DeveloperReference/", StringComparison.Ordinal)
         || path.EndsWith("/Domains/README.md", StringComparison.Ordinal);
 
     private static string Resolve(string documentPath, string link)
@@ -126,7 +126,7 @@ public class DocumentationLinkTests
         files[".claude/CLAUDE.md"].Should().Contain("guides/TENANCY_RULES.md");
         files.Keys.Should().Contain(".claude/guides/TENANCY_RULES.md");
 
-        var guide = files["FORGE_DEVELOPER_GUIDE.md"];
+        var guide = files["legacy_documents/FORGE_DEVELOPER_GUIDE.md"];
         guide.Should().Contain("DeveloperReference/Portability.md").And.Contain("TenancyQuickStart.md");
         guide.Should().NotContain("GetDashboardAsync(string tenantId", "the tenant must never be a method parameter");
     }

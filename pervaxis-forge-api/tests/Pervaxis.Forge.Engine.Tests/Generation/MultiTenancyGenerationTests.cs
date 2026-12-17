@@ -158,7 +158,7 @@ public class MultiTenancyGenerationTests
         var packages = Single(files, "Directory.Packages.props");
         packages.Should().Contain("Pervaxis.Core.MultiTenancy").And.Contain("Pervaxis.Core.Data.EntityFrameworkCore");
 
-        Single(files, "DeveloperReference/Tenancy.md").Should().Contain("TenantEntity<Guid>").And.Contain("BeginScope");
+        Single(files, "legacy_documents/DeveloperReference/Tenancy.md").Should().Contain("TenantEntity<Guid>").And.Contain("BeginScope");
     }
 
     [Fact]
@@ -181,7 +181,7 @@ public class MultiTenancyGenerationTests
         Single(files, "/appsettings.json").Should().Contain($"\"DefaultTenantId\": \"{id}\"");
         Single(files, "/Data/Migrations/20260101000000_AddTenants.cs").Should().Contain($"new Guid(\"{id}\")");
         Single(files, "/Data/Migrations/BillingServiceDbContextModelSnapshot.cs").Should().Contain($"new Guid(\"{id}\")");
-        Single(files, "DeveloperReference/GoingMultiTenant.md").Should().Contain(id);
+        Single(files, "legacy_documents/DeveloperReference/GoingMultiTenant.md").Should().Contain(id);
     }
 
     [Fact]

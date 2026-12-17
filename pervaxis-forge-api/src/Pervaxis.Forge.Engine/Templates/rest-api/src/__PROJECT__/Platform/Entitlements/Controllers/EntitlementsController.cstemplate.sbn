@@ -31,7 +31,7 @@ public sealed record EntitlementSwitchRequest(bool Enabled);
 
 /// <summary>
 /// Tenant admin: the feature catalog for the product, and grants of features to roles inside the caller's tenant.
-/// Platform code; see DeveloperReference/Entitlements.md.
+/// Platform code; see legacy_documents/DeveloperReference/Entitlements.md.
 /// </summary>
 /// <remarks>
 /// <list type="bullet">
