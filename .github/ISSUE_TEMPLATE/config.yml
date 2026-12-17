@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Developer guide
+    url: https://github.com/clarivex-tech/pervaxis-forge/blob/develop/docs/DEVELOPER_GUIDE.md
+    about: How to pick up a story, branch, test and open a pull request in this repository.

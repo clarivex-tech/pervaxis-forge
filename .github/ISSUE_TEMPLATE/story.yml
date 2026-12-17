@@ -1,0 +1,44 @@
+name: Story
+description: A piece of work for the Forge Kanban board
+title: "<Short outcome, for example: Local port per vertical>"
+body:
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: The problem or goal, in plain words.
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What to do
+      description: The changes, as a short list. Name the folders or files if you know them.
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: Observable results that prove it works. Each line should be checkable.
+      placeholder: "- A print generated for onboardtest uses the saved port\n- Tests cover the new behavior"
+    validations:
+      required: true
+  - type: textarea
+    id: links
+    attributes:
+      label: Links and dependencies
+      description: Specs in docs/, related issues, and "Depends on #N".
+  - type: dropdown
+    id: touches
+    attributes:
+      label: Needs the owner's attention?
+      description: Pick everything this story touches. These always need the owner's review before merge.
+      multiple: true
+      options:
+        - AWS (deploys, Press Infra runs, accounts, IAM)
+        - Authentication, tokens or secrets
+        - Database migration
+        - GitHub workflows
+        - New or upgraded dependency
+        - None of these
