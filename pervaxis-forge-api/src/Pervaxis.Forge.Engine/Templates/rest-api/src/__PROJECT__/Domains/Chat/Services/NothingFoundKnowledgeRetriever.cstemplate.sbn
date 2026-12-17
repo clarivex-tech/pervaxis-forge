@@ -16,7 +16,7 @@
  ************************************************************************
  */
 
-namespace {{ model.names.namespace }}.Domains.Chat.Services;
+namespace Pervaxis.Forge.Reference.Domains.Chat.Services;
 
 /// <summary>Nothing-found stub used until the Bedrock Knowledge Base is connected.</summary>
 public sealed class NothingFoundKnowledgeRetriever : IKnowledgeRetriever

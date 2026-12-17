@@ -16,7 +16,7 @@
  ************************************************************************
  */
 
-namespace {{ model.names.namespace }}.Domains.Chat.Models.Configuration;
+namespace Pervaxis.Forge.Reference.Domains.Chat.Models.Configuration;
 
 public sealed class ChatOptions
 {

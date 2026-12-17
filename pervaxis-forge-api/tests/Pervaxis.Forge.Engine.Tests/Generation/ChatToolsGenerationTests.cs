@@ -32,15 +32,15 @@ public sealed class ChatToolsGenerationTests
         var files = await GenerateAsync(includeWorkspaceTasks: null);
 
         Assert.Contains(files.Keys, path => path.EndsWith("/Domains/Chat/Tools/ChatToolExecutor.cs", StringComparison.Ordinal));
-        Assert.Contains(files.Keys, path => path.EndsWith("/Domains/Chat/Tools/IChatTool.cs", StringComparison.Ordinal));
-        Assert.Contains(files.Keys, path => path.EndsWith("/Domains/Chat/Tools/ChatToolArguments.cs", StringComparison.Ordinal));
-        Assert.Contains(files.Keys, path => path.EndsWith("/Domains/Chat/Tools/WorkspaceTaskChatTools.cs", StringComparison.Ordinal));
+        Assert.Contains(files.Keys, path => path.EndsWith("/Platform/Contracts/V1/IChatTool.cs", StringComparison.Ordinal));
+        Assert.Contains(files.Keys, path => path.EndsWith("/Platform/Contracts/V1/ChatToolArguments.cs", StringComparison.Ordinal));
+        Assert.Contains(files.Keys, path => path.EndsWith("/Domains/Workspace/Tasks/Chat/WorkspaceTaskChatTools.cs", StringComparison.Ordinal));
         Assert.Contains(files.Keys, path => path.EndsWith("/Domains/Chat/Tools/ChatToolExecutorTests.cs", StringComparison.Ordinal));
 
-        var tools = files.Single(file => file.Key.EndsWith("/Domains/Chat/Tools/WorkspaceTaskChatTools.cs", StringComparison.Ordinal)).Value;
+        var tools = files.Single(file => file.Key.EndsWith("/Domains/Workspace/Tasks/Chat/WorkspaceTaskChatTools.cs", StringComparison.Ordinal)).Value;
         Assert.Contains("\"ListWorkspaceTasks\"", tools, StringComparison.Ordinal);
         Assert.Contains("\"GetWorkspaceTask\"", tools, StringComparison.Ordinal);
-        var chatModule = files.Single(file => file.Key.EndsWith("/Domains/Chat/ChatModule.cs", StringComparison.Ordinal)).Value;
+        var chatModule = files.Single(file => file.Key.EndsWith("/Domains/Workspace/WorkspaceModule.cs", StringComparison.Ordinal)).Value;
         Assert.Contains("ServiceDescriptor.Scoped<IChatTool, WorkspaceTaskChatTools.ListWorkspaceTasks>()", chatModule, StringComparison.Ordinal);
         Assert.DoesNotContain("CreateAsync", tools, StringComparison.Ordinal);
         Assert.DoesNotContain("UpdateAsync", tools, StringComparison.Ordinal);
@@ -55,7 +55,7 @@ public sealed class ChatToolsGenerationTests
         var files = await GenerateAsync(includeWorkspaceTasks: false);
 
         Assert.Contains(files.Keys, path => path.EndsWith("/Domains/Chat/Tools/ChatToolExecutor.cs", StringComparison.Ordinal));
-        Assert.DoesNotContain(files.Keys, path => path.EndsWith("/Domains/Chat/Tools/WorkspaceTaskChatTools.cs", StringComparison.Ordinal));
+        Assert.DoesNotContain(files.Keys, path => path.EndsWith("/Domains/Workspace/Tasks/Chat/WorkspaceTaskChatTools.cs", StringComparison.Ordinal));
         Assert.DoesNotContain(files.Keys, path => path.EndsWith("/Domains/Chat/Tools/WorkspaceTaskChatToolsTests.cs", StringComparison.Ordinal));
     }
 

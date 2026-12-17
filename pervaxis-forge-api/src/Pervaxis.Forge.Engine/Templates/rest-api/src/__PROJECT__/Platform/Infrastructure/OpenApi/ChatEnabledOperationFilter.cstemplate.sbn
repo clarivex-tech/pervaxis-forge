@@ -17,10 +17,11 @@
  */
 
 using Microsoft.OpenApi.Any;
+using Pervaxis.Forge.Contracts.V1;
 using Microsoft.OpenApi.Models;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
-namespace {{ model.names.namespace }}.Domains.Chat;
+namespace {{ model.names.namespace }}.Platform.Infrastructure.OpenApi;
 
 public sealed class ChatEnabledOperationFilter : IOperationFilter
 {

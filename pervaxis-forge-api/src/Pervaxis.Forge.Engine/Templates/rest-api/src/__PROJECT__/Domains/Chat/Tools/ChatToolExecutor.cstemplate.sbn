@@ -18,9 +18,10 @@
 
 using System.Text;
 using System.Text.Json;
-using {{ model.names.namespace }}.Domains.Chat.Services;
+using Pervaxis.Forge.Reference.Domains.Chat.Services;
 
-namespace {{ model.names.namespace }}.Domains.Chat.Tools;
+using Pervaxis.Forge.Contracts.V1;
+namespace Pervaxis.Forge.Reference.Domains.Chat.Tools;
 
 /// <summary>
 /// Runs only the tools registered here. The registry is the allowlist: a name that is not registered is rejected, and

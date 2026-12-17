@@ -21,6 +21,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Pervaxis.Forge.Contracts.V1;
+using Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Chat;
 using Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Controllers;
 using Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Data.Repositories;
 using Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Services;
@@ -40,6 +41,10 @@ public sealed class WorkspaceModule : IDomainModule
         services.AddScoped<CreateWorkspaceTaskValidator>();
         services.AddScoped<UpdateWorkspaceTaskValidator>();
         services.AddScoped<ListWorkspaceTasksValidator>();
+        // Read-only chat tools. Chat discovers them through IChatTool; Workspace never references Chat.
+        // Add write operations here only through a separate, reviewed change.
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IChatTool, WorkspaceTaskChatTools.ListWorkspaceTasks>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IChatTool, WorkspaceTaskChatTools.GetWorkspaceTask>());
     }
 }
 {{ end }}

@@ -13,7 +13,7 @@
  ************************************************************************
  */
 
-namespace {{ model.names.namespace }}.Domains.Chat.Services;
+namespace Pervaxis.Forge.Reference.Domains.Chat.Services;
 
 /// <summary>
 /// Estimates the tokens to reserve before a model call. The call is later charged its real usage, and it is refused if

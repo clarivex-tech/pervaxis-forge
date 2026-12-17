@@ -22,9 +22,9 @@ using Amazon.BedrockRuntime;
 using Amazon.BedrockRuntime.Model;
 using Amazon.Runtime.Documents;
 using Microsoft.Extensions.Options;
-using {{ model.names.namespace }}.Domains.Chat.Models.Configuration;
+using Pervaxis.Forge.Reference.Domains.Chat.Models.Configuration;
 
-namespace {{ model.names.namespace }}.Domains.Chat.Services;
+namespace Pervaxis.Forge.Reference.Domains.Chat.Services;
 
 /// <summary>
 /// Chat model client for the AWS Bedrock Converse API, with tool calling.

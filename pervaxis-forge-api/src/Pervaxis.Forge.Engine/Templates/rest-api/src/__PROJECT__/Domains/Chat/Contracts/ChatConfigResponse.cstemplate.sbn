@@ -16,7 +16,7 @@
  ************************************************************************
  */
 
-namespace {{ model.names.namespace }}.Domains.Chat.Contracts;
+namespace Pervaxis.Forge.Reference.Domains.Chat.Contracts;
 
 public sealed record ChatConfigResponse(
     bool Enabled,

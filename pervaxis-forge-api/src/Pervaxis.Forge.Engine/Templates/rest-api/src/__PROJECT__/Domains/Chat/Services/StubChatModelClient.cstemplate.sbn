@@ -16,7 +16,7 @@
  ************************************************************************
  */
 
-namespace {{ model.names.namespace }}.Domains.Chat.Services;
+namespace Pervaxis.Forge.Reference.Domains.Chat.Services;
 
 /// <summary>Deterministic model implementation used until Bedrock Runtime is connected in Phase I Part 2.</summary>
 public sealed class StubChatModelClient : IChatModelClient
