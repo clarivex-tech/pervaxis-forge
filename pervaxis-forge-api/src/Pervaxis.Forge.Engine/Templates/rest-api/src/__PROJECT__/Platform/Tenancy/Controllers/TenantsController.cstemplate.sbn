@@ -30,7 +30,7 @@ namespace {{ model.names.namespace }}.Platform.Tenancy.Controllers;
 
 /// <summary>
 /// Tenant management: list, create, rename, suspend, reactivate and offboard tenants.
-/// Platform code; see DeveloperReference/Tenancy.md.
+/// Platform code; see legacy_documents/DeveloperReference/Tenancy.md.
 /// </summary>
 /// <remarks>
 /// <list type="bullet">

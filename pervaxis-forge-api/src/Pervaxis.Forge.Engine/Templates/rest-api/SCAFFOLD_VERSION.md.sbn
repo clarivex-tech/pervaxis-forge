@@ -40,7 +40,7 @@ Workspace repositories now stage only; the service commits once through Core 1.8
 
 Additive tenant-ready V1 capabilities: IDomainSession and IUserContext. Check their presence when copying into older V1 prints. Workspace reference module enabled: `{{ model.workspace_tasks_enabled }}`. Its validators run independently of the global validation toggle.
 
-Copy Domains/<Feature> and feature tests unchanged into a compatible print. Reconcile declared dependencies and configuration explicitly. For an existing deployment, preserve the entire existing Data/Migrations chain and model snapshot instead of the fresh starter history. Never create a new baseline over existing tables. Follow [the full upgrade policy](DeveloperReference/Portability.md).
+Copy Domains/<Feature> and feature tests unchanged into a compatible print. Reconcile declared dependencies and configuration explicitly. For an existing deployment, preserve the entire existing Data/Migrations chain and model snapshot instead of the fresh starter history. Never create a new baseline over existing tables. Follow [the full upgrade policy](legacy_documents/DeveloperReference/Portability.md).
 
 
-Ownership: Platform contains print-owned runtime code; Domains contains business modules. Data/Migrations is application-owned upgrade history and snapshot state, excluded from Platform replacement. See [the ownership and upgrade policy](DeveloperReference/Ownership.md).
+Ownership: Platform contains print-owned runtime code; Domains contains business modules. Data/Migrations is application-owned upgrade history and snapshot state, excluded from Platform replacement. See [the ownership and upgrade policy](legacy_documents/DeveloperReference/Ownership.md).

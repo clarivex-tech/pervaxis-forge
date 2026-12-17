@@ -5,7 +5,7 @@ This service is tenant-ready ({{ if model.manifest.multi_tenancy }}multi-tenant{
 Every customer's data is isolated in one shared database. Apply these rules to every change that stores, reads or
 caches data. They are enforced partly at runtime; breaking them can leak one customer's data to another.
 
-Human-readable version with a complete example: `DeveloperReference/TenancyQuickStart.md`.
+Human-readable version with a complete example: `legacy_documents/DeveloperReference/TenancyQuickStart.md`.
 
 ## Entities
 
@@ -56,10 +56,10 @@ Human-readable version with a complete example: `DeveloperReference/TenancyQuick
 `Platform/Tenancy/EfTenantDirectory.cs`, `Platform/Tenancy/Services/*`, `Platform/Tenancy/Controllers/TenantsController.cs`, and the tenancy registration in
 `Platform/Hosting/ForgeHost.cs`. Tenants are managed through `api/v1/tenants` (PlatformAdmin only), never by editing rows directly.
 
-Application migration history and the latest snapshot at `Data/Migrations/` are application-owned upgrade state, not disposable platform files. Preserve applied history and append intentional changes; see `DeveloperReference/Ownership.md`.
+Application migration history and the latest snapshot at `Data/Migrations/` are application-owned upgrade state, not disposable platform files. Preserve applied history and append intentional changes; see `legacy_documents/DeveloperReference/Ownership.md`.
 
 ## Tests
 
 For every new tenant-owned entity, add a test that writes as one tenant and proves another tenant sees nothing.
-Use `TenantTestDatabase` from `Platform/Fixtures/TenantTestDatabase.cs`; an example is in `DeveloperReference/TenancyQuickStart.md`, step 6.
+Use `TenantTestDatabase` from `Platform/Fixtures/TenantTestDatabase.cs`; an example is in `legacy_documents/DeveloperReference/TenancyQuickStart.md`, step 6.
 {{- end -}}

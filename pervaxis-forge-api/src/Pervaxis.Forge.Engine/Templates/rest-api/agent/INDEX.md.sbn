@@ -1,6 +1,6 @@
 # Agent index (REST API print)
 
-This folder is for AI agents. Read only what the task needs. Do not read `DeveloperReference/` or other human docs unless the playbook points you there.
+This folder is for AI agents. Read only what the task needs. Do not read `legacy_documents/DeveloperReference/` or other human docs unless the playbook points you there.
 
 | Read this | When |
 |---|---|

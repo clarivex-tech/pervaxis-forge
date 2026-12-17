@@ -4,4 +4,4 @@ Put each business feature in `Domains/<Feature>/`, with stable namespaces indepe
 
 Simple CRUD may inject repositories directly. Use services for reusable rules or orchestration. Cross-slice dependencies use versioned contracts, never implementation types. Runtime host code must not reference business implementations. EF-generated migration metadata is an intentional exception.
 
-Read [Portability.md](../../../DeveloperReference/Portability.md) for the complete contract, routing, dependency, configuration and safe database upgrade policy. Read [TenancyQuickStart.md](../../../DeveloperReference/TenancyQuickStart.md) before storing tenant data.
+Read [Portability.md](../../../legacy_documents/DeveloperReference/Portability.md) for the complete contract, routing, dependency, configuration and safe database upgrade policy. Read [TenancyQuickStart.md](../../../legacy_documents/DeveloperReference/TenancyQuickStart.md) before storing tenant data.

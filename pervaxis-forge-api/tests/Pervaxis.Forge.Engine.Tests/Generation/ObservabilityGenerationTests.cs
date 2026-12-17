@@ -206,7 +206,7 @@ public class ObservabilityGenerationTests
     {
         var files = await GenerateAsync();
 
-        Single(files, "DeveloperReference/Observability.md").Should()
+        Single(files, "legacy_documents/DeveloperReference/Observability.md").Should()
             .Contain("OpenTelemetry__OtlpEndpoint")
             .And.Contain("Forge__Observability__SlowRequestThresholdMilliseconds")
             .And.Contain("Serilog__CloudWatch__Enabled")

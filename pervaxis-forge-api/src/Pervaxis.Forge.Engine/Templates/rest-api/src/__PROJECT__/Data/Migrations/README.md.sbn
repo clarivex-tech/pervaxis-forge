@@ -6,4 +6,4 @@ Preserve the complete linear migration chain, every designer and the latest snap
 
 Use the existing tooling path `--output-dir Data/Migrations --namespace {{ model.names.namespace }}.Data.Migrations`. Historical IDs and entity identities remain stable. Context imports point to the context in `Platform/Data/`; moving the host files must not produce model drift.
 
-Read [the ownership and lifecycle policy](../../../../DeveloperReference/Ownership.md) before upgrading.
+Read [the ownership and lifecycle policy](../../../../legacy_documents/DeveloperReference/Ownership.md) before upgrading.

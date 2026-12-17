@@ -45,10 +45,10 @@ public sealed class DomainCrudDocumentationTests
             files[entry.FullName] = await reader.ReadToEndAsync();
         }
 
-        var guide = files["DeveloperReference/DomainCrud.md"];
+        var guide = files["legacy_documents/DeveloperReference/DomainCrud.md"];
         Assert.Contains("/api/v1/{name}", guide);
         Assert.Contains("Frappe", guide);
         Assert.DoesNotContain("{{", guide);
-        Assert.Contains("(DomainCrud.md)", files["DeveloperReference/README.md"]);
+        Assert.Contains("(DomainCrud.md)", files["legacy_documents/DeveloperReference/README.md"]);
     }
 }
