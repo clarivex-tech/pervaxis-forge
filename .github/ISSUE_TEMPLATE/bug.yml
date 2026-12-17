@@ -1,0 +1,42 @@
+name: Bug
+description: Something does not work as expected
+title: "Bug: <what is wrong>"
+labels: ["bug"]
+body:
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happens instead
+      description: Include the exact error message. Do not paste secrets, tokens or account IDs.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Open the wizard\n2. Choose a vertical\n3. ..."
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options:
+        - Hosted Forge (Launchpad or API)
+        - Local run
+        - A generated print
+        - Press Infra
+        - CI or deploy pipeline
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Screenshots, run links, what you already tried.

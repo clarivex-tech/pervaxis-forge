@@ -47,7 +47,7 @@ environments/ environment.ts (mock API) and environment.prod.ts (real API)
 | UI components | Angular Material 21.2.9 | Tailwind, Bootstrap, custom CSS frameworks |
 | State | Angular Signals | NgRx, BehaviorSubject, Redux |
 | Build | Nx — use `npx nx` commands | `ng` CLI directly |
-| Testing (unit) | Karma + Jasmine | Vitest, Jest |
+| Testing (unit) | Jest (`npx nx test launchpad`) | Karma, Jasmine, Vitest |
 | Testing (E2E) | Cypress | Playwright |
 | Styling | SCSS + Angular Material theming | Tailwind, Emotion, styled-components |
 | Icons | Angular Material icons (`mat-icon`) | FontAwesome, custom SVG sprites |

@@ -1,37 +1,24 @@
-# Pervaxis Forge — Root Repo
+# Pervaxis Forge (root)
 
-## Git Branching Strategy
+**All rules for AI assistants are in [AGENTS.md](AGENTS.md)** (one source for Claude, Kiro, Copilot and others).
+The human guide is [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md). Read both before changing anything.
 
-All work follows this flow — no exceptions:
-
+## Git flow
 ```
-feature/<name>  →  develop  →  main
+<type>/<issue#>-<name>  ->  develop  ->  main
 ```
+- Work on a branch cut from `develop` (`feature/`, `fix/`, `docs/`, `chore/`, `ci/`), merged by pull request.
+- `develop` is the integration branch. Merging to it **deploys to AWS automatically**, so only the owner merges.
+- `main` is for releases only (owner merges `develop` into `main`).
+- Never commit directly to `develop` or `main`, and never merge a feature branch straight to `main`.
 
-- **`feature/<name>`** — all new work, cut from `develop`
-- **`develop`** — integration branch; merge via PR from feature branches
-- **`main`** — production-ready only; merge via PR from `develop`
+## Folders
+- `pervaxis-forge-api/` .NET 10 API and Engine. Notes: `pervaxis-forge-api/CLAUDE.md`
+- `pervaxis-forge-launchpad/` Angular 21 wizard. Notes: `pervaxis-forge-launchpad/CLAUDE.md`
+- `pervaxis-forge-infra/` Press Infra (AWS CDK). Notes: `pervaxis-forge-infra/README.md`
+- `pervaxis-forge-platform/` the AWS account that runs Forge (CDK). Notes: `pervaxis-forge-platform/README.md`
+- `pervaxis-cognito-token-generation/` shared pre-token Lambda (Python)
+- `docs/` specs, plans and `BACKLOG.md`
 
-Never merge a feature branch directly to `main`.  
-Never commit directly to `develop` or `main`.
-
-## Repository Layout
-
-This repo holds documentation and skeleton scaffolds for Pervaxis Forge.
-
-```
-docs/                          Project documentation
-  FORGE_OVERVIEW.md            Non-technical overview and business case
-  FORGE_TECHNICAL_SPECIFICATION.md  API contracts, data models, DB schema
-  FORGE_BLUEPRINT_BFF.md       BFF (backend) phase-by-phase implementation plan
-  FORGE_BLUEPRINT_UI.md        UI (frontend) phase-by-phase implementation plan
-  FORGE_SOLUTION_STRUCTURE.md  Folder layout and naming conventions
-pervaxis-forge-api/            BFF repo skeleton (.NET 10, Clean Architecture)
-pervaxis-forge-launchpad/      UI repo skeleton (Angular 18, Nx, Angular Material)
-README.md                      Stakeholder-facing project summary
-```
-
-Read the docs in this order before making changes:
-1. `docs/FORGE_SOLUTION_STRUCTURE.md` — folder layout and naming conventions
-2. `docs/FORGE_TECHNICAL_SPECIFICATION.md` — API contracts and data models
-3. `docs/FORGE_BLUEPRINT_BFF.md` or `docs/FORGE_BLUEPRINT_UI.md` — depending on which team
+Read the spec that your issue links to before you start. Overview: `README.md`; structure and contracts:
+`docs/FORGE_SOLUTION_STRUCTURE.md`, `docs/FORGE_TECHNICAL_SPECIFICATION.md`.
