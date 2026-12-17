@@ -1,0 +1,10 @@
+# Skill: add an EF migration
+
+1. Add one new migration after the current tip. Never edit, reorder, delete or regenerate an applied migration or the snapshot.
+2. Command (from the print root):
+   `dotnet ef migrations add <Name> --project src/<Ns> --output-dir Data/Migrations --namespace <Ns>.Data.Migrations`
+3. Migrations live in `Data/Migrations`, not under the feature folder.
+4. Use explicit table and column names. Tenant entities use the composite `(TenantId, Id)` key.
+5. Check: `dotnet ef migrations has-pending-model-changes --project src/<Ns>` reports no pending changes.
+6. Add a migration test by copying `Platform/WorkspaceMigrationTests`.
+7. App startup must not apply migrations.

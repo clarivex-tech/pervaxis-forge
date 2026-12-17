@@ -1,0 +1,69 @@
+# Playbook: add a domain feature to a Forge Angular monolith print (CRUDA)
+
+Status: DRAFT v0.2. Validated 2026-12-16 by building a Catalog/Product domain on a generated print (agent report folded in). Not checked in a browser.
+Reference modules: `domains/workspace/tasks` (live API pattern, copy this) and `domains/workspace/workspaces` (CRUDA **mock** UI pattern: grid, drawer, delete dialog; copy the UX, not the mock data).
+
+## 0. Before you start
+- Record a baseline of the five commands in section 5 first. A fresh print already fails `lint` (5 errors in `platform/chat`) and 10 platform specs. Compare against it; those failures are not yours.
+- `DeveloperReference/DomainPortability.md` in the print is the authoritative domain contract.
+- Input: the BFF Agent's route/DTO list (OpenAPI) and the feature spec (fields, permissions, UX states).
+- Print must be web admin layout with Cognito (`web_admin_layout`). Combined web+mobile prints exclude the workspace domains; do not assume they exist.
+- Work only inside `apps/<app>/src/app/domains/<id>/`. **Never edit `platform/`.** Import platform facilities only through `@forge/ui-contracts/v1`.
+
+## 1. Layout (`domains/<id>/`)
+- `domain.json` (stable id, display name/icon, contract major, security mode, targets, permissions, npm package ranges, required options, optional `navigationItems`/`navigationPath`)
+- `domain.config.json` (public options only, **no secrets**)
+- `routes.ts` exporting `DOMAIN_ROUTES`
+- Per entity: `contracts/` (record, draft, view-state types), `constants/`, `api/` (the only code that calls the API), `state/` (route-scoped Signals), `components/`, `pages/`, specs next to code.
+- `domains:prepare` rejects imports of any npm package not listed in `requirements.packages` of `domain.json`, specs included (e.g. `@angular/platform-browser/animations`). `primeng/*` and `@angular/core/testing` are fine.
+- Components never call `HttpClient`. No cross-domain imports. Use PrimeNG, AG Grid Community, shared `--color-*` tokens.
+
+## 2. API access
+- Use the facade's typed HTTP; API path is relative (`/v1/<feature>/<entities>`; the platform dedupes an overlapping `/api/v1` prefix); platform supplies base URL and bearer token.
+- Updates and deletes send a quoted-UUID `If-Match` from the last read. On **412**: keep the user's draft, require explicit reload. On network/5xx: user-initiated retry only, never auto-retry mutations.
+- Lists use server paging (`page`, `pageSize`, `hasMore`); no client-side total/filter/sort unless the API provides it. With AG Grid, turn its pagination and sorting off and drive your own Prev/Next from `hasMore`.
+- Reference code for error states and toasts: ProblemDetails `correlationId`, else `errorId`, else `traceId`, else the `X-Correlation-Id` response header.
+- Never store tokens or tenant ids in components.
+
+## 3. Screen behaviour (CRUDA)
+- Every list, detail and form shows four states: loading, error (with reference code), empty, loaded; plus no-results and access-denied.
+- Create/edit in a drawer; grouped fields, required markers, inline validation, error summary that takes focus, API field errors next to the field, input kept on failed save.
+- Delete through a domain-local `p-dialog` (role `alertdialog`, focus on Cancel). `platform/shared` is not importable from a domain. Type-to-confirm when the record has dependents.
+- Toasts: provide `MessageService` in the route `providers` and render `<p-toast key=...>` in the page (there is no platform toast). Verbs match the action ("created", "saved", "deleted"); failures read "Couldn't …" with a reference code.
+- Accessibility: keyboard grid navigation, visible focus, Esc closes drawer/dialog, focus returns to opener, reduced motion respected, usable at 390px.
+- Audit view only if the API provides audit data. **Never ship mock data as a feature.** Mock mode is explicit (`domain.config.json`) and never a fallback for API/auth errors.
+
+## 4. State rules
+- Stores clear state on session reset/tenant change/destroy and cancel in-flight reads; ignore late responses.
+- `domain.json` permissions gate the whole domain, navigation included, and ALL must be held. A permission string is a Cognito group name (`hasPermission` is `roles().includes(p)`); confirm the exact group with the the spec owner.
+- For per-action rules (read for all, write for admin) leave `permissions: []` and hide the write controls using `DOMAIN_IDENTITY.roles` plus a `domain.config.json` option naming the role. The API stays authoritative.
+
+## 5. Build and verify (use npm scripts, not raw `ng`)
+```
+npm run domains:prepare
+npm run test:architecture
+npm run lint
+npm test -- --watch=false
+npm run build
+```
+Raw `ng build/serve/test` skip domain preparation. Plain `npm test` starts watch mode and never exits.
+
+## 6. Tests (same PR)
+- API service spec (requests, headers, ETag), state spec (loading/error/empty, reset, late response), component spec per page for the four states, route registration (redirect, lazy component, providers).
+
+## 7. Definition of done
+- [ ] `domains:prepare`, `test:architecture` and `build` pass; `lint` and `npm test` show no failures beyond the recorded baseline
+- [ ] No platform edits; only `@forge/ui-contracts/v1` imports from platform
+- [ ] Four UI states on every page; accessibility items in section 3
+- [ ] ETag/412 handling verified; no auto-retry of mutations
+- [ ] `domain.json` complete (permissions, options, packages); no secrets in options
+- [ ] Domain README: what it does, API it calls, permissions, options
+- [ ] Deleting the folder and rerunning `domains:prepare` removes its registrations
+
+## 8. Known traps in Forge Angular prints
+- No i18n (strings are English literals), no e2e framework, no CD pipeline; dashboard is a placeholder.
+- The shipped grid reference uses AG Grid client-side paging; do not copy that part (section 2).
+- Workspaces screen is mock-only; Tasks screen needs the REST Workspace Tasks API and migration present.
+- `.kiro/steering/vertical-development.md` is stale (mentions `features/` and `_reference/`); follow this playbook.
+- Native/mobile sign-in is unsupported; `web+mobile` prints get an older, reduced shell.
+- Generate and commit `package-lock.json` after first `npm install`.

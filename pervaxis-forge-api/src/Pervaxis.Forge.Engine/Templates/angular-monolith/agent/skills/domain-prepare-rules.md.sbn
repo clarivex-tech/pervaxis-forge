@@ -1,0 +1,7 @@
+# Skill: domain.json and domains:prepare rules
+
+- `domains:prepare` rejects any import of an npm package that is not listed in `requirements.packages` of `domain.json`. This includes spec files. `primeng/*` and `@angular/core/testing` are allowed.
+- `permissions` in `domain.json` gate the whole domain, navigation included, and ALL must be held. A permission is a Cognito group name.
+- For per-action rules (read for all, write for admin) leave `permissions` empty and hide write controls using `DOMAIN_IDENTITY.roles` plus a `domain.config.json` option that names the role. The API stays authoritative.
+- `domain.config.json` holds public options only. No secrets.
+- Deleting the domain folder and rerunning `npm run domains:prepare` must remove all of its registrations.

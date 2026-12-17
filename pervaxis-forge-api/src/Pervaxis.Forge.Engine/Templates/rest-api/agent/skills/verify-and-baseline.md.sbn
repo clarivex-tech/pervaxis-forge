@@ -1,0 +1,7 @@
+# Skill: verify against a baseline
+
+1. Before any change: `dotnet build` then `dotnet test`. Save the list of failing tests. This is the baseline.
+2. After your change: run both again. Your work must add no failures beyond the baseline.
+3. Do not delete, skip or edit a failing test you did not write to make a run pass. Report it instead.
+4. If the feature changed the model: `dotnet ef migrations has-pending-model-changes --project src/<Ns>` must be clean.
+5. In your hand-off note list: commands run, baseline failures, new failures (none expected), and anything you could not verify.
