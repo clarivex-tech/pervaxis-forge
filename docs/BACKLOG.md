@@ -2,6 +2,45 @@
 
 Items tracked for future implementation. Prioritized by impact.
 
+## Platform roadmap (updated 2026-12-17)
+
+Where things stand: Forge runs in its own AWS account (`024711275595`). The wizard onboards a domain (Press Infra: chat
+usage table and Identity/Cognito), generates a print and pushes it to a private repository in `clarivex-studio` with
+`main` and `develop` (default `develop`). Specs: `FORGE_PRESS_INFRA_V1_SPEC.md`, `FORGE_PLATFORM_ACCOUNT_PLAN.md`,
+`FORGE_GITHUB_STUDIO_SPEC.md`.
+
+### Next (in this order)
+- [ ] Local port per vertical (4201, 4202, ...), saved with the vertical; the print's dev server uses the same port
+- [ ] Generation wizard fills Cognito and the tenant ID from SSM (no more placeholders)
+- [ ] Default manifest ("Quick start"): standard BFF + UI prints, push `-bff` and `-ui`, then a "Deploy from main?" step
+- [ ] App hosting and a deploy role per domain account (Press Infra)
+- [ ] Deploy-from-`main` pipelines in each print repo (GitHub Actions, OIDC)
+
+### Press Infra, later
+- [ ] Database (RDS), Knowledge Base (S3 Vectors), integration secrets (Frappe)
+- [ ] Foundation: budget alarm
+- [ ] Observability in Grafana Cloud (token per domain account in Secrets Manager)
+- [ ] Domain accounts: stage and prod login return addresses once UI hosting exists
+
+### Phase 3
+- [ ] Encrypt stored tokens (vertical GitHub columns are now unused; remove them in a clean-up migration)
+- [ ] Launchpad login (the UI API key is built into the browser app and is not a secret)
+- [ ] "Remove infrastructure" button: deletes everything including data in every environment (T19, T20 in the Press Infra spec)
+- [ ] GitHub App instead of a token for `clarivex-studio`
+
+### Fixes and housekeeping
+- [ ] Print generator tests: about 50 failing since 2026-12-05 (Engine and generated sample prints); they report but do not block deploys
+- [ ] Release: merge `develop` into `main` (PR #275), then set `PressInfra:GitHub:Ref` to `main`
+- [ ] Rotate the `clarivex-studio` GitHub token before **2027-03-15** (secret `pervaxis-forge/github-studio-token`)
+- [ ] Ambeeka account: cancel the CloudFront pricing plan, then delete distribution `E1E36KRS04IZ2C`
+- [ ] Ambeeka database `forge_dev`: old Forge tables are harmless; remove only if wanted (the vending app shares it)
+- [ ] Docker for local API work (the in-memory database is gone)
+
+### Ideas
+- [ ] **Apex** (internal agentic system on top of Forge): Architecture agents onboard apps through Forge; engineering agents
+  change code through pull requests; production support agents start read-only. Needs approval gates for prod, deletes and
+  IAM, narrow per-agent credentials, cost/loop limits and a change record. Depends on app hosting and deploy pipelines.
+
 ---
 
 ## Backend Template Reference Modules
