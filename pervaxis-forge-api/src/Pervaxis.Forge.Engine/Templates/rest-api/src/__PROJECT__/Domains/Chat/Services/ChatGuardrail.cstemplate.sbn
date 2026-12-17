@@ -16,9 +16,9 @@
  ************************************************************************
  */
 
-using {{ model.names.namespace }}.Domains.Chat.Models.Configuration;
+using Pervaxis.Forge.Reference.Domains.Chat.Models.Configuration;
 
-namespace {{ model.names.namespace }}.Domains.Chat.Services;
+namespace Pervaxis.Forge.Reference.Domains.Chat.Services;
 
 /// <summary>
 /// Keeps chat answers grounded in this application's data. Two layers: the system prompt tells the model to answer only

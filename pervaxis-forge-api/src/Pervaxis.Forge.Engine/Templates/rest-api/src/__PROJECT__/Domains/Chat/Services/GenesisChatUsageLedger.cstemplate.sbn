@@ -16,7 +16,7 @@
 
 using Pervaxis.Core.Abstractions.Usage;
 
-namespace {{ model.names.namespace }}.Domains.Chat.Services;
+namespace Pervaxis.Forge.Reference.Domains.Chat.Services;
 
 public sealed class GenesisChatUsageLedger(ITenantUsageLedger ledger) : IChatUsageLedger
 {

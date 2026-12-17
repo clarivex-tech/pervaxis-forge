@@ -18,7 +18,7 @@
 
 using System.Text.Json;
 
-namespace {{ model.names.namespace }}.Domains.Chat.Tools;
+namespace Pervaxis.Forge.Contracts.V1;
 
 /// <summary>Strict readers for model-supplied tool arguments. Anything unexpected is rejected, never coerced.</summary>
 public static class ChatToolArguments

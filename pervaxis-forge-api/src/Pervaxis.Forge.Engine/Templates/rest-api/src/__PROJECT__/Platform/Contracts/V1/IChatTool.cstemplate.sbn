@@ -18,7 +18,7 @@
 
 using System.Text.Json;
 
-namespace {{ model.names.namespace }}.Domains.Chat.Tools;
+namespace Pervaxis.Forge.Contracts.V1;
 
 /// <summary>
 /// One read-only operation the chat model may call. Implementations must derive tenant and user from server context,

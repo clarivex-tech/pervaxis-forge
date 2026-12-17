@@ -1,0 +1,13 @@
+# Agent index (Angular monolith print)
+
+This folder is for AI agents. Read only what the task needs. Do not read `DeveloperReference/`, `.kiro/` or other human docs unless the playbook points you there.
+
+| Read this | When |
+|---|---|
+| `PLAYBOOK.md` | Always, before adding or changing a domain (CRUDA). |
+| `skills/verify-and-baseline.md` | Before your first change and before you finish. |
+| `skills/domain-prepare-rules.md` | Creating or changing `domain.json`, or a build fails in `domains:prepare`. |
+| `../DeveloperReference/DomainPortability.md` | The authoritative domain contract, when the playbook is not enough. |
+| `apps/<app>/src/app/domains/workspace/tasks` (source) | Live-API reference to copy. Rename everything. |
+
+Never edit `platform/`. Import platform facilities only through `@forge/ui-contracts/v1`.

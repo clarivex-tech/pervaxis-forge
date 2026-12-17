@@ -14,7 +14,7 @@
  ************************************************************************
  */
 
-using {{ model.names.namespace }}.Domains.Chat.Services;
+using Pervaxis.Forge.Reference.Domains.Chat.Services;
 using Xunit;
 
 namespace {{ model.names.test_project_name }}.Domains.Chat;

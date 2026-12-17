@@ -18,13 +18,14 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using Moq;
-using {{ model.names.namespace }}.Domains.Chat.Controllers;
-using {{ model.names.namespace }}.Domains.Chat.Contracts;
-using {{ model.names.namespace }}.Domains.Chat.Models.Configuration;
-using {{ model.names.namespace }}.Domains.Chat.Services;
-using {{ model.names.namespace }}.Domains.Chat.Tools;
+using Pervaxis.Forge.Reference.Domains.Chat.Controllers;
+using Pervaxis.Forge.Reference.Domains.Chat.Contracts;
+using Pervaxis.Forge.Reference.Domains.Chat.Models.Configuration;
+using Pervaxis.Forge.Reference.Domains.Chat.Services;
+using Pervaxis.Forge.Reference.Domains.Chat.Tools;
 using Xunit;
 
+using Pervaxis.Forge.Contracts.V1;
 namespace {{ model.names.test_project_name }}.Domains.Chat;
 
 public sealed class ChatUsageControllerTests

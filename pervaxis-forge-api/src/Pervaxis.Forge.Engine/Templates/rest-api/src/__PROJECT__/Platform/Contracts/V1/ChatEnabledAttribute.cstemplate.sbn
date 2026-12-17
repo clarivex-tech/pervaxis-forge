@@ -16,7 +16,7 @@
  ************************************************************************
  */
 
-namespace {{ model.names.namespace }}.Domains.Chat;
+namespace Pervaxis.Forge.Contracts.V1;
 
 /// <summary>Marks an OpenAPI operation as visible to the chat tool registry.</summary>
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]

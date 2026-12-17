@@ -1,0 +1,72 @@
+# Playbook: add a domain feature to a Forge REST API print (CRUDA)
+
+Status: DRAFT v0.2. Validated 2026-12-16 by building a Catalog/Product feature on a generated print (agent report folded in).
+Reference module to copy: `Domains/Workspace/Tasks/` (Workspace Tasks). Copy its shape, rename everything.
+
+## 0. Before you start
+- Read the print's `.claude/CLAUDE.md` and `guides/TENANCY_RULES.md`. Every `.cs` file (tests too) needs the license header.
+- Record a baseline first: run `dotnet test` before any change. Compare against it; do not fix or hide unrelated failures (see section 8).
+- Decide ownership and write it in the spec: **tenant-only** (tenant base type, no `OwnerSubject`, no `IUserContext`) or **per-user** (copy Workspace exactly, with owner filters).
+- Input is the feature spec: feature name, entity fields, routes, policies, source of truth (DB or Frappe).
+- Check `SCAFFOLD_VERSION.md` and `manifest.json` match the spec (tenant-ready, PostgreSQL, Cognito). If not, stop and report.
+- Work only inside `src/<Ns>/Domains/<Feature>/`, `tests/.../Domains/<Feature>/`, and a new migration. **Never edit `Platform/`.**
+
+## 1. Layout (one folder per entity)
+`Domains/<Feature>/<Entity>/` with: `Contracts/Requests`, `Contracts/Responses`, `Controllers`, `Data/{Entities,Configurations,Repositories}`, `Mappings`, `Services`, `Validators`, `Constants`; plus `Domains/<Feature>/<Feature>Module.cs` implementing `IDomainModule` (registers services; no I/O; public parameterless constructor).
+- One request/response record per file. Never return entities.
+- Namespace: `Pervaxis.<Product>.Domains.<Feature>.<Entity>`. It must contain `.Domains.`, must not sit under the host root namespace, and must not reference `Platform` types (use the policy name as a string literal). SliceArchitectureTests enforce this.
+- Controllers: thin HTTP mapping. Rules live in services. Follow the Workspace reference: a custom repository over `IDomainSession`, not `IRepository<TEntity, Guid>`.
+- Repositories stage changes only; the service/controller commits once through `IUnitOfWork`.
+- Entities inherit the tenant base type (composite `(TenantId, Id)` key). Mark `[SharedEntity]` only if the spec says cross-tenant.
+- No reference to the concrete DbContext, `Program`, platform internals or another feature's implementation. Cross-feature calls go through a versioned contract.
+
+## 2. Routes and status codes (standard for every entity)
+Use explicit business routes `api/v1/<feature>/<entities>` (kebab-case, plural).
+| Action | Route | Success | Failure |
+|---|---|---|---|
+| List | `GET` | 200 page (`page`, `pageSize`, fixed filters, one sort, max page size) | 400 |
+| Read | `GET /{id}` | 200 + `ETag` | 404 |
+| Create | `POST` | 201 | 400 |
+| Update | `PUT /{id}` + `If-Match` | 200 | 412 stale, 428 missing If-Match, 404 |
+| Delete | `DELETE /{id}` + `If-Match` | 204 | 404, 412 |
+| Unique business key clash | create/update | - | 409 |
+- Foreign-tenant or missing record = **404, never 403**.
+- Unknown query keys on a list are rejected with 400 (manual check in the controller, as in the reference).
+- Errors use the platform envelope (`errorId`, `correlationId`, `traceId`). No stack traces or Frappe raw bodies.
+- Note: Forge's DomainCrud doc shows `/api/v1/{name}`, Portability shows `api/v1/billing/invoices`. **Use the feature-prefixed form.**
+
+## 3. Tenancy and access (non-negotiable)
+- Tenant comes only from the verified token via tenant context. Never accept a tenant ID in route, body, query or header.
+- No `IgnoreQueryFilters`, no raw SQL, no bulk `ExecuteUpdate/Delete` on tenant data.
+- Every endpoint declares a named authorization policy. No anonymous domain endpoints. Class-level `[Authorize]`; writes add `[Authorize(Policy = "AdminOnly")]` (string literal, the Platform constant is off-limits).
+
+## 4. Data and migrations
+- Add one **new** migration after the current tip. Never edit, reorder, delete or regenerate an applied migration or the snapshot.
+- Create it with `dotnet ef migrations add <Name> --project src/<Ns> --output-dir Data/Migrations --namespace <Ns>.Data.Migrations`. Migrations live in `Data/Migrations`, not under the feature. Recent existing migrations have no Designer file; do not try to match that.
+- Before intentional model changes run: `dotnet ef migrations has-pending-model-changes --project src/<Ns>`.
+- Use explicit table/column names; keep namespaces stable.
+- App startup must not apply migrations.
+
+## 5. Frappe (only if the spec says so)
+- Never call Frappe with your own `HttpClient`, keys or retries. Use the shared Genesis Frappe client.
+- State in the feature README which system is the source of truth. If the DB is, Frappe is updated by a separate idempotent sync, not inline.
+
+## 6. Tests (same PR)
+- Service unit tests: happy path, not found, validation failure, **tenant isolation (other tenant's id → 404)**.
+- HTTP tests for every route and status code (copy `WorkspaceTaskHttpTests` host pattern). The test host hardcodes admin groups, so a non-admin 403 test needs an `admin` flag added to your copy of the host. Fixtures are in `Platform/Fixtures/DomainTestDatabase` (SQLite `EnsureCreated`; decimal `ORDER BY` does not work there).
+- Repository / unit-of-work tests incl. concurrency (stale ETag → 412).
+- Migration test (copy `Platform/WorkspaceMigrationTests`); module registration resolves; architecture tests pass.
+
+## 7. Definition of done
+- [ ] `dotnet build` clean; `dotnet test` shows no failures beyond the recorded baseline
+- [ ] Routes/status codes match section 2; no tenant id accepted anywhere
+- [ ] New migration only; `has-pending-model-changes` clean
+- [ ] Every endpoint has a policy; Frappe calls only via shared client
+- [ ] Feature README: purpose, routes, policies, config keys, migrations, source of truth
+- [ ] Route/DTO list handed to the UI Agent: a markdown table of route, method, request/response fields, status codes, policy
+
+## 8. Known traps in Forge REST prints (do not rely on)
+- Outbox relay does **not** publish to SQS (stub). Idempotency/feature-flag modules add packages only. No business audit trail. Chat tools are read-only; no document search.
+- Generated `forge-pr-check.yml` / `forge-deploy.yml` target Forge's own repo layout; use `build-test.yml` and ask DevOps Agent for real CI/CD.
+- Known baseline failure on a fresh print: `SliceArchitectureTests.RuntimeHostDoesNotDependOnBusinessSlices`, because Workspace's controller imports `Domains.Chat` (`[ChatEnabled]`). Do not copy that import into new domains.
+- Metrics are not exported; OTLP endpoint defaults to localhost.

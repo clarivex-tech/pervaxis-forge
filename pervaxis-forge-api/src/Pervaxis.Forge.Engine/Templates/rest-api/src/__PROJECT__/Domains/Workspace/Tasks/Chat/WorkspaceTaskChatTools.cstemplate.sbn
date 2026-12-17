@@ -18,12 +18,13 @@
  */
 
 using System.Text.Json;
+using Pervaxis.Forge.Contracts.V1;
 using Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Constants;
 using Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Contracts.Requests;
 using Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Contracts.Responses;
 using Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Services;
 
-namespace {{ model.names.namespace }}.Domains.Chat.Tools;
+namespace Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Chat;
 
 /// <summary>
 /// Read-only chat tools over workspace tasks. They call the domain service, so tenant and owner scoping apply exactly as

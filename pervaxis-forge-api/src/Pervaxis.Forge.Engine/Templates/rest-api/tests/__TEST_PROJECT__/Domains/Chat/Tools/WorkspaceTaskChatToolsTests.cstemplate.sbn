@@ -19,12 +19,14 @@
 
 using System.Text.Json;
 using Moq;
-using {{ model.names.namespace }}.Domains.Chat.Tools;
+using Pervaxis.Forge.Reference.Domains.Chat.Tools;
 using Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Contracts.Requests;
 using Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Contracts.Responses;
 using Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Services;
 using Xunit;
 
+using Pervaxis.Forge.Contracts.V1;
+using Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Chat;
 namespace {{ model.names.test_project_name }}.Domains.Chat.Tools;
 
 public sealed class WorkspaceTaskChatToolsTests

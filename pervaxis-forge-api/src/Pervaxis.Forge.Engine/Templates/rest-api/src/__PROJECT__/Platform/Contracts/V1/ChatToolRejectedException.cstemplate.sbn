@@ -16,7 +16,7 @@
  ************************************************************************
  */
 
-namespace {{ model.names.namespace }}.Domains.Chat.Tools;
+namespace Pervaxis.Forge.Contracts.V1;
 
 /// <summary>Raised when the model asks for a tool that is not allowlisted, or supplies invalid arguments.</summary>
 public sealed class ChatToolRejectedException : Exception

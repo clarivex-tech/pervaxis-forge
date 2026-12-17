@@ -13,7 +13,7 @@
  ************************************************************************
  */
 
-namespace {{ model.names.namespace }}.Domains.Chat.Services;
+namespace Pervaxis.Forge.Reference.Domains.Chat.Services;
 
 public sealed class UnconfiguredChatUsageLedger : IChatUsageLedger
 {

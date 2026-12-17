@@ -52,7 +52,7 @@ public sealed class ChatAssistantGenerationTests
         }
 
         Assert.Contains(files.Keys, path => path.EndsWith("/Domains/Chat/ChatModule.cs", StringComparison.Ordinal));
-        Assert.Contains(files.Keys, path => path.EndsWith("/Domains/Chat/ChatEnabledAttribute.cs", StringComparison.Ordinal));
+        Assert.Contains(files.Keys, path => path.EndsWith("/Platform/Contracts/V1/ChatEnabledAttribute.cs", StringComparison.Ordinal));
         Assert.Contains(files.Keys, path => path.EndsWith("/Domains/Chat/Services/IChatModelClient.cs", StringComparison.Ordinal));
         Assert.Contains(files.Keys, path => path.EndsWith("/Domains/Chat/Services/IKnowledgeRetriever.cs", StringComparison.Ordinal));
         Assert.Contains(files.Keys, path => path.EndsWith("/Domains/Chat/Services/StubChatModelClient.cs", StringComparison.Ordinal));
@@ -82,7 +82,9 @@ public sealed class ChatAssistantGenerationTests
         Assert.Contains("AddAWSService<IAmazonDynamoDB>()", host, StringComparison.Ordinal);
         Assert.Contains("AddGenesisDynamoDbUsage(builder.Configuration.GetSection(\"Usage\"))", host, StringComparison.Ordinal);
         Assert.Contains("AddHostedService<UsageHoldReclaimerService>()", host, StringComparison.Ordinal);
-        Assert.Contains("using Pervaxis.Loans.LoanApi.Domains.Chat.Services;", host, StringComparison.Ordinal);
+        Assert.DoesNotContain(".Domains.Chat", host, StringComparison.Ordinal);
+        var chatModuleSource = files.Single(file => file.Key.EndsWith("/Domains/Chat/ChatModule.cs", StringComparison.Ordinal)).Value;
+        Assert.Contains("AddScoped<IChatUsageLedger, GenesisChatUsageLedger>()", chatModuleSource, StringComparison.Ordinal);
         Assert.Contains(files.Keys, path => path.EndsWith("/Platform/Infrastructure/Usage/UsageHoldReclaimerService.cs", StringComparison.Ordinal));
 
         var project = files.Single(file => file.Key.EndsWith(".csproj", StringComparison.Ordinal)

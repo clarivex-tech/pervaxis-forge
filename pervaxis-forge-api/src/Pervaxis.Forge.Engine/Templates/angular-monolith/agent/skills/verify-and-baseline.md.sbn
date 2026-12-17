@@ -1,0 +1,9 @@
+# Skill: verify against a baseline
+
+Use npm scripts, not raw `ng`.
+
+1. Before any change run: `npm run domains:prepare`, `npm run test:architecture`, `npm run lint`, `npm test -- --watch=false`, `npm run build`. Save which fail. This is the baseline.
+2. After your change run the same five. Your work must add no failures beyond the baseline.
+3. Plain `npm test` starts watch mode and never exits. Always pass `--watch=false`.
+4. Failures in `platform/` that were already in the baseline are not yours. Do not edit `platform/` to fix them.
+5. In your hand-off note list: commands run, baseline failures, new failures (none expected), and what you did not check (for example the browser).

@@ -20,12 +20,13 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
-using {{ model.names.namespace }}.Domains.Chat.Contracts;
-using {{ model.names.namespace }}.Domains.Chat.Models.Configuration;
-using {{ model.names.namespace }}.Domains.Chat.Services;
-using {{ model.names.namespace }}.Domains.Chat.Tools;
+using Pervaxis.Forge.Reference.Domains.Chat.Contracts;
+using Pervaxis.Forge.Reference.Domains.Chat.Models.Configuration;
+using Pervaxis.Forge.Reference.Domains.Chat.Services;
+using Pervaxis.Forge.Reference.Domains.Chat.Tools;
 
-namespace {{ model.names.namespace }}.Domains.Chat.Controllers;
+using Pervaxis.Forge.Contracts.V1;
+namespace Pervaxis.Forge.Reference.Domains.Chat.Controllers;
 
 [ApiController]
 [Authorize]

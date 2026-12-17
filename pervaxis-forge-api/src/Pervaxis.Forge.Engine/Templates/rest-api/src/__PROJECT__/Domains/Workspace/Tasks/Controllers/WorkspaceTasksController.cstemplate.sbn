@@ -24,7 +24,7 @@ using Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Contracts;
 using Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Contracts.Requests;
 using Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Contracts.Responses;
 using Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Services;
-using {{ model.names.namespace }}.Domains.Chat;
+using Pervaxis.Forge.Contracts.V1;
 
 namespace Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Controllers;
 
