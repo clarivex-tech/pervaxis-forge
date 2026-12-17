@@ -5,9 +5,10 @@ The human guide is [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md). Read both
 
 ## Git flow
 ```
-<type>/<issue#>-<name>  ->  develop  ->  main
+feature/<issue#>  ->  develop  ->  main
 ```
-- Work on a branch cut from `develop` (`feature/`, `fix/`, `docs/`, `chore/`, `ci/`), merged by pull request.
+- Work on a branch `feature/<issue#>` cut from `develop`, merged by pull request titled `#<issue#> - Short description`.
+  The step-by-step process is [docs/DEVELOPER_PROTOCOL.md](docs/DEVELOPER_PROTOCOL.md).
 - `develop` is the integration branch. Merging to it **deploys to AWS automatically**, so only the owner merges.
 - `main` is for releases only (owner merges `develop` into `main`).
 - Never commit directly to `develop` or `main`, and never merge a feature branch straight to `main`.

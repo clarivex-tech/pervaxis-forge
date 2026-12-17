@@ -1,0 +1,377 @@
+# Pervaxis Forge – Developer Execution Protocol
+
+**Version:** 1.1
+**Repository:** `clarivex-tech/pervaxis-forge`
+**Project Board:** https://github.com/orgs/clarivex-tech/projects/6
+
+This protocol is mandatory for all developers and AI coding agents working on Pervaxis Forge.
+
+The objective is to ensure every implementation is aligned with business requirements, existing architecture, repository standards, and engineering quality expectations.
+
+The GitHub Issue Number is the single identifier used throughout the development lifecycle. Do not introduce a separate Story Number.
+
+Throughout this document, `<ISSUE>` stands for the GitHub Issue Number the task owner gives you (for example `288`).
+
+---
+
+## How to start (for developers)
+
+Open a new AI assistant session in the repository and send this as the first message, replacing `<ISSUE>`:
+
+```
+Follow docs/DEVELOPER_PROTOCOL.md (read it fully first) for GitHub issue #<ISSUE> in clarivex-tech/pervaxis-forge.
+Begin at Step 0 and stop at the Step 1 approval gate: do not change any file until I approve your plan.
+If anything is unclear or conflicts with repository instructions, ask me instead of assuming.
+```
+
+Move the board card to **In progress** when you start and to **In review** when the PR is open. The owner merges.
+
+---
+
+## 1. Task Identification
+
+The task owner will provide:
+
+- **GitHub Issue:** `#<ISSUE>`
+
+Never assume or invent an issue number. If it is missing, ask the task owner.
+
+Use the GitHub Issue Number consistently throughout the development lifecycle.
+
+### Naming conventions
+
+- **Branch:** `feature/<ISSUE>`
+- **Commit:** `type(scope): summary`
+- **PR title:** `#<ISSUE> - Short description`
+- **PR description:** Include `Closes #<ISSUE>`.
+
+Do not introduce additional story identifiers or tracking numbers.
+
+---
+
+## 2. Step 0 – Understand Before Coding
+
+**Do not modify any code at this stage.**
+
+### 2.1 Understand Repository Instructions
+
+Read:
+
+1. `AGENTS.md`
+2. `docs/DEVELOPER_GUIDE.md`
+
+Read all relevant folder-specific instructions for the areas potentially affected by the issue:
+
+- `pervaxis-forge-api/CLAUDE.md`
+- `pervaxis-forge-launchpad/CLAUDE.md`
+- `pervaxis-forge-infra/README.md`
+
+Identify and follow any additional instructions in affected folders.
+
+Do not defer reading relevant folder documentation until implementation.
+
+### 2.2 Understand the GitHub Issue
+
+Read the assigned GitHub issue and all its comments:
+
+`gh issue view <ISSUE> --repo clarivex-tech/pervaxis-forge --comments`
+
+Then:
+
+1. Read every specification under `docs/` referenced by the issue.
+2. Understand the problem statement and business context.
+3. Identify expected functionality and acceptance criteria.
+4. Check all dependencies marked as "Depends on".
+5. Verify that dependent issues are completed.
+6. Review related existing implementations where necessary.
+7. Understand the current implementation before proposing changes.
+
+If commands cannot be executed or required information is unavailable, ask the task owner to provide it.
+
+### 2.3 Story Understanding and Architecture Alignment
+
+Before preparing the implementation plan, demonstrate your understanding of the issue.
+
+**Business Understanding**
+
+- What business problem does this issue solve?
+- Why is this functionality needed?
+- What is the expected business outcome?
+
+**Functional Understanding**
+
+- What functionality needs to be implemented?
+- What are the expected inputs, outputs, and behaviors?
+- What acceptance criteria must be satisfied?
+- What are the relevant edge cases and failure scenarios?
+
+**Architecture Understanding**
+
+- Which existing Pervaxis capabilities, modules, services, or components are relevant?
+- How does this issue fit into the existing Pervaxis architecture?
+- Which existing implementations or patterns should be reused?
+- Are there architectural gaps or missing capabilities?
+
+**Implementation Boundaries**
+
+- What is explicitly included in the issue?
+- What is outside the issue's scope?
+- Are there assumptions that require clarification?
+
+Do not invent requirements or make assumptions when the issue is ambiguous. Ask the task owner for clarification.
+
+---
+
+## 3. Step 1 – Prepare the Implementation Plan
+
+Based on the business understanding and architecture analysis, provide a concise implementation plan.
+
+Include:
+
+1. **Business Understanding:** Your interpretation of the problem and expected outcome.
+2. **Technical Approach:** How the implementation will satisfy the requirements.
+3. **Architecture Alignment:** Existing Pervaxis capabilities and patterns to reuse.
+4. **Files:** Exact files expected to be created or modified.
+5. **Tests:** New or existing tests that need to be added or updated.
+6. **Acceptance Criteria Mapping:** Map each acceptance criterion to the proposed implementation and corresponding verification or tests.
+7. **Dependencies:** Existing and potentially new dependencies.
+8. **Risks:** Technical, architectural, security, and operational risks.
+9. **Owner Approval:** Anything requiring explicit approval under `AGENTS.md`.
+
+Identify gaps between the business requirements and existing Pervaxis capabilities.
+
+Do not expand the issue scope to address unrelated architectural gaps. Document them as follow-up items.
+
+### Approval Gate
+
+Present the plan to the task owner and wait for explicit approval.
+
+Do not modify code, configuration, infrastructure, or other project files until approval is received.
+
+---
+
+## 4. Step 2 – Create the Feature Branch
+
+Always start from an up-to-date `develop` branch.
+
+```bash
+git switch develop
+git pull origin develop
+git switch -c feature/<ISSUE>
+```
+
+Replace `<ISSUE>` with the assigned GitHub Issue Number.
+
+Rules:
+
+- Never commit directly to `develop` or `main`.
+- Never work directly on another developer's feature branch without authorization.
+- Use the GitHub Issue Number as the branch identifier.
+- If the branch already exists, verify its ownership and status before proceeding. Never overwrite another developer's work.
+
+---
+
+## 5. Step 3 – Implement in Small, Controlled Steps
+
+Follow all coding standards and architectural conventions defined in:
+
+- `AGENTS.md`
+- `docs/DEVELOPER_GUIDE.md`
+- Relevant folder-specific instructions.
+
+Mandatory rules:
+
+1. Stay strictly within the approved issue scope.
+2. Follow existing architectural patterns and conventions.
+3. Reuse existing Pervaxis capabilities before introducing new implementations.
+4. Avoid unnecessary abstractions, duplication, and refactoring.
+5. Implement incrementally rather than making large, unrelated changes.
+6. Add or update tests alongside every implementation change.
+7. Never delete, skip, bypass, or weaken existing tests.
+8. Do not run Prettier across entire files; format only relevant changes.
+9. Never introduce secrets, tokens, personal email addresses, or AWS account IDs into source code, logs, or commits.
+10. Record unrelated findings as separate follow-up issues instead of expanding the current scope.
+11. Maintain consistency with existing naming, error handling, logging, validation, and dependency injection patterns.
+
+### Commit Standards
+
+Use small, meaningful commits following:
+
+`type(scope): summary`
+
+Examples:
+
+- `feat(api): add tenant provisioning endpoint`
+- `fix(launchpad): correct onboarding validation`
+- `test(api): add provisioning service tests`
+- `docs(forge): update developer guide`
+
+Reference the GitHub Issue in the PR rather than introducing additional identifiers into every commit.
+
+---
+
+## 6. Step 4 – Build, Test and Verify
+
+Run all applicable verification commands for every project modified.
+
+Refer to `AGENTS.md` under the Commands section for authoritative commands.
+
+Verify:
+
+- Build
+- Lint
+- Unit tests
+- Integration tests, where applicable
+- Additional project-specific checks
+
+Requirements:
+
+1. Report actual command results.
+2. Show relevant success/failure summary lines.
+3. Clearly identify anything that could not be executed or verified.
+4. Review all changes using:
+
+   `git diff origin/develop`
+
+5. Remove unrelated changes, temporary files, debug code, and accidental artifacts.
+6. Never claim a check passed unless it was actually executed successfully.
+7. Never suppress failures or modify tests simply to achieve a green build.
+8. Verify that every acceptance criterion is satisfied.
+9. Identify pre-existing failures separately from failures introduced by the current implementation.
+
+If the implementation does not satisfy an acceptance criterion, explain why and obtain owner guidance rather than silently treating the issue as complete.
+
+---
+
+## 7. Step 5 – Pull Request
+
+After implementation and verification:
+
+1. Push the feature branch.
+2. Create a pull request targeting `develop`, never `main`.
+3. Use the repository PR template.
+4. Include `Closes #<ISSUE>` in the PR description.
+5. Use a descriptive PR title containing the issue number.
+
+Example:
+
+**PR Title:**
+
+`#<ISSUE> - Add dynamic local port allocation`
+
+The PR must clearly communicate:
+
+- GitHub Issue Number.
+- Business problem addressed.
+- What changed and why.
+- Key implementation details.
+- Acceptance criteria satisfied.
+- Tests and verification results.
+- Known risks or limitations.
+- Follow-up issues identified during implementation.
+
+Do not merge the PR.
+
+Do not approve your own PR or bypass the review process.
+
+---
+
+## 8. Mandatory Owner Approval Checkpoints
+
+Stop and obtain explicit approval from the task owner before:
+
+- Modifying AWS resources or infrastructure.
+- Changing authentication or authorization.
+- Accessing, modifying, or introducing secrets.
+- Making database schema changes or migrations.
+- Modifying `.github/workflows`.
+- Adding, removing, or upgrading dependencies.
+- Deleting resources or files that are not owned by the current task.
+- Disabling, bypassing, or weakening any quality check.
+
+These approval requirements apply even if the change appears necessary to complete the issue.
+
+Include these approval requirements in the initial implementation plan.
+
+Do not proceed with the affected changes until approval is received.
+
+---
+
+## 9. Repository Instruction Conflicts
+
+Repository instructions and existing conventions must be respected.
+
+If this protocol conflicts with:
+
+- `AGENTS.md`
+- `docs/DEVELOPER_GUIDE.md`
+- Folder-specific instructions
+- Existing repository conventions
+- GitHub issue requirements
+
+Do not independently resolve the conflict or modify repository conventions.
+
+Instead:
+
+1. Identify the conflicting instructions.
+2. Explain the impact on the implementation.
+3. Recommend a resolution.
+4. Ask the task owner for approval before proceeding with the affected change.
+
+Do not update shared documentation, coding standards, branch conventions, or PR templates as an incidental part of another issue. Propose a separate documentation task unless explicitly authorized.
+
+---
+
+## 10. Final Developer Handover
+
+Once the PR is created, provide a concise handover.
+
+**GitHub Issue:** `#<ISSUE>`
+**Branch:** `feature/<ISSUE>`
+**Pull Request:** PR URL
+
+### Business Outcome
+- What business problem was addressed?
+- What functionality was delivered?
+
+### Implementation
+- What was implemented?
+- Which Pervaxis capabilities were reused?
+- Which architectural components were affected?
+
+### Acceptance Criteria
+- List each acceptance criterion and its implementation status.
+
+### Verification
+- Build results.
+- Lint results.
+- Unit and integration test results.
+- Anything not verified.
+
+### Risks and Follow-ups
+- Known limitations.
+- Outstanding concerns.
+- New issues identified.
+
+The task is complete from the developer's perspective only when the implementation is pushed, the PR is created, and verification results are documented.
+
+PR approval and merging remain the responsibility of authorized reviewers.
+
+---
+
+## 11. Non-Negotiable Engineering Principles
+
+Every developer and AI coding agent must follow these principles:
+
+1. Understand the business requirement before writing code.
+2. Understand the existing architecture before designing a solution.
+3. Reuse existing Pervaxis capabilities wherever possible.
+4. Never introduce functionality outside the approved issue scope.
+5. Never compromise security, quality, or existing tests.
+6. Ask before making changes that require owner approval.
+7. Provide evidence for implementation and verification claims.
+8. Maintain traceability from GitHub Issue to branch, commits, and PR.
+9. Never make assumptions about unclear requirements.
+10. Preserve the integrity and consistency of the existing Pervaxis architecture.
+
+**Remember: The objective is not merely to complete a GitHub issue. It is to deliver the right business functionality while preserving the integrity, quality, security, and architectural consistency of Pervaxis Forge.**

@@ -8,8 +8,11 @@ here. The full human guide is [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md)
 1. Read the GitHub issue you were given, the specs it links to (`docs/`), and the project notes for the folder you will
    change (`pervaxis-forge-api/CLAUDE.md`, `pervaxis-forge-launchpad/CLAUDE.md`, `pervaxis-forge-infra/README.md`).
 2. Give the user a short plan (files, tests, risks) and wait for their OK before editing.
-3. Work on a branch `<type>/<issue#>-<short-name>` cut from `develop` (types: feature, fix, docs, chore, ci). Never
-   commit to `develop` or `main`. Pull requests go into `develop` only.
+3. Work on a branch `feature/<issue#>` cut from `develop`. Never commit to `develop` or `main`. Pull requests go into
+   `develop` only, titled `#<issue#> - Short description`.
+
+The mandatory step-by-step process (understand, plan, approval gate, branch, implement, verify, PR, handover) is
+[docs/DEVELOPER_PROTOCOL.md](docs/DEVELOPER_PROTOCOL.md). If it conflicts with this file, stop and ask the owner.
 
 ## Repository map
 - `pervaxis-forge-api/` .NET 10 API and generation Engine (PostgreSQL). `pervaxis-forge-launchpad/` Angular 21 wizard

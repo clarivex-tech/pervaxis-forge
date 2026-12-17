@@ -2,7 +2,8 @@
 
 For developers (and the AI assistants they work with) who pick up stories on the **Forge Kanban** board. Read this once
 end to end, then keep it open while you work. AI assistants read the short rules in [AGENTS.md](../AGENTS.md); this guide
-is the longer explanation behind them.
+is the longer explanation behind them. **The mandatory step-by-step process for every issue is
+[DEVELOPER_PROTOCOL.md](DEVELOPER_PROTOCOL.md).**
 
 Board: https://github.com/orgs/clarivex-tech/projects/6
 
@@ -170,12 +171,13 @@ Detailed rules live next to the code: `pervaxis-forge-api/CLAUDE.md` and `pervax
 1. **Pick.** Open the board, take the top card in **Ready** (if none, ask the owner). Open the issue and read it, the
    specs it links to, and any "Depends on" line. If the story is unclear, ask in the issue before writing code.
 2. **Claim.** Assign the issue to yourself and move the card to **In progress**.
-3. **Branch** from an up-to-date `develop`, named `<type>/<issue number>-<short-name>`:
+3. **Branch** from an up-to-date `develop`, named `feature/<issue number>`:
    ```powershell
    git switch develop; git pull
-   git switch -c feature/288-vertical-local-port
+   git switch -c feature/288
    ```
-   Types: `feature`, `fix`, `docs`, `chore`, `ci`. Never commit to `develop` or `main` directly.
+   The issue number is the only identifier (see the [protocol](DEVELOPER_PROTOCOL.md)). Never commit to `develop` or
+   `main` directly.
 4. **Build it** (with your assistant, section 8). Commit small and often, in the repo's style:
    `type(scope): what and why`, for example `feat(launchpad): assign a local port to each vertical`.
    Types: `feat`, `fix`, `docs`, `test`, `refactor`, `ci`, `chore`. Scope: `api`, `launchpad`, `press-infra`, `platform`, `prints`.
@@ -187,7 +189,8 @@ Detailed rules live next to the code: `pervaxis-forge-api/CLAUDE.md` and `pervax
    git push -u origin HEAD
    gh pr create --base develop
    ```
-   Fill in the PR template. Put `Closes #288` in the description so the issue closes when it merges. Move the card to
+   Title it `#288 - Short description`, fill in the PR template, and put `Closes #288` in the description so the issue
+   closes when it merges. Move the card to
    **In review**. One issue per PR; keep it small (roughly under 400 changed lines). Found something else? Open a new issue.
 7. **CI.** Checks run per area (API, Launchpad, Press Infra). Fix red checks. The known red Engine tests are reported
    but do not block; anything else red does.
@@ -203,11 +206,11 @@ Never merge your own PR. Never merge with a red required check.
 Any assistant is fine (Kiro, Claude, Copilot, others). All of them read [AGENTS.md](../AGENTS.md), which holds the repo's
 rules. The assistant helps you write code; **you** are responsible for what you commit.
 
-**A good starter prompt**
+**The starter prompt** (the full rules are in [DEVELOPER_PROTOCOL.md](DEVELOPER_PROTOCOL.md), which is mandatory)
 ```
-Work on GitHub issue #<number> in this repo. Read AGENTS.md, docs/DEVELOPER_GUIDE.md and the specs the issue links to.
-First give me a short plan (files to change, tests to add, risks) and wait for my OK. Then implement it in small steps,
-run the checks from section 5 for the projects you touch, and show me the results. Do not change anything outside the issue.
+Follow docs/DEVELOPER_PROTOCOL.md (read it fully first) for GitHub issue #<ISSUE> in clarivex-tech/pervaxis-forge.
+Begin at Step 0 and stop at the Step 1 approval gate: do not change any file until I approve your plan.
+If anything is unclear or conflicts with repository instructions, ask me instead of assuming.
 ```
 
 **Rules of thumb**
