@@ -51,6 +51,7 @@ public sealed class VerticalService(
             OwnerTeam = request.OwnerTeam,
             OwnerEmail = request.OwnerEmail,
             ComponentPrefix = NamingConvention.GetComponentPrefix(request.ComponentPrefix),
+            LocalPort = await AllocateLocalPortAsync(ct),
             CloudConfig = new VerticalCloudConfig
             {
                 Id = Guid.NewGuid(),
@@ -83,14 +84,24 @@ public sealed class VerticalService(
 
         db.Verticals.Add(vertical);
 
-        try
+        for (var attempt = 0; attempt < 5; attempt++)
         {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException ex) when (IsUniqueViolation(ex))
-        {
-            // Race window between pre-check and save — translate the unique violation to a conflict.
-            throw new SlugConflictException(request.Slug);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                break;
+            }
+            catch (DbUpdateException ex) when (IsLocalPortViolation(ex))
+            {
+                if (attempt == 4)
+                    throw new InvalidOperationException("No local development ports remain available.");
+
+                vertical.LocalPort = await AllocateLocalPortAsync(ct);
+            }
+            catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+            {
+                throw new SlugConflictException(request.Slug);
+            }
         }
 
         return MapToResponse(vertical);
@@ -118,6 +129,7 @@ public sealed class VerticalService(
             ServiceCount = v.GenerationLogs.Sum(g => g.ServiceCount),
             EnrolledAt = new DateTimeOffset(v.CreatedAt, TimeSpan.Zero),
             ComponentPrefix = v.ComponentPrefix,
+            LocalPort = v.LocalPort is >= 1024 and <= 65535 ? v.LocalPort : 4201,
         }).ToList();
     }
 
@@ -195,8 +207,26 @@ public sealed class VerticalService(
         Environments = vertical.TechDefaults?.Environments ?? [],
         EnrolledAt = new DateTimeOffset(vertical.CreatedAt, TimeSpan.Zero),
         ComponentPrefix = vertical.ComponentPrefix,
+        LocalPort = vertical.LocalPort is >= 1024 and <= 65535 ? vertical.LocalPort : 4201,
     };
+
+    private async Task<int> AllocateLocalPortAsync(CancellationToken ct)
+    {
+        var maximum = await db.Verticals
+            .MaxAsync(v => (int?)v.LocalPort, ct) ?? 4200;
+
+        var next = maximum + 1;
+        if (next > 65535)
+            throw new InvalidOperationException("No local development ports remain available.");
+
+        return next;
+    }
 
     private static bool IsUniqueViolation(DbUpdateException ex) =>
         ex.InnerException is PostgresException pg && pg.SqlState == PostgresErrorCodes.UniqueViolation;
+
+    private static bool IsLocalPortViolation(DbUpdateException ex) =>
+        ex.InnerException is PostgresException pg
+        && pg.SqlState == PostgresErrorCodes.UniqueViolation
+        && pg.ConstraintName == "idx_verticals_local_port";
 }

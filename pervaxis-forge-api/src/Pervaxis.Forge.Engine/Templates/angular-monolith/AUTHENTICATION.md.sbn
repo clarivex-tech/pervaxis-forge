@@ -36,7 +36,7 @@ Create (or reuse) an app client in the user pool:
 | Client type | Public client, **no client secret** |
 | OAuth grant | Authorization code grant |
 | Scopes | `openid` plus what you need (for example `email`, `profile`) |
-| Callback URL | `https://<app-host>/auth/callback` (and `http://localhost:4200/auth/callback` for development) |
+| Callback URL | `https://<app-host>/auth/callback` (and `http://localhost:{{ model.local_port }}/auth/callback` for development) |
 | Sign-out URL | The `postLogoutRedirectUri` below, for example `https://<app-host>/login` |
 | Token revocation | Enabled (the default), so sign-out can revoke the refresh token |
 

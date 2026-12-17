@@ -477,13 +477,13 @@ const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency',
 <mat-form-field appearance="outline">
  <mat-label>Callback URL</mat-label>
  <input matInput formControlName="angularRedirectUri" aria-describedby="angularRedirectUri-hint angularRedirectUri-error" />
- <mat-hint id="angularRedirectUri-hint">http://localhost:4200/auth/callback</mat-hint>
+ <mat-hint id="angularRedirectUri-hint">http://localhost:{{ selectedVertical()?.localPort ?? 4201 }}/auth/callback</mat-hint>
  <mat-error id="angularRedirectUri-error">Enter a valid callback url.</mat-error>
 </mat-form-field>
 <mat-form-field appearance="outline">
  <mat-label>Logout Return URL</mat-label>
  <input matInput formControlName="angularLogoutUri" aria-describedby="angularLogoutUri-hint angularLogoutUri-error" />
- <mat-hint id="angularLogoutUri-hint">http://localhost:4200/login</mat-hint>
+ <mat-hint id="angularLogoutUri-hint">http://localhost:{{ selectedVertical()?.localPort ?? 4201 }}/login</mat-hint>
  <mat-error id="angularLogoutUri-error">Enter a valid logout return url.</mat-error>
 </mat-form-field></div>
                     }
@@ -1973,8 +1973,8 @@ export class GenerationWizardV2Component {
         angularClientId: new FormControl({ value: '', disabled: true }, { nonNullable: true, validators: [trimmedPattern(/^[A-Za-z0-9_+]{1,128}$/)] }),
         angularDomain: new FormControl({ value: '', disabled: true }, { nonNullable: true, validators: [Validators.required, angularBrowserUrlValidator('domain')] }),
         angularScopes: new FormControl({ value: 'openid email profile', disabled: true }, { nonNullable: true, validators: [Validators.required, angularScopesValidator] }),
-        angularRedirectUri: new FormControl({ value: 'http://localhost:4200/auth/callback', disabled: true }, { nonNullable: true, validators: [Validators.required, angularBrowserUrlValidator('callback')] }),
-        angularLogoutUri: new FormControl({ value: 'http://localhost:4200/login', disabled: true }, { nonNullable: true, validators: [Validators.required, angularBrowserUrlValidator('logout')] }),
+        angularRedirectUri: new FormControl({ value: 'http://localhost:4201/auth/callback', disabled: true }, { nonNullable: true, validators: [Validators.required, angularBrowserUrlValidator('callback')] }),
+        angularLogoutUri: new FormControl({ value: 'http://localhost:4201/login', disabled: true }, { nonNullable: true, validators: [Validators.required, angularBrowserUrlValidator('logout')] }),
 		cognitoEnabled: [false],
 		cognitoUserPoolId: new FormControl({ value: '', disabled: true }, { nonNullable: true, validators: [trimmedPattern(COGNITO_POOL_ID_PATTERN)] }),
 		cognitoClientIds: new FormControl({ value: '', disabled: true }, { nonNullable: true, validators: [cognitoClientIdsValidator] }),
@@ -2823,6 +2823,9 @@ export class GenerationWizardV2Component {
 					if (initialVertical.cloudProvider) {
 						this.form.controls.cloudProvider.setValue(initialVertical.cloudProvider, { emitEvent: false });
 					}
+					const local = `http://localhost:${initialVertical.localPort}`;
+					this.form.controls.angularRedirectUri.setValue(`${local}/auth/callback`, { emitEvent: false });
+					this.form.controls.angularLogoutUri.setValue(`${local}/login`, { emitEvent: false });
 				}
 				this.isLoadingVerticals.set(false);
 			},
@@ -2838,6 +2841,11 @@ export class GenerationWizardV2Component {
 		this.selectedVertical.set(vertical);
 		if (vertical?.cloudProvider) {
 			this.form.controls.cloudProvider.setValue(vertical.cloudProvider, { emitEvent: false });
+		}
+		if (vertical) {
+			const local = `http://localhost:${vertical.localPort}`;
+			this.form.controls.angularRedirectUri.setValue(`${local}/auth/callback`, { emitEvent: false });
+			this.form.controls.angularLogoutUri.setValue(`${local}/login`, { emitEvent: false });
 		}
 	}
 

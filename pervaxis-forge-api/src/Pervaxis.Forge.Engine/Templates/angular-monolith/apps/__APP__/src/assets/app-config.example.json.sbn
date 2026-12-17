@@ -6,8 +6,8 @@
     "issuer": "https://cognito-idp.<region>.amazonaws.com/<user-pool-id>",
     "clientId": "<public-app-client-id>",
     "scopes": ["openid", "email", "profile"],
-    "redirectUri": "http://localhost:4200/auth/callback",
-    "postLogoutRedirectUri": "http://localhost:4200/login",
+    "redirectUri": "http://localhost:{{ model.local_port }}/auth/callback",
+    "postLogoutRedirectUri": "http://localhost:{{ model.local_port }}/login",
     "roleClaim": "cognito:groups"
   },
   "tenancy": {

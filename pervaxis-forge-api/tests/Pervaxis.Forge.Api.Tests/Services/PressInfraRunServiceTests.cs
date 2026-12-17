@@ -64,6 +64,7 @@ public sealed class PressInfraRunServiceTests
         inputs.GetProperty("region").GetString().Should().Be("us-east-1");
         inputs.GetProperty("domain").GetString().Should().Be(Slug);
         inputs.GetProperty("owner").GetString().Should().Be("owner@clarivex.tech", "the vertical's owner email is the default");
+        inputs.GetProperty("localPort").GetString().Should().Be("4201");
         inputs.GetProperty("confirmation").GetString().Should().BeEmpty("a preview never carries a confirmation");
         inputs.GetProperty("requestId").GetString().Should().Be(started.RequestId);
         github.Requests.Single().Authorization.Should().Be("Bearer test-token");
@@ -293,6 +294,7 @@ public sealed class PressInfraRunServiceTests
             OwnerTeam = "Platform",
             OwnerEmail = "owner@clarivex.tech",
             ComponentPrefix = "obt",
+            LocalPort = 4201,
             IsActive = true,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow,

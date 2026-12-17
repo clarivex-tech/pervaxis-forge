@@ -46,6 +46,7 @@ export class MockVerticalApiService implements IVerticalApiService {
 			enrolledAt: '2026-05-05T09:00:00Z',
 			serviceCount: 12,
 			lastGeneratedAt: '2026-05-05T20:00:00Z',
+			localPort: 4201,
 			cloudProviderConfig: {
 				provider: 'AWS',
 				awsAccountId: '123456789012',
@@ -81,6 +82,7 @@ export class MockVerticalApiService implements IVerticalApiService {
 			enrolledAt: '2026-05-04T06:20:00Z',
 			serviceCount: 45,
 			lastGeneratedAt: '2026-05-05T21:49:00Z',
+			localPort: 4202,
 			cloudProviderConfig: {
 				provider: 'AWS',
 				awsAccountId: '223344556677',
@@ -116,6 +118,7 @@ export class MockVerticalApiService implements IVerticalApiService {
 			enrolledAt: '2026-05-03T11:30:00Z',
 			serviceCount: 8,
 			lastGeneratedAt: '2026-05-04T22:15:00Z',
+			localPort: 4203,
 			cloudProviderConfig: {
 				provider: 'AWS',
 				awsAccountId: '334455667788',
@@ -153,6 +156,7 @@ export class MockVerticalApiService implements IVerticalApiService {
 			environments: request.techDefaults.environments,
 			enrolledAt: new Date().toISOString(),
 			serviceCount: 0,
+			localPort: Math.max(4200, ...this.verticals.map((vertical) => vertical.localPort)) + 1,
 			cloudProviderConfig: request.cloudProvider,
 			sourceControlConfig: request.sourceControl,
 			techDefaults: request.techDefaults,
@@ -224,6 +228,7 @@ export class MockVerticalApiService implements IVerticalApiService {
 			enrolledAt: vertical.enrolledAt,
 			serviceCount: vertical.serviceCount,
 			lastGeneratedAt: vertical.lastGeneratedAt,
+			localPort: vertical.localPort,
 		};
 	}
 }

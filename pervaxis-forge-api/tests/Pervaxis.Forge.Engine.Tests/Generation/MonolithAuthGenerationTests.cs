@@ -122,6 +122,19 @@ public class MonolithAuthGenerationTests
     };
 
     [Fact]
+    public async Task MonolithDevServer_UsesVerticalLocalPort()
+    {
+        var manifest = Manifest(["web"]) with { LocalPort = 4224 };
+        using var archive = new ZipArchive(new MemoryStream(await new PrintGenerator().GenerateAsync(manifest, "AWS")));
+        var angularJson = await Read(archive, "angular.json");
+        Assert.Contains("\"port\": 4224", angularJson);
+
+        var exampleConfig = await Read(archive, "apps/claims-web/src/assets/app-config.example.json");
+        Assert.Contains("http://localhost:4224/auth/callback", exampleConfig);
+        Assert.Contains("http://localhost:4224/login", exampleConfig);
+    }
+
+    [Fact]
     public async Task SelectedCognito_EmitsConfiguredRuntimeJson()
     {
         var manifest = Manifest(["web"]) with { AngularAuth = Cognito() };
