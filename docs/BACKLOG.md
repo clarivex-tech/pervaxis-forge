@@ -30,6 +30,7 @@ usage table and Identity/Cognito), generates a print and pushes it to a private 
 
 ### Fixes and housekeeping
 - [ ] Print generator tests: about 50 failing since 2026-12-05 (Engine and generated sample prints); they report but do not block deploys
+- [ ] CI: add a PR check for `pervaxis-forge-platform` (build, tests, cdk-nag, synth); only `pervaxis-forge-infra` has one today
 - [ ] Release: merge `develop` into `main` (PR #275), then set `PressInfra:GitHub:Ref` to `main`
 - [ ] Rotate the `clarivex-studio` GitHub token before **2027-03-15** (secret `pervaxis-forge/github-studio-token`)
 - [ ] Ambeeka account: cancel the CloudFront pricing plan, then delete distribution `E1E36KRS04IZ2C`
