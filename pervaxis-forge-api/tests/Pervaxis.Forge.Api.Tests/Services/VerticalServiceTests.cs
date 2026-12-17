@@ -17,6 +17,8 @@
  */
 
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using Pervaxis.Forge.Api.Data;
 using Pervaxis.Forge.Api.Data.Entities;
 using Pervaxis.Forge.Api.Models.Requests;
 using Pervaxis.Forge.Api.Services;
@@ -29,6 +31,22 @@ namespace Pervaxis.Forge.Api.Tests.Services;
 
 public class VerticalServiceTests
 {
+    [Fact]
+    public async Task EnrollAsync_AssignsDifferentSequentialPorts()
+    {
+        await using var db = new ForgeDbContext(
+            new DbContextOptionsBuilder<ForgeDbContext>()
+                .UseInMemoryDatabase(Guid.NewGuid().ToString())
+                .Options);
+        var service = new VerticalService(db);
+
+        var first = await service.EnrollAsync(NewEnrollmentRequest("first"));
+        var second = await service.EnrollAsync(NewEnrollmentRequest("second"));
+
+        first.LocalPort.Should().Be(4201);
+        second.LocalPort.Should().Be(4202);
+    }
+
     // Smoke test — verifies the models assembly loads and request records are constructable.
     [Fact]
     public void VerticalEnrollmentRequest_CanBeConstructed_WithRequiredProperties()
@@ -79,6 +97,7 @@ public class VerticalServiceTests
             OwnerTeam = "Platform Team",
             OwnerEmail = "team@clarivex.tech",
             ComponentPrefix = "clv",
+            LocalPort = 4207,
             CreatedAt = new DateTime(2026, 5, 7, 10, 0, 0, DateTimeKind.Utc),
             CloudConfig = new VerticalCloudConfig
             {
@@ -113,6 +132,7 @@ public class VerticalServiceTests
         response.Environments.Should().BeEquivalentTo(["test", "accp", "prod"]);
         response.EnrolledAt.Should().Be(new DateTimeOffset(2026, 5, 7, 10, 0, 0, TimeSpan.Zero));
         response.ComponentPrefix.Should().Be("clv");
+        response.LocalPort.Should().Be(4207);
     }
 
     [Fact]
@@ -135,4 +155,33 @@ public class VerticalServiceTests
         response.GitHubOrg.Should().BeEmpty();
         response.Environments.Should().BeEmpty();
     }
+
+    private static VerticalEnrollmentRequest NewEnrollmentRequest(string slug) => new()
+    {
+        Slug = slug,
+        DisplayName = slug,
+        Description = $"{slug} test vertical",
+        OwnerTeam = "Platform",
+        OwnerEmail = "owner@clarivex.tech",
+        ComponentPrefix = "TST",
+        CloudProvider = new CloudProviderConfig
+        {
+            Provider = "AWS",
+            AwsAccountId = "123456789012",
+            IamRoleArn = "arn:aws:iam::123456789012:role/ForgeDeploymentRole",
+            DefaultRegion = "us-east-1",
+        },
+        SourceControl = new SourceControlConfig
+        {
+            Platform = "GitHub",
+            GitHubOrg = "clarivex-tech",
+            AccessToken = null,
+            DefaultVisibility = "Private",
+            DefaultBranchProtection = true,
+        },
+        TechDefaults = new RequestTechDefaults
+        {
+            DefaultEnvironment = "test",
+        },
+    };
 }

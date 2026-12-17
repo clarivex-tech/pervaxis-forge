@@ -49,11 +49,13 @@ public class ForgeDbContext(
             e.Property(v => v.OwnerTeam).HasMaxLength(255).IsRequired();
             e.Property(v => v.OwnerEmail).HasMaxLength(255).IsRequired();
             e.Property(v => v.ComponentPrefix).HasMaxLength(5).IsRequired();
+            e.Property(v => v.LocalPort).HasDefaultValue(4201).IsRequired();
             e.Property(v => v.IsActive).HasDefaultValue(true);
             e.Property(v => v.CreatedAt).HasDefaultValueSql("NOW()");
             e.Property(v => v.UpdatedAt).HasDefaultValueSql("NOW()");
 
             e.HasIndex(v => v.Slug).IsUnique().HasDatabaseName("idx_verticals_slug");
+            e.HasIndex(v => v.LocalPort).IsUnique().HasDatabaseName("idx_verticals_local_port");
 
             e.HasOne(v => v.CloudConfig)
                 .WithOne(c => c.Vertical)

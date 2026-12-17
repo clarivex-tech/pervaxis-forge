@@ -44,6 +44,11 @@ on:
         description: Cost center tag value
         type: string
         required: true
+      localPort:
+        description: Vertical local UI port
+        type: string
+        default: '4201'
+        required: true
       confirmation:
         description: Deploy only. DEPLOY, or REPLACE <domain>-<environment> when data is at risk
         type: string
@@ -93,6 +98,7 @@ jobs:
           domain="$(read_input domain)"
           environment="$(read_input environment)"
           cost_center="$(read_input costCenter)"
+          local_port="$(read_input localPort)"
           confirmation="$(read_input confirmation)"
           request_id="$(read_input requestId)"
 
@@ -106,6 +112,8 @@ jobs:
           { [ "${#owner}" -le 254 ] && [[ "$owner" =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]]; } \
             || problems+=("owner must be an email address.")
           [[ "$cost_center" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$ ]] || problems+=("costCenter must be 1-32 letters, digits, hyphens or underscores.")
+          [[ "$local_port" =~ ^[0-9]{4,5}$ ]] && (( 10#$local_port >= 1024 && 10#$local_port <= 65535 )) \
+            || problems+=("localPort must be a port number from 1024 to 65535.")
           [[ "$request_id" =~ ^[A-Za-z0-9-]{8,64}$ ]] || problems+=("requestId must be 8-64 letters, digits or hyphens.")
           { [ -z "$confirmation" ] || [[ "$confirmation" =~ ^(DEPLOY|REPLACE\ [a-z0-9-]+)$ ]]; } || problems+=("confirmation must be empty, DEPLOY or REPLACE <domain>-<environment>.")
 
@@ -126,6 +134,7 @@ jobs:
             echo "PI_ENVIRONMENT=$environment"
             echo "PI_OWNER=$owner"
             echo "PI_COST_CENTER=$cost_center"
+            echo "PI_LOCAL_PORT=$local_port"
             echo "PI_CONFIRMATION=$confirmation"
             echo "PI_REQUEST_ID=$request_id"
             echo "PI_ROLE_ARN=arn:aws:iam::$account:role/pervaxis-press-infra-deploy"
@@ -179,7 +188,8 @@ jobs:
           set -euo pipefail
           echo "PI_STAGE=plan" >> "$GITHUB_ENV"
           context=(-c "account=$PI_ACCOUNT" -c "region=$PI_REGION" -c "domain=$PI_DOMAIN"
-                   -c "environment=$PI_ENVIRONMENT" -c "owner=$PI_OWNER" -c "costCenter=$PI_COST_CENTER")
+                   -c "environment=$PI_ENVIRONMENT" -c "owner=$PI_OWNER" -c "costCenter=$PI_COST_CENTER"
+                   -c "localPort=$PI_LOCAL_PORT")
           if ! npx --no-install cdk diff "${context[@]}" --no-color > "$OUT_DIR/diff.txt" 2>&1; then
             echo "::error::cdk diff failed. Nothing was changed."
             tail -n 40 "$OUT_DIR/diff.txt"
@@ -221,7 +231,8 @@ jobs:
           fi
 
           context=(-c "account=$PI_ACCOUNT" -c "region=$PI_REGION" -c "domain=$PI_DOMAIN"
-                   -c "environment=$PI_ENVIRONMENT" -c "owner=$PI_OWNER" -c "costCenter=$PI_COST_CENTER")
+                   -c "environment=$PI_ENVIRONMENT" -c "owner=$PI_OWNER" -c "costCenter=$PI_COST_CENTER"
+                   -c "localPort=$PI_LOCAL_PORT")
           if ! npx --no-install cdk deploy --all "${context[@]}" --require-approval never --no-color \
                --outputs-file "$OUT_DIR/outputs.json" > "$OUT_DIR/deploy.log" 2>&1; then
             echo "::error::cdk deploy failed. CloudFormation rolls the stack back to its last working state."

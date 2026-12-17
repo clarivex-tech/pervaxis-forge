@@ -29,4 +29,5 @@ public record VerticalSummaryResponse
     public int ServiceCount { get; init; }
     public required DateTimeOffset EnrolledAt { get; init; }
     public required string ComponentPrefix { get; init; }
+    public int LocalPort { get; init; } = 4201;
 }

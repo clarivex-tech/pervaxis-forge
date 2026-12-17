@@ -18,7 +18,8 @@ param(
     [Parameter(Mandatory = $true)][ValidateSet('dev', 'stage', 'prod')][string]$Environment,
     [Parameter(Mandatory = $true)][ValidateNotNullOrEmpty()][string]$Owner,
     [Parameter(Mandatory = $true)][ValidateNotNullOrEmpty()][string]$CostCenter,
-    [ValidateNotNullOrEmpty()][string]$Region = 'us-east-1'
+    [ValidateNotNullOrEmpty()][string]$Region = 'us-east-1',
+    [ValidateRange(1024, 65535)][int]$LocalPort = 4201
 )
 
 $ErrorActionPreference = 'Stop'
@@ -62,7 +63,8 @@ try {
 
     $context = @(
         '-c', "account=$AccountId", '-c', "region=$Region", '-c', "domain=$Domain",
-        '-c', "environment=$Environment", '-c', "owner=$Owner", '-c', "costCenter=$CostCenter"
+        '-c', "environment=$Environment", '-c', "owner=$Owner", '-c', "costCenter=$CostCenter",
+        '-c', "localPort=$LocalPort"
     )
 
     # 4. Show the changes.

@@ -32,7 +32,7 @@ cp apps/{{ model.manifest.service_name }}/src/assets/app-config.example.json app
 # Start development server
 npm start
 
-# Open browser at http://localhost:4200
+# Open browser at http://localhost:{{ model.local_port }}
 ```
 
 {{ if model.angular_cognito_enabled }}

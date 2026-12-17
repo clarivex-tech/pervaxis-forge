@@ -102,6 +102,7 @@ public sealed partial class PressInfraRunService(
         var confirmation = request.Confirmation?.Trim() ?? string.Empty;
         var accountId = vertical.CloudConfig?.AwsAccountId?.Trim() ?? string.Empty;
         var region = vertical.CloudConfig?.DefaultRegion?.Trim() ?? string.Empty;
+        var localPort = vertical.LocalPort;
 
         // Same rules as pervaxis-forge-infra/lib/config/inputs.ts and the workflow's input check (spec R1).
         var errors = new Dictionary<string, string[]>();
@@ -119,6 +120,8 @@ public sealed partial class PressInfraRunService(
             errors["accountId"] = ["The vertical has no 12-digit AWS account ID. Add it to the vertical first."];
         if (!RegionPattern().IsMatch(region))
             errors["region"] = ["The vertical has no valid AWS region. Add it to the vertical first."];
+        if (localPort is < 1024 or > 65535)
+            errors["localPort"] = ["The vertical has no valid local development port. Re-enroll or repair the vertical first."];
         if (mode == ModeDeploy && errors.Count == 0
             && confirmation != DeployConfirmation && confirmation != ReplaceConfirmation(domain, environment))
         {
@@ -143,6 +146,7 @@ public sealed partial class PressInfraRunService(
                 ["environment"] = environment,
                 ["owner"] = owner,
                 ["costCenter"] = costCenter,
+                ["localPort"] = localPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ["confirmation"] = confirmation,
                 ["requestId"] = requestId,
             },

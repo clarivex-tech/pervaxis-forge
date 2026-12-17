@@ -14,6 +14,9 @@ public sealed record ForgeManifest
 
     public required string CloudProvider { get; init; }
 
+    /// <summary>Dedicated local development port assigned to the vertical.</summary>
+    public int LocalPort { get; init; } = 4201;
+
     public IReadOnlyList<string> GenesisModules { get; init; } = [];
 
     public IReadOnlyList<string> CanvasModules { get; init; } = [];

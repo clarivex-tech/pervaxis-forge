@@ -34,6 +34,7 @@ export interface VerticalSummaryResponse {
 	enrolledAt: string;
 	serviceCount?: number;
 	lastGeneratedAt?: string;
+	localPort: number;
 }
 
 export interface VerticalResponse extends VerticalSummaryResponse {

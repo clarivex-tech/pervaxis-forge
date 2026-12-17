@@ -387,6 +387,7 @@ public sealed class GenerationService : IGenerationService
             ServiceType = serviceType,
             ComponentPrefix = vertical.ComponentPrefix,
             CloudProvider = vertical.CloudProvider,
+            LocalPort = vertical.LocalPort,
             UiTargets = uiTargets,
             GenesisModules = isBackend ? genesisModules : [],
             CanvasModules = isAngular ? canvasModules : [],
@@ -406,7 +407,13 @@ public sealed class GenerationService : IGenerationService
             Cognito = request.Cognito,
             Entitlements = request.Entitlements,
             Frappe = request.Frappe,
-            AngularAuth = request.AngularAuth,
+            AngularAuth = serviceType == ServiceType.Monolithic && request.AngularAuth is { } angularAuth
+                ? angularAuth with
+                {
+                    RedirectUri = $"http://localhost:{vertical.LocalPort}/auth/callback",
+                    PostLogoutRedirectUri = $"http://localhost:{vertical.LocalPort}/login",
+                }
+                : request.AngularAuth,
             TokenEnrichment = request.TokenEnrichment
         };
 

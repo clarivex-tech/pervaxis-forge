@@ -222,6 +222,11 @@ namespace Pervaxis.Forge.Api.Data.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
 
+                    b.Property<int>("LocalPort")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(4201);
+
                     b.Property<string>("Slug")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -237,6 +242,10 @@ namespace Pervaxis.Forge.Api.Data.Migrations
                     b.HasIndex("Slug")
                         .IsUnique()
                         .HasDatabaseName("idx_verticals_slug");
+
+                    b.HasIndex("LocalPort")
+                        .IsUnique()
+                        .HasDatabaseName("idx_verticals_local_port");
 
                     b.ToTable("verticals", (string)null);
                 });
