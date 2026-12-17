@@ -4,7 +4,8 @@ The full rules for this repository are in `AGENTS.md` at the repository root, an
 `docs/DEVELOPER_GUIDE.md`. Read them before suggesting or making changes. The most important points:
 
 - Work from the GitHub issue you were given and the spec it links to. Plan first, then implement in small steps.
-- Branches are `<type>/<issue#>-<name>` from `develop`; pull requests go into `develop`. Never push to `develop` or `main`.
+- Follow `docs/DEVELOPER_PROTOCOL.md` step by step. Branches are `feature/<issue#>` from `develop`; pull requests go into
+  `develop` titled `#<issue#> - Short description`. Never push to `develop` or `main`.
 - Every change needs tests. Never delete, skip or weaken a test. Keep changes small and limited to the issue.
 - C# files and Angular `.ts` files start with the license header. Pin NuGet versions (never `*`). Angular uses Signals
   and Angular Material only. Match the surrounding style (tabs, single quotes); never reformat whole files.

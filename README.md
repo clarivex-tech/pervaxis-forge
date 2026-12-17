@@ -165,7 +165,7 @@ Press Infra (identity and chat stacks built; network, database and observability
 
 ## Contributing
 
-Work follows `feature/*` → `develop` → `main` through pull requests. No direct commits to `develop` or `main`, and merging to `develop` deploys to AWS, so only the owner merges. Start with the [developer guide](docs/DEVELOPER_GUIDE.md); AI assistants follow [AGENTS.md](AGENTS.md).
+Work follows `feature/*` → `develop` → `main` through pull requests. No direct commits to `develop` or `main`, and merging to `develop` deploys to AWS, so only the owner merges. Start with the [developer guide](docs/DEVELOPER_GUIDE.md) and follow the [Developer Execution Protocol](docs/DEVELOPER_PROTOCOL.md) for every issue; AI assistants also follow [AGENTS.md](AGENTS.md).
 
 ---
 

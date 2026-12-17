@@ -1,6 +1,7 @@
 ## What and why
 <!-- One or two sentences. What does this change, and why? -->
 
+<!-- Title: `#<issue> - Short description`. Branch: `feature/<issue>`. -->
 Closes #
 
 ## Changes
