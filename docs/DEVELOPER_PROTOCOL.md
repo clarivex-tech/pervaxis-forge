@@ -20,8 +20,12 @@ Open a new AI assistant session in the repository and send this as the first mes
 
 ```
 Follow docs/DEVELOPER_PROTOCOL.md (read it fully first) for GitHub issue #<ISSUE> in clarivex-tech/pervaxis-forge.
-Begin at Step 0 and stop at the Step 1 approval gate: do not change any file until I approve your plan.
-If anything is unclear or conflicts with repository instructions, ask me instead of assuming.
+Read the relevant backlog entry for context, but do not expand beyond the issue's scope.
+Begin at Step 0 and stop at the Step 1 approval gate: do not change files or create a branch until I approve your plan.
+Map each acceptance criterion to the proposed implementation and verification; report actual check results.
+If requirements are unclear, a dependency is blocked, or instructions conflict, ask me instead of assuming.
+Preserve local work; if switching or updating branches would overwrite it, stop and ask me.
+After I approve the plan, update develop from origin and create feature/<ISSUE> before implementing.
 ```
 
 Move the board card to **In progress** when you start and to **In review** when the PR is open. The owner merges.
