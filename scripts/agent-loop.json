@@ -9,7 +9,23 @@
   "skipLabels": ["blocked", "needs-human"],
   "priorityOrder": ["Urgent", "High", "Medium", "Low"],
   "tools": {
-    "claude":  { "exe": "claude",  "headless": ["-p", "{PROMPT}", "--permission-mode", "auto"], "interactive": ["{PROMPT}"] },
+    "claude":  {
+      "exe": "claude",
+      "headless": [
+        "-p", "{PROMPT}",
+        "--permission-mode", "acceptEdits",
+        "--allowedTools",
+        "Bash(gh *)", "Bash(git *)",
+        "Bash(dotnet *)", "Bash(npm *)", "Bash(npx *)", "Bash(node *)", "Bash(python *)",
+        "Bash(powershell -NoProfile -File scripts/agent-board.ps1 *)",
+        "Bash(ls *)", "Bash(cat *)", "Bash(head *)", "Bash(tail *)", "Bash(grep *)", "Bash(find *)", "Bash(wc *)", "Bash(diff *)",
+        "--disallowedTools",
+        "Bash(aws *)", "Bash(cdk *)", "Bash(npx cdk *)", "Bash(npx aws-cdk *)",
+        "Bash(git push origin develop*)", "Bash(git push origin main*)", "Bash(git push -f*)", "Bash(git push --force*)",
+        "Bash(gh pr merge * --admin*)", "Bash(gh secret *)", "Bash(gh workflow run *)"
+      ],
+      "interactive": ["{PROMPT}"]
+    },
     "copilot": { "exe": "copilot", "headless": ["-p", "{PROMPT}", "--allow-all-tools"],        "interactive": ["-i", "{PROMPT}"] },
     "codex":   { "exe": "codex",   "headless": ["exec", "--full-auto", "{PROMPT}"],            "interactive": ["{PROMPT}"] },
     "gemini":  { "exe": "gemini",  "headless": ["-p", "{PROMPT}", "--yolo"],                   "interactive": ["-i", "{PROMPT}"] }

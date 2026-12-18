@@ -100,6 +100,11 @@ the helper rather than looking up IDs yourself:
 .\scripts\agent-board.ps1 -Issue <ISSUE> -Show
 ```
 
+From a bash shell, run it exactly as `powershell -NoProfile -File scripts/agent-board.ps1 -Issue <ISSUE> -Status Blocked`
+(the autonomous loop allows only that form). In autonomous runs the agent may use `gh`, `git`, `dotnet`, `npm`, `npx`,
+`node`, `python` and read-only shell commands; AWS and CDK commands, pushes to `develop` or `main`, and force pushes are
+refused (`scripts/agent-loop.json`).
+
 Move the card to **In progress** when you start, to **In review** when the PR is open, and to **Done** after an
 autonomous merge (or **Blocked**, section 0.1).
 
