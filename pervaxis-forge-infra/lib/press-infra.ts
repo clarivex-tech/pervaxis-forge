@@ -4,9 +4,11 @@ import type { OnboardingInputs } from './config/inputs';
 import { stackName } from './config/naming';
 import { applyStandardTags } from './config/tags';
 import { ChatStack } from './stacks/chat-stack';
+import { HostingStack } from './stacks/hosting-stack';
 import { IdentityStack } from './stacks/identity-stack';
 
 export interface PressInfraStacks {
+  readonly hosting: HostingStack;
   readonly identity: IdentityStack;
   readonly chat: ChatStack;
 }
@@ -18,8 +20,12 @@ export interface PressInfraStacks {
 export function buildPressInfra(app: App, inputs: OnboardingInputs): PressInfraStacks {
   const env = { account: inputs.account, region: inputs.region };
 
+  const hostingName = stackName(inputs, 'hosting');
+  const hosting = new HostingStack(app, hostingName, { env, stackName: hostingName, inputs });
+  applyStandardTags(hosting, inputs, 'hosting');
+
   const identityName = stackName(inputs, 'identity');
-  const identity = new IdentityStack(app, identityName, { env, stackName: identityName, inputs });
+  const identity = new IdentityStack(app, identityName, { env, stackName: identityName, inputs, uiUrl: hosting.uiUrl });
   applyStandardTags(identity, inputs, 'identity');
 
   const chatName = stackName(inputs, 'chat');
@@ -27,5 +33,5 @@ export function buildPressInfra(app: App, inputs: OnboardingInputs): PressInfraS
   applyStandardTags(chat, inputs, 'chat');
 
   Aspects.of(app).add(new AwsSolutionsChecks({ verbose: true }));
-  return { identity, chat };
+  return { hosting, identity, chat };
 }

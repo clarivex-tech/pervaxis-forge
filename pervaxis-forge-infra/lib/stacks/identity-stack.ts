@@ -95,6 +95,8 @@ def handler(event, context):
 
 export interface IdentityStackProps extends StackProps {
   readonly inputs: OnboardingInputs;
+  /** The hosted UI address (https, no trailing slash) from the Hosting stack: a login return address. */
+  readonly uiUrl: string;
 }
 
 /**
@@ -191,9 +193,9 @@ export class IdentityStack extends Stack {
       cognitoDomain: { domainPrefix: hostedLoginPrefix(inputs) },
     });
 
-    // UI app client: public, PKCE, no secret. Login return addresses are localhost only, and only in dev (R4.2);
-    // stage and prod get them when UI hosting exists.
+    // UI app client: public, PKCE, no secret. Login return addresses are the hosted UI, plus localhost in dev only (R4.2).
     const local = `http://localhost:${inputs.localPort}`;
+    const returnAddresses = inputs.environment === 'dev' ? [local, props.uiUrl] : [props.uiUrl];
     this.uiClient = this.userPool.addClient('UiClient', {
       userPoolClientName: resourceName(inputs, 'ui'),
       generateSecret: false,
@@ -208,16 +210,12 @@ export class IdentityStack extends Stack {
       accessTokenValidity: Duration.hours(1),
       idTokenValidity: Duration.hours(1),
       refreshTokenValidity: Duration.days(30),
-      ...(inputs.environment === 'dev'
-        ? {
-            oAuth: {
-              flows: { authorizationCodeGrant: true },
-              scopes: [OAuthScope.OPENID, OAuthScope.EMAIL, OAuthScope.PROFILE],
-              callbackUrls: [`${local}/auth/callback`],
-              logoutUrls: [`${local}/login`],
-            },
-          }
-        : { disableOAuth: true }),
+      oAuth: {
+        flows: { authorizationCodeGrant: true },
+        scopes: [OAuthScope.OPENID, OAuthScope.EMAIL, OAuthScope.PROFILE],
+        callbackUrls: returnAddresses.map((base) => `${base}/auth/callback`),
+        logoutUrls: returnAddresses.map((base) => `${base}/login`),
+      },
     });
 
     // First PlatformAdmin (decided 2026-12-15): always platformadmin@clarivex.tech, email verified, no invite email.

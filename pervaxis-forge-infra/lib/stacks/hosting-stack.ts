@@ -1,0 +1,207 @@
+import * as path from 'node:path';
+import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
+import {
+  Distribution,
+  HttpVersion,
+  PriceClass,
+  ResponseHeadersPolicy,
+  SecurityPolicyProtocol,
+  ViewerProtocolPolicy,
+} from 'aws-cdk-lib/aws-cloudfront';
+import { S3BucketOrigin } from 'aws-cdk-lib/aws-cloudfront-origins';
+import { OpenIdConnectProvider, PolicyStatement, Role, ServicePrincipal, WebIdentityPrincipal } from 'aws-cdk-lib/aws-iam';
+import { Architecture, Code, Function, FunctionUrlAuthType, HttpMethod, Runtime } from 'aws-cdk-lib/aws-lambda';
+import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
+import { BlockPublicAccess, Bucket, BucketEncryption, type IBucket } from 'aws-cdk-lib/aws-s3';
+import { NagSuppressions } from 'cdk-nag';
+import type { Construct } from 'constructs';
+import type { OnboardingInputs } from '../config/inputs';
+import { parameterPath, resourceName } from '../config/naming';
+import { ENVIRONMENT_SETTINGS, HOSTING } from '../config/settings';
+import { PublishedParameter } from '../constructs/published-parameter';
+
+/** The folder with the placeholder function code, replaced by the print's pipeline (issue #292). Runs from dist/. */
+export const BFF_PLACEHOLDER_DIR = path.join(__dirname, '..', '..', '..', 'assets', 'bff-placeholder');
+
+/** The GitHub repositories that deploy to this account: `<domain>-bff` and `<domain>-ui`. */
+export function printRepositories(inputs: Pick<OnboardingInputs, 'domain'>): { bff: string; ui: string } {
+  return {
+    bff: `${HOSTING.githubOrganization}/${inputs.domain}-bff`,
+    ui: `${HOSTING.githubOrganization}/${inputs.domain}-ui`,
+  };
+}
+
+export interface HostingStackProps extends StackProps {
+  readonly inputs: OnboardingInputs;
+}
+
+/**
+ * Hosting (issue #291): where a print runs. The UI is a private S3 bucket behind CloudFront; the BFF is a Lambda
+ * function with a Function URL that only accepts browser calls from the UI address. Two deploy roles let the print's
+ * GitHub Actions deploy, each limited to one repository, one GitHub environment and the resources it updates.
+ * Every address a pipeline or Cognito needs is published to SSM.
+ */
+export class HostingStack extends Stack {
+  readonly uiBucket: Bucket;
+  readonly distribution: Distribution;
+  readonly bffFunction: Function;
+  readonly bffUrl: string;
+  /** `https://<id>.cloudfront.net`, no trailing slash. */
+  readonly uiUrl: string;
+  readonly bffDeployRole: Role;
+  readonly uiDeployRole: Role;
+
+  constructor(scope: Construct, id: string, props: HostingStackProps) {
+    const { inputs } = props;
+    const settings = ENVIRONMENT_SETTINGS[inputs.environment];
+    super(scope, id, {
+      ...props,
+      description: `Press Infra hosting for ${inputs.domain} (${inputs.environment}).`,
+      terminationProtection: settings.stackTerminationProtection,
+    });
+
+    // UI: only build output, so it is not a data resource. Retained anyway so deleting the stack never fails on a
+    // bucket that still has files. The name is generated because bucket names are global.
+    this.uiBucket = new Bucket(this, 'UiBucket', {
+      blockPublicAccess: BlockPublicAccess.BLOCK_ALL,
+      encryption: BucketEncryption.S3_MANAGED,
+      enforceSSL: true,
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+    this.distribution = new Distribution(this, 'UiDistribution', {
+      comment: `${resourceName(inputs, 'ui')}`,
+      defaultRootObject: 'index.html',
+      defaultBehavior: {
+        origin: S3BucketOrigin.withOriginAccessControl(this.uiBucket as IBucket),
+        viewerProtocolPolicy: ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+        responseHeadersPolicy: ResponseHeadersPolicy.SECURITY_HEADERS,
+        compress: true,
+      },
+      // Angular routes are client-side: a deep link is served the app and the router takes over.
+      errorResponses: [403, 404].map((httpStatus) => ({
+        httpStatus,
+        responseHttpStatus: 200,
+        responsePagePath: '/index.html',
+        ttl: Duration.seconds(10),
+      })),
+      minimumProtocolVersion: SecurityPolicyProtocol.TLS_V1_2_2021,
+      httpVersion: HttpVersion.HTTP2_AND_3,
+      priceClass: PriceClass.PRICE_CLASS_100,
+    });
+    this.uiUrl = `https://${this.distribution.distributionDomainName}`;
+
+    // BFF: no VPC and no network setup. The pipeline uploads the real code and handler; until then it is a placeholder.
+    const bffName = resourceName(inputs, 'bff');
+    const bffLogs = new LogGroup(this, 'BffLogs', {
+      logGroupName: `/aws/lambda/${bffName}`,
+      retention: RetentionDays.ONE_MONTH,
+      removalPolicy: RemovalPolicy.DESTROY,
+    });
+    const bffRole = new Role(this, 'BffRole', {
+      assumedBy: new ServicePrincipal('lambda.amazonaws.com'),
+      description: 'The BFF function: writes its own logs. Add access to data when the print needs it.',
+    });
+    bffLogs.grantWrite(bffRole);
+    this.bffFunction = new Function(this, 'Bff', {
+      functionName: bffName,
+      description: 'The vertical BFF. Code and handler come from its GitHub Actions pipeline.',
+      runtime: Runtime.DOTNET_10,
+      architecture: Architecture.ARM_64,
+      handler: HOSTING.bffPlaceholderHandler,
+      code: Code.fromAsset(BFF_PLACEHOLDER_DIR),
+      memorySize: HOSTING.bffMemoryMb,
+      timeout: Duration.seconds(HOSTING.bffTimeoutSeconds),
+      role: bffRole,
+      logGroup: bffLogs,
+    });
+    // Public address: the BFF validates the Cognito token itself. The browser may only call it from the UI address.
+    const url = this.bffFunction.addFunctionUrl({
+      authType: FunctionUrlAuthType.NONE,
+      cors: {
+        allowedOrigins: [this.uiUrl],
+        allowedMethods: [HttpMethod.ALL],
+        allowedHeaders: ['*'],
+        maxAge: Duration.hours(1),
+      },
+    });
+    this.bffUrl = url.url;
+
+    // Deploy roles (GitHub OIDC). The provider is created once per account by the account bootstrap.
+    const provider = OpenIdConnectProvider.fromOpenIdConnectProviderArn(
+      this,
+      'GitHubOidcProvider',
+      `arn:${this.partition}:iam::${this.account}:oidc-provider/token.actions.githubusercontent.com`,
+    );
+    const repositories = printRepositories(inputs);
+    const githubRole = (idName: string, roleName: string, repository: string, description: string) =>
+      new Role(this, idName, {
+        roleName,
+        description,
+        maxSessionDuration: Duration.hours(1),
+        assumedBy: new WebIdentityPrincipal(provider.openIdConnectProviderArn, {
+          StringEquals: {
+            'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
+            'token.actions.githubusercontent.com:sub': `repo:${repository}:environment:${inputs.environment}`,
+          },
+        }),
+      });
+
+    this.bffDeployRole = githubRole('BffDeployRole', resourceName(inputs, 'bff-deploy'), repositories.bff,
+      `GitHub Actions of ${repositories.bff} (environment ${inputs.environment}): updates the BFF function only.`);
+    this.bffDeployRole.addToPolicy(new PolicyStatement({
+      actions: [
+        'lambda:GetFunction',
+        'lambda:GetFunctionConfiguration',
+        'lambda:UpdateFunctionCode',
+        'lambda:UpdateFunctionConfiguration',
+        'lambda:PublishVersion',
+      ],
+      resources: [this.bffFunction.functionArn],
+    }));
+
+    this.uiDeployRole = githubRole('UiDeployRole', resourceName(inputs, 'ui-deploy'), repositories.ui,
+      `GitHub Actions of ${repositories.ui} (environment ${inputs.environment}): publishes the UI files only.`);
+    this.uiDeployRole.addToPolicy(new PolicyStatement({
+      actions: ['s3:ListBucket'],
+      resources: [this.uiBucket.bucketArn],
+    }));
+    this.uiDeployRole.addToPolicy(new PolicyStatement({
+      actions: ['s3:PutObject', 's3:DeleteObject', 's3:GetObject'],
+      resources: [this.uiBucket.arnForObjects('*')],
+    }));
+    this.uiDeployRole.addToPolicy(new PolicyStatement({
+      actions: ['cloudfront:CreateInvalidation', 'cloudfront:GetInvalidation'],
+      resources: [`arn:${this.partition}:cloudfront::${this.account}:distribution/${this.distribution.distributionId}`],
+    }));
+
+    // Published values (R7). Names, addresses and ARNs only.
+    const publish = (idName: string, segments: string[], value: string, description: string) =>
+      new PublishedParameter(this, idName, { path: parameterPath(inputs, ...segments), value, description });
+    publish('UiUrlParameter', ['hosting', 'ui-url'], this.uiUrl, 'Address of the hosted UI (CloudFront).');
+    publish('UiBucketParameter', ['hosting', 'ui-bucket'], this.uiBucket.bucketName, 'S3 bucket the UI files are published to.');
+    publish('UiDistributionParameter', ['hosting', 'ui-distribution-id'], this.distribution.distributionId, 'CloudFront distribution ID, for cache invalidation.');
+    publish('BffUrlParameter', ['hosting', 'bff-url'], this.bffUrl, 'Address of the hosted BFF (Lambda Function URL).');
+    publish('BffFunctionParameter', ['hosting', 'bff-function-name'], this.bffFunction.functionName, 'Name of the BFF Lambda function.');
+    publish('BffDeployRoleParameter', ['hosting', 'bff-deploy-role-arn'], this.bffDeployRole.roleArn, `Role the ${repositories.bff} pipeline assumes.`);
+    publish('UiDeployRoleParameter', ['hosting', 'ui-deploy-role-arn'], this.uiDeployRole.roleArn, `Role the ${repositories.ui} pipeline assumes.`);
+
+    new CfnOutput(this, 'UiUrlOutput', { value: this.uiUrl });
+    new CfnOutput(this, 'BffUrlOutput', { value: this.bffUrl });
+
+    NagSuppressions.addResourceSuppressions(this.uiBucket, [
+      { id: 'AwsSolutions-S1', reason: 'Server access logs are not kept, to keep cost at the minimum; the bucket holds only public build output.' },
+    ], true);
+    NagSuppressions.addResourceSuppressions(this.distribution, [
+      { id: 'AwsSolutions-CFR1', reason: 'No geo restriction: the audience is not limited to a region.' },
+      { id: 'AwsSolutions-CFR2', reason: 'WAF is paid per month; left off to keep cost at the minimum. The UI is static files.' },
+      { id: 'AwsSolutions-CFR3', reason: 'Access logging is left off to keep cost at the minimum.' },
+      { id: 'AwsSolutions-CFR4', reason: 'The default CloudFront certificate cannot enforce a TLS minimum; a custom domain certificate will.' },
+    ], true);
+    NagSuppressions.addResourceSuppressions(bffRole, [
+      { id: 'AwsSolutions-IAM5', reason: "Log stream names are not known in advance; access is limited to the function's own log group." },
+    ], true);
+    NagSuppressions.addResourceSuppressions(this.uiDeployRole, [
+      { id: 'AwsSolutions-IAM5', reason: 'The pipeline must write any file in the one UI bucket; the bucket and distribution are named exactly.' },
+    ], true);
+  }
+}
