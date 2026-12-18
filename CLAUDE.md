@@ -9,7 +9,8 @@ feature/<issue#>  ->  develop  ->  main
 ```
 - Work on a branch `feature/<issue#>` cut from `develop`, merged by pull request titled `#<issue#> - Short description`.
   The step-by-step process is [docs/DEVELOPER_PROTOCOL.md](docs/DEVELOPER_PROTOCOL.md).
-- `develop` is the integration branch. Merging to it **deploys to AWS automatically**, so only the owner merges.
+- `develop` is the integration branch. Merging to it **deploys to AWS automatically**. The owner merges, except that
+  with `AUTO_APPROVE=true` an agent merges its own green PR (see the protocol's Approval mode).
 - `main` is for releases only (owner merges `develop` into `main`).
 - Never commit directly to `develop` or `main`, and never merge a feature branch straight to `main`.
 
