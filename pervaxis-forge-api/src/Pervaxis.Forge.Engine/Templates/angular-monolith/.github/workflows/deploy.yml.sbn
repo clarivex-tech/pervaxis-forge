@@ -1,0 +1,121 @@
+name: Deploy to AWS
+
+# Merging to main publishes this UI to the S3 bucket and CloudFront distribution that Press Infra created for the domain.
+# No AWS keys are stored: the run assumes the role "{{ model.manifest.vertical_slug }}-<environment>-ui-deploy" with GitHub OIDC.
+# Forge sets these on the repository when it creates it:
+#   variable MAIN_ENVIRONMENT                 the GitHub environment (and Press Infra environment) main deploys to
+#   environment variables AWS_ACCOUNT_ID and AWS_REGION, in that GitHub environment
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-aws
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  NODE_VERSION: '20.x'
+  DOMAIN: {{ model.manifest.vertical_slug }}
+  BUILD_OUTPUT: dist/{{ model.manifest.service_name }}/browser
+
+jobs:
+  settings:
+    name: Check deployment settings
+    runs-on: ubuntu-latest
+    steps:
+      - name: MAIN_ENVIRONMENT must be set
+        env:
+          MAIN_ENVIRONMENT: ${{ vars.MAIN_ENVIRONMENT }}
+        run: |
+          if [ -z "$MAIN_ENVIRONMENT" ]; then
+            echo "::error::The repository variable MAIN_ENVIRONMENT is not set. Set it to dev, stage or prod (the Press Infra environment this repository deploys to)."
+            exit 1
+          fi
+
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      # A generated print has no package-lock.json until the first install is committed.
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+
+      - run: npm run domains:prepare
+      - run: npm run test:architecture
+      - run: npm run lint
+      - run: npm test -- --watch=false --browsers=ChromeHeadless
+      - run: npm run build:prod
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: ui-build
+          path: ${{ env.BUILD_OUTPUT }}
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    name: Deploy to S3 and CloudFront
+    needs: [settings, build]
+    runs-on: ubuntu-latest
+    environment: ${{ vars.MAIN_ENVIRONMENT }}
+    env:
+      DEPLOY_ENVIRONMENT: ${{ vars.MAIN_ENVIRONMENT }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: ui-build
+          path: site
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/${{ env.DOMAIN }}-${{ env.DEPLOY_ENVIRONMENT }}-ui-deploy
+          aws-region: ${{ vars.AWS_REGION }}
+
+      # One build serves every environment: the addresses and Cognito settings are written at deploy time.
+      - name: Write the app settings
+        run: |
+          base="/pervaxis/${DOMAIN}/${DEPLOY_ENVIRONMENT}"
+          get() { aws ssm get-parameter --name "$base/$1" --query Parameter.Value --output text; }
+          ui_url=$(get hosting/ui-url)
+          bff_url=$(get hosting/bff-url)
+          config=site/assets/app-config.json
+          # Without a committed app-config.json the example file gives the other settings (scopes, claims, tenancy).
+          [ -f "$config" ] || cp site/assets/app-config.example.json "$config" 2>/dev/null || echo '{}' > "$config"
+          jq --arg api "${bff_url%/}/api" \
+             --arg domain "$(get cognito/domain)" \
+             --arg issuer "https://cognito-idp.${AWS_REGION}.amazonaws.com/$(get cognito/user-pool-id)" \
+             --arg client "$(get cognito/ui-client-id)" \
+             --arg redirect "${ui_url}/auth/callback" \
+             --arg logout "${ui_url}/login" \
+             '.apiUrl = $api | .auth.cognitoDomain = $domain | .auth.issuer = $issuer | .auth.clientId = $client | .auth.redirectUri = $redirect | .auth.postLogoutRedirectUri = $logout' \
+             "$config" > "$config.new"
+          mv "$config.new" "$config"
+
+      - name: Publish the files
+        run: |
+          base="/pervaxis/${DOMAIN}/${DEPLOY_ENVIRONMENT}/hosting"
+          bucket=$(aws ssm get-parameter --name "$base/ui-bucket" --query Parameter.Value --output text)
+          distribution=$(aws ssm get-parameter --name "$base/ui-distribution-id" --query Parameter.Value --output text)
+
+          # Files with a hash in the name never change, so browsers may keep them. The entry page and the settings must not be cached.
+          aws s3 sync site "s3://${bucket}" --delete --exclude index.html --exclude assets/app-config.json \
+            --cache-control "public,max-age=31536000,immutable"
+          aws s3 cp site/index.html "s3://${bucket}/index.html" --cache-control "no-cache"
+          aws s3 cp site/assets/app-config.json "s3://${bucket}/assets/app-config.json" --cache-control "no-cache"
+
+          aws cloudfront create-invalidation --distribution-id "$distribution" --paths "/index.html" "/assets/app-config.json" --query Invalidation.Id --output text
+          echo "UI address: $(aws ssm get-parameter --name "$base/ui-url" --query Parameter.Value --output text)" >> "$GITHUB_STEP_SUMMARY"

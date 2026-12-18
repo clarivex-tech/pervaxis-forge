@@ -12,6 +12,7 @@
   <ItemGroup>
     <PackageVersion Include="Swashbuckle.AspNetCore" Version="7.3.2" />
     <PackageVersion Include="AWSSDK.SecretsManager" Version="4.0.5.1" />
+    <PackageVersion Include="Amazon.Lambda.AspNetCoreServer.Hosting" Version="2.2.1" />
 {{- if model.manifest.tenant_ready }}
     <PackageVersion Include="AWSSDK.CognitoIdentityProvider" Version="4.0.106.6" />
 {{- end }}

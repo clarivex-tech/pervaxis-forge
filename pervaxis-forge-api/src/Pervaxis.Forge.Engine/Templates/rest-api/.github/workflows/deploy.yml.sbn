@@ -1,0 +1,98 @@
+name: Deploy to AWS
+
+# Merging to main publishes this BFF to the AWS Lambda that Press Infra created for the domain.
+# No AWS keys are stored: the run assumes the role "{{ model.manifest.vertical_slug }}-<environment>-bff-deploy" with GitHub OIDC.
+# Forge sets these on the repository when it creates it:
+#   variable MAIN_ENVIRONMENT                 the GitHub environment (and Press Infra environment) main deploys to
+#   environment variables AWS_ACCOUNT_ID and AWS_REGION, in that GitHub environment
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-aws
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOMAIN: {{ model.manifest.vertical_slug }}
+  PROJECT: src/{{ model.names.namespace }}/{{ model.names.project_file }}
+  # The Lambda handler of an ASP.NET Core app is its assembly name.
+  HANDLER: {{ model.names.namespace }}
+
+jobs:
+  settings:
+    name: Check deployment settings
+    runs-on: ubuntu-latest
+    steps:
+      - name: MAIN_ENVIRONMENT must be set
+        env:
+          MAIN_ENVIRONMENT: ${{ vars.MAIN_ENVIRONMENT }}
+        run: |
+          if [ -z "$MAIN_ENVIRONMENT" ]; then
+            echo "::error::The repository variable MAIN_ENVIRONMENT is not set. Set it to dev, stage or prod (the Press Infra environment this repository deploys to)."
+            exit 1
+          fi
+
+  build-test:
+    name: Build and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+
+      - run: dotnet restore {{ model.names.solution_file }}
+      - run: dotnet build {{ model.names.solution_file }} --no-restore --configuration Release
+      - run: dotnet test {{ model.names.solution_file }} --no-build --configuration Release --filter "Category!=Integration"
+
+  deploy:
+    name: Deploy to Lambda
+    needs: [settings, build-test]
+    runs-on: ubuntu-latest
+    environment: ${{ vars.MAIN_ENVIRONMENT }}
+    env:
+      DEPLOY_ENVIRONMENT: ${{ vars.MAIN_ENVIRONMENT }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+
+      # The Lambda runs on arm64. A framework-dependent publish uses the .NET runtime that Lambda provides.
+      - name: Publish
+        run: |
+          dotnet publish "$PROJECT" --configuration Release --runtime linux-arm64 --self-contained false --output publish
+          (cd publish && zip -qr ../bff.zip .)
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/${{ env.DOMAIN }}-${{ env.DEPLOY_ENVIRONMENT }}-bff-deploy
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Update the function
+        run: |
+          base="/pervaxis/${DOMAIN}/${DEPLOY_ENVIRONMENT}/hosting"
+          get() { aws ssm get-parameter --name "$base/$1" --query Parameter.Value --output text; }
+          function_name=$(get bff-function-name)
+          ui_url=$(get ui-url)
+
+          aws lambda update-function-code --function-name "$function_name" --zip-file fileb://bff.zip --query FunctionArn --output text
+          aws lambda wait function-updated --function-name "$function_name"
+
+          # The browser may call the BFF only from the hosted UI address.
+          aws lambda update-function-configuration --function-name "$function_name" --handler "$HANDLER" \
+            --environment "Variables={ASPNETCORE_ENVIRONMENT=Production,Forge__Cors__AllowedOrigins__0=${ui_url}}" \
+            --query FunctionArn --output text
+          aws lambda wait function-updated --function-name "$function_name"
+
+          echo "BFF address: $(get bff-url)" >> "$GITHUB_STEP_SUMMARY"

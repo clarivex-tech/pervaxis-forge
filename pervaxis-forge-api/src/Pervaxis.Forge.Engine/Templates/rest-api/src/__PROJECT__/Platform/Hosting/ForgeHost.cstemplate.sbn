@@ -45,6 +45,7 @@ using {{ module.package_name }};
 using {{ module.package_name }}.Extensions;
 {{- end }}{{ end }}
 using Amazon.Extensions.NETCore.Setup;
+using Amazon.Lambda.AspNetCoreServer.Hosting;
 using Amazon.SecretsManager;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
@@ -76,6 +77,10 @@ public static class ForgeHost
     public static async Task RunAsync(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
+
+        // Runs the same app on AWS Lambda behind a Function URL (Press Infra hosting). Outside Lambda this does nothing,
+        // so local runs and the Docker image start as before.
+        builder.Services.AddAWSLambdaHosting(LambdaEventSource.HttpApi);
 
         // -- Structured Logging (Serilog + CloudWatch) ------------------------------------------
 {{ if model.manifest.observability == null || model.manifest.observability.serilog_enabled }}
