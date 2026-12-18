@@ -68,7 +68,7 @@ internal static class CapabilityRegistry
         rest_api_capabilities = new object[]
         {
             new { id = "multi-tenancy", status = "live", note = "Shared PostgreSQL schema and tenant claim guard." },
-            new { id = "tenant-admin-api", status = "live", note = "Platform administration endpoints." },
+            new { id = "tenant-admin-api", status = "live", authorization = RestPrintCapabilities.PlatformAdminPolicy, note = "Tenant management, tenant users, platform roles and company links. All controllers require the PlatformAdmin policy; API keys and ordinary signed-in users cannot call them." },
             new { id = "cognito-auth", status = "live", note = "Cognito access tokens and allowed clients." },
             new { id = "cognito-user-provisioning", status = "conditional", note = "Requires provisioning to be enabled." },
             new { id = "authorization-policies", status = "live", default_groups = RestPrintCapabilities.DefaultGroups.Select(mapping => new { policy = mapping.Policy, group = mapping.Group }).ToArray() },

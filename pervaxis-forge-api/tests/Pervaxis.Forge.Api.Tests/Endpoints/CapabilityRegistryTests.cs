@@ -30,6 +30,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Moq;
+using Pervaxis.Forge.Engine.Capabilities;
 using Pervaxis.Forge.Engine.Generation;
 using Pervaxis.Forge.Engine.Manifest;
 using Pervaxis.Forge.Engine.Modules;
@@ -113,7 +114,12 @@ public sealed class CapabilityRegistryTests
             .Select(item => (Policy: item.GetProperty("policy").GetString()!, Group: item.GetProperty("group").GetString()!))
             .ToArray();
         groups.Should().BeEquivalentTo(new[] { ("AdminOnly", "Admin"), ("PlatformAdmin", "PlatformAdmin") });
-        await AssertGeneratedPrintMatchesRegistry(ownership!, groups);
+
+        var tenantAdminApi = rest.Single(item => item.GetProperty("id").GetString() == "tenant-admin-api");
+        var tenantAdminApiPolicy = tenantAdminApi.GetProperty("authorization").GetString();
+        tenantAdminApiPolicy.Should().Be(RestPrintCapabilities.PlatformAdminPolicy);
+
+        await AssertGeneratedPrintMatchesRegistry(ownership!, groups, tenantAdminApiPolicy!);
 
         var existing = await client.GetFromJsonAsync<JsonElement>("/api/v1/capabilities");
         existing.TryGetProperty("uiTargets", out _).Should().BeTrue();
@@ -132,7 +138,7 @@ public sealed class CapabilityRegistryTests
     private static void AssertRegistryMatchesCatalog(IEnumerable<string?> registry, IEnumerable<string> catalog) =>
         registry.Should().BeEquivalentTo(catalog);
 
-    private static async Task AssertGeneratedPrintMatchesRegistry(string ownership, (string Policy, string Group)[] groups)
+    private static async Task AssertGeneratedPrintMatchesRegistry(string ownership, (string Policy, string Group)[] groups, string tenantAdminApiPolicy)
     {
         var manifest = new ForgeManifest
         {
@@ -185,6 +191,7 @@ public sealed class CapabilityRegistryTests
                     public void GeneratedDefaultsMatchRegistry()
                     {
                         Assert.Equal({{JsonSerializer.Serialize(ownership)}}, WorkspaceTask.Ownership);
+                        Assert.Equal({{JsonSerializer.Serialize(tenantAdminApiPolicy)}}, AuthorizationPolicyExtensions.PlatformAdminPolicy);
                         var settings = new ForgeAuthorizationOptions();
                         var options = new AuthorizationOptions();
                         options.AddForgePolicies(settings, "Cognito");
