@@ -28,7 +28,7 @@ internal static class GenerationEndpoints
     {
         var group = app.MapGroup("/api/v1/generate")
             .WithTags("Generation")
-            .AllowAnonymous();
+            .RequireAuthorization();
 
         app.MapGet("/api/v1/capabilities", GetCapabilities)
             .WithName("GetCapabilities")

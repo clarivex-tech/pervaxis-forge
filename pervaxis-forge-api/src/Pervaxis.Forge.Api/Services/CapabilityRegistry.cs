@@ -130,7 +130,7 @@ internal static class CapabilityRegistry
                 new { path = "/api/v1/verticals/*", use = "Vertical enrollment and operations." },
                 new { path = "GET /api/v1/capability-registry", use = "This versioned registry." }
             },
-            auth_note = "API-key or bearer; generation endpoints are AllowAnonymous in code.",
+            auth_note = "API-key or bearer; all endpoints require authentication.",
             contract_file = "pervaxis-forge-api/contract/openapi.json",
             manifest_fields_ignored = new[] { "most Database fields", "Auth.mtls", "Observability.prometheus", "Utilities.*", "BackgroundJobs.provider" }
         },
