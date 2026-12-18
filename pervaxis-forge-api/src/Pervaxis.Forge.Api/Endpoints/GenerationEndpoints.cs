@@ -35,6 +35,11 @@ internal static class GenerationEndpoints
             .WithSummary("Get Forge UI and backend generation capabilities")
             .Produces<CapabilitiesResponse>();
 
+        app.MapGet("/api/v1/capability-registry", () => Results.Ok(CapabilityRegistry.Get()))
+            .WithName("GetCapabilityRegistry")
+            .WithSummary("Get the versioned Forge capability registry")
+            .Produces<object>();
+
         group.MapPost("/", GenerateSingle)
             .WithName("GenerateService")
             .WithSummary("Generate a single service within an enrolled vertical")

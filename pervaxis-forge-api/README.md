@@ -88,6 +88,16 @@ Or in `appsettings.json`:
 
 ---
 
+## Capability registry
+
+`GET /api/v1/capability-registry` returns the versioned, machine-readable Forge capability registry as JSON.
+It uses the API's normal authorization policy. `meta.schema_version` identifies the response shape;
+the review metadata describes the code revision used for the curated entries. Statuses are based on code
+review, not a guarantee that every generated print has been built or deployed. Unverified areas are listed
+in the response. The existing `/api/v1/capabilities` response remains unchanged.
+
+---
+
 ## EF Migrations
 
 ```bash

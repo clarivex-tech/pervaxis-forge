@@ -353,3 +353,5 @@ static async Task ApplyPendingMigrationsAsync(IServiceProvider services)
     var db = scope.ServiceProvider.GetRequiredService<ForgeDbContext>();
     await db.Database.MigrateAsync();
 }
+
+public partial class Program;
