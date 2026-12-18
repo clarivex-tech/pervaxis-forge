@@ -31,6 +31,7 @@ using Pervaxis.Forge.Engine.Generation;
 using Pervaxis.Forge.Engine.Manifest;
 using Pervaxis.Forge.Engine.Modules;
 using Xunit;
+using Xunit.Sdk;
 
 namespace Pervaxis.Forge.Api.Tests.Endpoints;
 
@@ -95,13 +96,25 @@ public sealed class CapabilityRegistryTests
                 .Should().ThrowAsync<InvalidOperationException>().WithMessage("*Unsupported service type*");
         }
         var genesis = registry.GetProperty("genesis_modules").EnumerateArray()
-            .Select(item => item.GetProperty("id").GetString());
-        genesis.Should().BeEquivalentTo(GenesisModules.GetAll().Select(module => module.Id));
-        var canvas = registry.GetProperty("canvas_modules").EnumerateArray().Select(item => item.GetString());
-        canvas.Should().BeEquivalentTo(CanvasModules.GetAll().Select(module => module.Id));
+            .Select(item => item.GetProperty("id").GetString()).ToArray();
+        AssertRegistryMatchesCatalog(genesis, GenesisModules.GetAll().Select(module => module.Id));
+        var canvas = registry.GetProperty("canvas_modules").EnumerateArray().Select(item => item.GetString()).ToArray();
+        AssertRegistryMatchesCatalog(canvas, CanvasModules.GetAll().Select(module => module.Id));
 
         var existing = await client.GetFromJsonAsync<JsonElement>("/api/v1/capabilities");
         existing.TryGetProperty("uiTargets", out _).Should().BeTrue();
         existing.TryGetProperty("meta", out _).Should().BeFalse();
     }
+
+    [Fact]
+    public void RegistryCatalogCheck_FailsForNewModuleWithoutEntry()
+    {
+        Action check = () => AssertRegistryMatchesCatalog(["existing"], ["existing", "new-module"]);
+
+        check.Should().Throw<XunitException>().WithMessage("*new-module*");
+        AssertRegistryMatchesCatalog(["existing", "new-module"], ["existing", "new-module"]);
+    }
+
+    private static void AssertRegistryMatchesCatalog(IEnumerable<string?> registry, IEnumerable<string> catalog) =>
+        registry.Should().BeEquivalentTo(catalog);
 }

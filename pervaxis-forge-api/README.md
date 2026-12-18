@@ -96,6 +96,9 @@ the review metadata describes the code revision used for the curated entries. St
 review, not a guarantee that every generated print has been built or deployed. Unverified areas are listed
 in the response. The existing `/api/v1/capabilities` response remains unchanged.
 
+When adding a Genesis or Canvas module, add its registry entry too. The blocking API tests compare the
+registry with both Engine module catalogs and fail if an entry is missing.
+
 ---
 
 ## EF Migrations

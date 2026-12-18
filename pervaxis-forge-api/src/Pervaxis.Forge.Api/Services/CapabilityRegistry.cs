@@ -103,7 +103,11 @@ internal static class CapabilityRegistry
             wired = module.Id is "odata" or "sanitization" or "entitlements" or "frappe"
         }).ToArray(),
         genesis_note = "Package and configuration are generated; consumer code is generally not generated.",
-        canvas_modules = CanvasModules.GetAll().Select(module => module.Id).ToArray(),
+        canvas_modules = new[]
+        {
+            "workspace", "shell", "layout", "navigation", "auth", "settings", "profile",
+            "dashboard", "notifications", "search", "reports", "analytics", "admin", "support"
+        },
         infrastructure = new
         {
             press_infra = new { status = "partially-built", location = "pervaxis-forge-infra", one_account_per = "domain+environment", built = new[] { "HostingStack", "IdentityStack", "ChatStack" }, not_built = new[] { "foundation/budget", "network/VPC", "RDS data stack", "bedrock knowledge base", "frappe secret", "observability", "ecs networking", "offboarding" }, runs_via = "GitHub Actions workflow started by the Forge API" },
