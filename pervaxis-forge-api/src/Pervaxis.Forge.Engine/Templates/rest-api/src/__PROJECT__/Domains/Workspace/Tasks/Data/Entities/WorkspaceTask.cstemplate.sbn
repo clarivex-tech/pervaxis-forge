@@ -24,6 +24,8 @@ namespace Pervaxis.Forge.Reference.Domains.Workspace.Tasks.Data.Entities;
 /// <summary>Private task data owned by an immutable tenant and human subject.</summary>
 public sealed class WorkspaceTask : TenantEntity<Guid>
 {
+    public const string Ownership = "{{ model.workspace_task_ownership }}";
+
     private WorkspaceTask() { }
     internal WorkspaceTask(string ownerSubject, string title, string? description, bool isCompleted, DateTime now)
     {

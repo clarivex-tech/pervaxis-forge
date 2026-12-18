@@ -1,4 +1,23 @@
+/*
+ ************************************************************************
+ * Copyright (C) 2026 Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+
 using System.Text.Json.Serialization;
+using Pervaxis.Forge.Engine.Capabilities;
 
 namespace Pervaxis.Forge.Engine.Manifest;
 
@@ -15,7 +34,7 @@ public sealed record CognitoConfig
     public IReadOnlyList<string> ClientIds { get; init; } = [];
 
     /// <summary>The Cognito group allowed to use the built-in AdminOnly policy.</summary>
-    public string AdminGroup { get; init; } = "Admin";
+    public string AdminGroup { get; init; } = RestPrintCapabilities.AdminGroup;
 
     /// <summary>When true the service accepts API keys as well as bearer tokens (scheme Both).</summary>
     public bool AllowApiKey { get; init; }

@@ -29,19 +29,19 @@ namespace {{ model.names.namespace }}.Platform.Infrastructure.Extensions;
 public static class AuthorizationPolicyExtensions
 {
     /// <summary>The built-in policy that requires the configured admin group.</summary>
-    public const string AdminOnlyPolicy = "AdminOnly";
+    public const string AdminOnlyPolicy = "{{ model.admin_only_policy }}";
 
     /// <summary>
     /// The built-in policy that requires the configured platform admin group. It guards tenant management,
     /// which works across tenants. API keys carry no groups, so they never satisfy it.
     /// </summary>
-    public const string PlatformAdminPolicy = "PlatformAdmin";
+    public const string PlatformAdminPolicy = "{{ model.platform_admin_policy }}";
 
     /// <summary>Reserved bearer-user policy for the current caller's application context.</summary>
     public const string SelfProfilePolicy = "SelfProfile";
 
-    private const string DefaultAdminGroup = "Admin";
-    private const string DefaultPlatformAdminGroup = "PlatformAdmin";
+    private const string DefaultAdminGroup = "{{ model.admin_group }}";
+    private const string DefaultPlatformAdminGroup = "{{ model.platform_admin_group }}";
     private const string CognitoGroupClaim = "cognito:groups";
     private const string DefaultGroupClaim = "groups";
 
