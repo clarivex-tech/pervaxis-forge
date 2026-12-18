@@ -66,6 +66,7 @@ function Join-Arguments([string[]]$List) {
 	($List | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -join ' '
 }
 
+# Callers wrap the result in @() because PowerShell unwraps a one-item array into a string, and splatting a string passes one character.
 function Expand-ToolArgs($Template, [string]$Prompt) {
 	@($Template | ForEach-Object { $_.Replace('{PROMPT}', $Prompt) })
 }
@@ -139,12 +140,12 @@ for ($n = 0; $n -lt $MaxTickets; $n++) {
 	$prompt = New-Prompt $number
 	$exitInfo = ''
 	if ($interactive) {
-		$toolArgs = Expand-ToolArgs $toolCfg.interactive $prompt
+		$toolArgs = @(Expand-ToolArgs $toolCfg.interactive $prompt)
 		& $exe.Source @toolArgs
 		$exitInfo = "exit code $LASTEXITCODE"
 	}
 	else {
-		$toolArgs = Expand-ToolArgs $toolCfg.headless $prompt
+		$toolArgs = @(Expand-ToolArgs $toolCfg.headless $prompt)
 		$log = Join-Path $logDir "$stamp-issue-$number.log"
 		$errLog = Join-Path $logDir "$stamp-issue-$number.err.log"
 		$emptyInput = Join-Path $loopDir 'empty-input.txt'
