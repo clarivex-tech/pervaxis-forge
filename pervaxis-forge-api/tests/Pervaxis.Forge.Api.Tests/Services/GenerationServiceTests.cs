@@ -383,6 +383,138 @@ public sealed class GenerationServiceTests
         manifest.InitialTenantId.Should().Be(request.InitialTenantId);
     }
 
+    [Fact]
+    public async Task QuickStartAsync_GeneratesBothPrints_AndRecordsRepositories()
+    {
+        await using var fixture = await TestDb.CreateAsync();
+        fixture.SeedVertical("clarivolt", Guid.Parse("11111111-1111-1111-1111-111111111111"));
+
+        var verticalService = new Mock<IVerticalService>();
+        verticalService.Setup(v => v.GetAsync("clarivolt", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateVerticalResponse());
+
+        var repositories = new Mock<IPrintRepositoryService>(MockBehavior.Strict);
+        repositories.Setup(s => s.PublishAsync("clarivolt-bff", It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PrintRepository("clarivolt-bff", "https://github.com/clarivex-studio/clarivolt-bff", "develop", ["main", "develop"], PrintRepositoryService.ProtectionNotAvailable, []));
+        repositories.Setup(s => s.PublishAsync("clarivolt-ui", It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PrintRepository("clarivolt-ui", "https://github.com/clarivex-studio/clarivolt-ui", "develop", ["main", "develop"], PrintRepositoryService.ProtectionNotAvailable, []));
+
+        var service = new GenerationService(fixture.Db, verticalService.Object, new PrintGenerator(), repositories.Object);
+
+        var result = await service.QuickStartAsync("clarivolt", CreateQuickStartRequest(), "api-user");
+
+        result.VerticalSlug.Should().Be("clarivolt");
+        result.Bff.RepositoryUrl.Should().Be("https://github.com/clarivex-studio/clarivolt-bff");
+        result.Bff.WasAlreadyGenerated.Should().BeFalse();
+        result.Ui.RepositoryUrl.Should().Be("https://github.com/clarivex-studio/clarivolt-ui");
+        result.Ui.WasAlreadyGenerated.Should().BeFalse();
+
+        var saved = await fixture.Db.GeneratedServices.ToListAsync();
+        saved.Should().HaveCount(2);
+        saved.Should().Contain(s => s.ServiceName == "clarivolt-bff-service" && s.RepositoryUrl == "https://github.com/clarivex-studio/clarivolt-bff");
+        saved.Should().Contain(s => s.ServiceName == "clarivolt-ui" && s.RepositoryUrl == "https://github.com/clarivex-studio/clarivolt-ui");
+    }
+
+    [Fact]
+    public async Task QuickStartAsync_WhenBothAlreadyPushed_ReturnsStoredData_WithoutCallingGitHub()
+    {
+        await using var fixture = await TestDb.CreateAsync();
+        var verticalId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+        fixture.SeedVertical("clarivolt", verticalId);
+        fixture.SeedGeneratedServiceWithRepo(verticalId, "clarivolt-bff-service", "https://github.com/clarivex-studio/clarivolt-bff");
+        fixture.SeedGeneratedServiceWithRepo(verticalId, "clarivolt-ui", "https://github.com/clarivex-studio/clarivolt-ui");
+
+        var verticalService = new Mock<IVerticalService>();
+        verticalService.Setup(v => v.GetAsync("clarivolt", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateVerticalResponse(verticalId));
+
+        var repositories = new Mock<IPrintRepositoryService>(MockBehavior.Strict);
+
+        var service = new GenerationService(fixture.Db, verticalService.Object, new PrintGenerator(), repositories.Object);
+
+        var result = await service.QuickStartAsync("clarivolt", CreateQuickStartRequest(), "api-user");
+
+        result.Bff.RepositoryUrl.Should().Be("https://github.com/clarivex-studio/clarivolt-bff");
+        result.Bff.WasAlreadyGenerated.Should().BeTrue();
+        result.Ui.RepositoryUrl.Should().Be("https://github.com/clarivex-studio/clarivolt-ui");
+        result.Ui.WasAlreadyGenerated.Should().BeTrue();
+        repositories.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task QuickStartAsync_WhenOnlyBffAlreadyPushed_GeneratesUiOnly()
+    {
+        await using var fixture = await TestDb.CreateAsync();
+        var verticalId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+        fixture.SeedVertical("clarivolt", verticalId);
+        fixture.SeedGeneratedServiceWithRepo(verticalId, "clarivolt-bff-service", "https://github.com/clarivex-studio/clarivolt-bff");
+
+        var verticalService = new Mock<IVerticalService>();
+        verticalService.Setup(v => v.GetAsync("clarivolt", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateVerticalResponse(verticalId));
+
+        var repositories = new Mock<IPrintRepositoryService>(MockBehavior.Strict);
+        repositories.Setup(s => s.PublishAsync("clarivolt-ui", It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PrintRepository("clarivolt-ui", "https://github.com/clarivex-studio/clarivolt-ui", "develop", ["main", "develop"], PrintRepositoryService.ProtectionApplied, []));
+
+        var service = new GenerationService(fixture.Db, verticalService.Object, new PrintGenerator(), repositories.Object);
+
+        var result = await service.QuickStartAsync("clarivolt", CreateQuickStartRequest(), "api-user");
+
+        result.Bff.WasAlreadyGenerated.Should().BeTrue();
+        result.Ui.WasAlreadyGenerated.Should().BeFalse();
+        result.Ui.RepositoryUrl.Should().Be("https://github.com/clarivex-studio/clarivolt-ui");
+    }
+
+    [Fact]
+    public async Task QuickStartAsync_WhenVerticalNotFound_ThrowsKeyNotFoundException()
+    {
+        await using var fixture = await TestDb.CreateAsync();
+        var verticalService = new Mock<IVerticalService>();
+        verticalService.Setup(v => v.GetAsync("unknown", It.IsAny<CancellationToken>()))
+            .ReturnsAsync((VerticalResponse?)null);
+
+        var service = new GenerationService(fixture.Db, verticalService.Object, new PrintGenerator(), Mock.Of<IPrintRepositoryService>());
+
+        await service.Invoking(s => s.QuickStartAsync("unknown", CreateQuickStartRequest(), "api-user"))
+            .Should().ThrowAsync<KeyNotFoundException>();
+    }
+
+    [Fact]
+    public async Task QuickStartAsync_WhenGitHubPushFails_ThrowsAndDoesNotRecordService()
+    {
+        await using var fixture = await TestDb.CreateAsync();
+        fixture.SeedVertical("clarivolt", Guid.Parse("11111111-1111-1111-1111-111111111111"));
+
+        var verticalService = new Mock<IVerticalService>();
+        verticalService.Setup(v => v.GetAsync("clarivolt", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateVerticalResponse());
+
+        var repositories = new Mock<IPrintRepositoryService>();
+        repositories.Setup(s => s.PublishAsync("clarivolt-bff", It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new PrintRepositoryException("Repository clarivex-studio/clarivolt-bff already exists."));
+
+        var service = new GenerationService(fixture.Db, verticalService.Object, new PrintGenerator(), repositories.Object);
+
+        await service.Invoking(s => s.QuickStartAsync("clarivolt", CreateQuickStartRequest(), "api-user"))
+            .Should().ThrowAsync<PrintRepositoryException>();
+
+        (await fixture.Db.GeneratedServices.AnyAsync()).Should().BeFalse("a failed push must not leave a print record");
+    }
+
+    private static QuickStartRequest CreateQuickStartRequest() => new()
+    {
+        Cognito = new CognitoConfig
+        {
+            UserPoolId = "us-east-1_ExampleXYZ",
+            ClientIds = ["exampleclient123456789"],
+            AdminGroup = "PlatformAdmins"
+        },
+        InitialTenantId = Guid.Parse("3f2b8c1e-6a4d-4e2f-9b1a-7c5d8e9f0a1b"),
+        DatabaseSchema = "clarivolt",
+        CognitoDomain = "https://clarivolt.auth.us-east-1.amazoncognito.com"
+    };
+
     private static GenerationService CreateService(ForgeDbContext db) =>
         new(db, CreateVerticalService(), new PrintGenerator(), Mock.Of<IPrintRepositoryService>());
 
@@ -390,21 +522,23 @@ public sealed class GenerationServiceTests
     {
         var verticalService = new Mock<IVerticalService>();
         verticalService.Setup(v => v.GetAsync("clarivolt", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new VerticalResponse
-            {
-                Id = Guid.Parse("11111111-1111-1111-1111-111111111111"),
-                Slug = "clarivolt",
-                DisplayName = "Clarivolt",
-                CloudProvider = "AWS",
-                SourceControl = "GitHub",
-                GitHubOrg = "clarivex-tech",
-                Environments = ["test"],
-                EnrolledAt = DateTimeOffset.UtcNow,
-                ComponentPrefix = "clv"
-            });
+            .ReturnsAsync(CreateVerticalResponse());
 
         return verticalService.Object;
     }
+
+    private static VerticalResponse CreateVerticalResponse(Guid? id = null) => new()
+    {
+        Id = id ?? Guid.Parse("11111111-1111-1111-1111-111111111111"),
+        Slug = "clarivolt",
+        DisplayName = "Clarivolt",
+        CloudProvider = "AWS",
+        SourceControl = "GitHub",
+        GitHubOrg = "clarivex-tech",
+        Environments = ["test"],
+        EnrolledAt = DateTimeOffset.UtcNow,
+        ComponentPrefix = "clv"
+    };
 
     private static GenerationRequest CreateRequest(string verticalSlug, string name) => new()
     {
@@ -495,6 +629,44 @@ public sealed class GenerationServiceTests
 
             Db.SaveChanges();
             return Guid.Parse("22222222-2222-2222-2222-222222222222");
+        }
+
+        public void SeedVertical(string slug, Guid verticalId)
+        {
+            Db.Verticals.Add(new Vertical
+            {
+                Id = verticalId,
+                Slug = slug,
+                DisplayName = "Clarivolt",
+                OwnerTeam = "Platform",
+                OwnerEmail = "team@clarivex.tech",
+                ComponentPrefix = "clv",
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            });
+            Db.SaveChanges();
+        }
+
+        public void SeedGeneratedServiceWithRepo(Guid verticalId, string serviceName, string repositoryUrl)
+        {
+            Db.GeneratedServices.Add(new GeneratedService
+            {
+                Id = Guid.NewGuid(),
+                VerticalId = verticalId,
+                ServiceName = serviceName,
+                ServiceType = "RestApi",
+                ManifestJson = System.Text.Json.JsonDocument.Parse("{}"),
+                CloudProvider = "AWS",
+                GeneratedAt = DateTimeOffset.UtcNow,
+                GeneratedBy = "forge-api",
+                RepositoryName = serviceName,
+                RepositoryUrl = repositoryUrl,
+                DefaultBranch = "develop",
+                BranchProtection = "not-available",
+                PushedAt = DateTimeOffset.UtcNow
+            });
+            Db.SaveChanges();
         }
 
         public async ValueTask DisposeAsync()
