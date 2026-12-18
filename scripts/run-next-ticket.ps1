@@ -9,10 +9,10 @@
   The process is in docs/DEVELOPER_PROTOCOL.md (sections 0 and 12). Settings are in scripts/agent-loop.json.
 
 .EXAMPLE
-  .\scripts\run-next-ticket.ps1 -DryRun
-  .\scripts\run-next-ticket.ps1 -MaxTickets 5
+  .\scripts\run-next-ticket.ps1 -Tool claude -DryRun
+  .\scripts\run-next-ticket.ps1 -Tool claude -MaxTickets 5
   .\scripts\run-next-ticket.ps1 -Tool copilot
-  .\scripts\run-next-ticket.ps1 -Issue 308 -AutoApprove false
+  .\scripts\run-next-ticket.ps1 -Tool claude -Issue 308 -AutoApprove false
 #>
 param(
 	[string]$Tool,
@@ -27,14 +27,15 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'agent-board.ps1')
 
 $cfg = Get-AgentLoopConfig
-if (-not $Tool) { $Tool = $cfg.defaultTool }
+$toolNames = @($cfg.tools.PSObject.Properties.Name)
+if (-not $Tool) { throw "Pass -Tool <name> to choose the AI tool (no default, so tokens are only spent on purpose). Configured: $($toolNames -join ', ')." }
 if ($MaxTickets -le 0) { $MaxTickets = [int]$cfg.maxTickets }
 if ($TimeoutMinutes -le 0) { $TimeoutMinutes = [int]$cfg.timeoutMinutes }
 $interactive = ($AutoApprove -eq 'false')
 if ($interactive -and -not $Issue) { throw 'With -AutoApprove false, pass -Issue <number> (one interactive issue at a time).' }
 
 $toolCfg = $cfg.tools.$Tool
-if (-not $toolCfg) { throw "Unknown tool '$Tool'. Configure it under 'tools' in scripts/agent-loop.json." }
+if (-not $toolCfg) { throw "Unknown tool '$Tool'. Configured: $($toolNames -join ', ')." }
 $exe = Get-Command $toolCfg.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $exe -and -not $DryRun) { throw "'$($toolCfg.exe)' is not installed or not on PATH." }
 

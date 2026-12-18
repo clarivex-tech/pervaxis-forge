@@ -471,10 +471,10 @@ Every developer and AI coding agent must follow these principles:
 The owner moves issues to **Ready** and sets their Priority, then runs the script from the repository root:
 
 ```powershell
-.\scripts\run-next-ticket.ps1 -DryRun              # show the queue, change nothing
-.\scripts\run-next-ticket.ps1 -MaxTickets 5        # work through up to 5 Ready issues
-.\scripts\run-next-ticket.ps1 -Tool copilot        # use another AI CLI (claude, copilot, codex, gemini)
-.\scripts\run-next-ticket.ps1 -Issue 308 -AutoApprove false   # one issue, interactive, you approve the gates
+.\scripts\run-next-ticket.ps1 -Tool claude -DryRun          # show the queue, change nothing
+.\scripts\run-next-ticket.ps1 -Tool claude -MaxTickets 5    # work through up to 5 Ready issues
+.\scripts\run-next-ticket.ps1 -Tool copilot -DryRun         # -Tool is required: claude, copilot, codex or gemini
+.\scripts\run-next-ticket.ps1 -Tool claude -Issue 308 -AutoApprove false   # one issue, interactive, you approve the gates
 ```
 
 For each issue the script:
