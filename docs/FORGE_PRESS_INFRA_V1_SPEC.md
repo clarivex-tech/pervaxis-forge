@@ -441,7 +441,7 @@ runs on AWS Lambda with a short request limit, so it starts a GitHub Actions run
   print (`validate-print.py` fails if the two copies differ). No `USER_POOL_ID` setting: the invoke permission names the
   one pool, because the trigger and the function environment cannot reference each other.
 - **Login return addresses:** `dev` only, `http://localhost:<port>/auth/callback` and `/login`, one port per vertical
-  (default 4201). `stage` and `prod` have no OAuth until UI hosting exists.
+  (default 4201). The hosted UI address is also a return address in every environment (Hosting stack, issue #291).
 - **Delete protection on the user pool in `prod` only.** The pool is retained when its stack is deleted; the plan check
   treats a pool as a data resource, so replacing or removing it needs `REPLACE <domain>-<env>`.
 - Cognito built-in email sender for now (about 50 emails a day).

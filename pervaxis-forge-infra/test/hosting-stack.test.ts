@@ -1,0 +1,164 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Match, type Template } from 'aws-cdk-lib/assertions';
+import { parameterPath } from '../lib/config/naming';
+import { printRepositories } from '../lib/stacks/hosting-stack';
+import { build, ENVIRONMENTS } from './support';
+
+const hosting = (environment: 'dev' | 'stage' | 'prod' = 'dev') => {
+  const built = build(environment);
+  const found = built.templates.find((t) => t.name.endsWith('-Hosting'));
+  assert.ok(found, 'hosting stack');
+  return { template: found.template, inputs: built.inputs };
+};
+
+const roleByName = (template: Template, roleName: string) => {
+  const roles = Object.values(template.findResources('AWS::IAM::Role')) as Array<{
+    Properties: { RoleName?: string; AssumeRolePolicyDocument: { Statement: Array<Record<string, unknown>> } };
+  }>;
+  const role = roles.find((r) => r.Properties.RoleName === roleName);
+  assert.ok(role, `role ${roleName}`);
+  return role;
+};
+
+test('UI bucket: private, encrypted, HTTPS only, kept when the stack is deleted', () => {
+  const { template } = hosting();
+  template.hasResourceProperties('AWS::S3::Bucket', {
+    PublicAccessBlockConfiguration: {
+      BlockPublicAcls: true,
+      BlockPublicPolicy: true,
+      IgnorePublicAcls: true,
+      RestrictPublicBuckets: true,
+    },
+    BucketEncryption: Match.objectLike({
+      ServerSideEncryptionConfiguration: [Match.objectLike({ ServerSideEncryptionByDefault: { SSEAlgorithm: 'AES256' } })],
+    }),
+  });
+  template.hasResource('AWS::S3::Bucket', { DeletionPolicy: 'Retain', UpdateReplacePolicy: 'Retain' });
+  template.hasResourceProperties('AWS::S3::BucketPolicy', {
+    PolicyDocument: Match.objectLike({
+      Statement: Match.arrayWith([
+        Match.objectLike({ Effect: 'Deny', Condition: { Bool: { 'aws:SecureTransport': 'false' } } }),
+      ]),
+    }),
+  });
+});
+
+test('CloudFront: reads the bucket through origin access control, HTTPS only, single-page app fallback', () => {
+  const { template } = hosting();
+  template.resourceCountIs('AWS::CloudFront::OriginAccessControl', 1);
+  template.hasResourceProperties('AWS::CloudFront::Distribution', {
+    DistributionConfig: Match.objectLike({
+      DefaultRootObject: 'index.html',
+      PriceClass: 'PriceClass_100',
+      DefaultCacheBehavior: Match.objectLike({ ViewerProtocolPolicy: 'redirect-to-https' }),
+      CustomErrorResponses: [
+        Match.objectLike({ ErrorCode: 403, ResponseCode: 200, ResponsePagePath: '/index.html' }),
+        Match.objectLike({ ErrorCode: 404, ResponseCode: 200, ResponsePagePath: '/index.html' }),
+      ],
+    }),
+  });
+});
+
+test('BFF: .NET 10 on arm64, no VPC, own logs only, Function URL that allows only the UI address', () => {
+  const { template } = hosting();
+  template.hasResourceProperties('AWS::Lambda::Function', {
+    FunctionName: 'loanlytic-dev-bff',
+    Runtime: 'dotnet10',
+    Architectures: ['arm64'],
+    MemorySize: 512,
+    Timeout: 30,
+    VpcConfig: Match.absent(),
+  });
+  template.hasResourceProperties('AWS::Lambda::Url', {
+    AuthType: 'NONE',
+    Cors: Match.objectLike({ AllowOrigins: [Match.anyValue()] }),
+  });
+  const url = Object.values(template.findResources('AWS::Lambda::Url'))[0] as {
+    Properties: { Cors: { AllowOrigins: unknown[] } };
+  };
+  const origins = JSON.stringify(url.Properties.Cors.AllowOrigins);
+  assert.ok(origins.includes('https://') && origins.includes('UiDistribution') && origins.includes('DomainName'), 'the allowed origin is the CloudFront address');
+  assert.ok(!origins.includes('*'), 'no wildcard origin');
+});
+
+test('deploy roles: each trusts one repository and the GitHub environment named like the environment', () => {
+  for (const environment of ENVIRONMENTS) {
+    const { template, inputs } = hosting(environment);
+    const repositories = printRepositories(inputs);
+    for (const [name, repository] of [
+      [`loanlytic-${environment}-bff-deploy`, repositories.bff],
+      [`loanlytic-${environment}-ui-deploy`, repositories.ui],
+    ] as const) {
+      const [statement] = roleByName(template, name).Properties.AssumeRolePolicyDocument.Statement;
+      assert.equal(statement!['Action'], 'sts:AssumeRoleWithWebIdentity');
+      assert.deepEqual(statement!['Condition'], {
+        StringEquals: {
+          'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
+          'token.actions.githubusercontent.com:sub': `repo:${repository}:environment:${environment}`,
+        },
+      });
+    }
+  }
+  assert.deepEqual(printRepositories({ domain: 'loanlytic' }), {
+    bff: 'clarivex-studio/loanlytic-bff',
+    ui: 'clarivex-studio/loanlytic-ui',
+  });
+});
+
+test('deploy role permissions: the BFF role updates one function; the UI role writes one bucket and invalidates one distribution', () => {
+  const { template } = hosting();
+  const policies = Object.values(template.findResources('AWS::IAM::Policy')) as Array<{
+    Properties: { Roles: Array<{ Ref: string }>; PolicyDocument: { Statement: Array<{ Action: string | string[]; Resource: unknown }> } };
+  }>;
+  const forRole = (prefix: string) => {
+    const found = policies.filter((p) => p.Properties.Roles.some((r) => r.Ref.startsWith(prefix)));
+    assert.equal(found.length, 1, `${prefix} has one policy`);
+    return found[0]!.Properties.PolicyDocument.Statement;
+  };
+  const actionsOf = (statements: Array<{ Action: string | string[] }>) =>
+    statements.flatMap((s) => (Array.isArray(s.Action) ? s.Action : [s.Action])).sort();
+
+  assert.deepEqual(actionsOf(forRole('BffDeployRole')), [
+    'lambda:GetFunction',
+    'lambda:GetFunctionConfiguration',
+    'lambda:PublishVersion',
+    'lambda:UpdateFunctionCode',
+    'lambda:UpdateFunctionConfiguration',
+  ]);
+  assert.deepEqual(actionsOf(forRole('UiDeployRole')), [
+    'cloudfront:CreateInvalidation',
+    'cloudfront:GetInvalidation',
+    's3:DeleteObject',
+    's3:GetObject',
+    's3:ListBucket',
+    's3:PutObject',
+  ]);
+  for (const prefix of ['BffDeployRole', 'UiDeployRole']) {
+    for (const statement of forRole(prefix)) {
+      assert.notEqual(statement.Resource, '*', `${prefix} never uses a wildcard resource`);
+    }
+  }
+});
+
+test('SSM parameters: the hosting contract the pipelines and Forge read', () => {
+  const { template, inputs } = hosting();
+  for (const name of [
+    'ui-url',
+    'ui-bucket',
+    'ui-distribution-id',
+    'bff-url',
+    'bff-function-name',
+    'bff-deploy-role-arn',
+    'ui-deploy-role-arn',
+  ]) {
+    template.hasResourceProperties('AWS::SSM::Parameter', { Name: parameterPath(inputs, 'hosting', name) });
+  }
+});
+
+test('the Hosting stack has termination protection in prod only', () => {
+  for (const environment of ENVIRONMENTS) {
+    const built = build(environment);
+    assert.equal(built.stacks.hosting.terminationProtection, environment === 'prod');
+  }
+});

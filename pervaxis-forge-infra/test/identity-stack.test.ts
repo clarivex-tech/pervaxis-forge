@@ -118,30 +118,31 @@ test('hosted login prefix avoids the words Cognito reserves', () => {
   assert.throws(() => hostedLoginPrefix({ domain: 'amazonia', environment: 'dev' }), /reserves/);
 });
 
-test('login return addresses: localhost on the vertical port in dev only', () => {
+test('login return addresses: the hosted UI in every environment, localhost on the vertical port in dev only', () => {
   const dev = identity('dev').template;
   dev.hasResourceProperties('AWS::Cognito::UserPoolClient', {
     AllowedOAuthFlows: ['code'],
-    CallbackURLs: ['http://localhost:4201/auth/callback'],
-    LogoutURLs: ['http://localhost:4201/login'],
+    CallbackURLs: [Match.exact('http://localhost:4201/auth/callback'), Match.anyValue()],
+    LogoutURLs: [Match.exact('http://localhost:4201/login'), Match.anyValue()],
   });
 
   for (const environment of ['stage', 'prod'] as const) {
     const { template } = identity(environment);
     const client = Object.values(template.findResources('AWS::Cognito::UserPoolClient'))[0] as {
-      Properties: { CallbackURLs?: string[]; AllowedOAuthFlowsUserPoolClient?: boolean };
+      Properties: { CallbackURLs: unknown[]; LogoutURLs: unknown[]; AllowedOAuthFlows: string[] };
     };
-    assert.equal(client.Properties.CallbackURLs, undefined, `${environment} has no localhost return address`);
-    assert.notEqual(client.Properties.AllowedOAuthFlowsUserPoolClient, true);
+    assert.deepEqual(client.Properties.AllowedOAuthFlows, ['code']);
+    assert.equal(client.Properties.CallbackURLs.length, 1, `${environment} has only the hosted UI return address`);
+    assert.equal(client.Properties.LogoutURLs.length, 1);
+    assert.ok(!JSON.stringify(client.Properties).includes('localhost'), `${environment} has no localhost return address`);
   }
 
   const app = new App();
   const custom = buildPressInfra(app, { ...sampleInputs('dev'), localPort: 4315 });
   Template.fromStack(custom.identity).hasResourceProperties('AWS::Cognito::UserPoolClient', {
-    CallbackURLs: ['http://localhost:4315/auth/callback'],
+    CallbackURLs: [Match.exact('http://localhost:4315/auth/callback'), Match.anyValue()],
   });
 });
-
 test('deletion protection: prod only', () => {
   for (const environment of ENVIRONMENTS) {
     identity(environment).template.hasResourceProperties('AWS::Cognito::UserPool', {

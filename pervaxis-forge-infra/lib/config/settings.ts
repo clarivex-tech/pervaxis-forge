@@ -28,3 +28,15 @@ export const IDENTITY = {
   platformAdminEmail: 'platformadmin@clarivex.tech',
   passwordMinLength: 12,
 } as const;
+
+/**
+ * Hosting settings (issue #291). Sizes are the minimum; the print repos live in the GitHub organization below, named
+ * <domain>-bff and <domain>-ui, and deploy from the GitHub environment named like the Press Infra environment.
+ */
+export const HOSTING = {
+  githubOrganization: 'clarivex-studio',
+  bffMemoryMb: 512,
+  bffTimeoutSeconds: 30,
+  /** Placeholder until the print's pipeline uploads the real code and handler (issue #292). */
+  bffPlaceholderHandler: 'placeholder',
+} as const;

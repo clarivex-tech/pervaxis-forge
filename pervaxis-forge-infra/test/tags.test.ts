@@ -20,6 +20,8 @@ const TAGGABLE: Readonly<Record<string, TagFormat>> = {
   'AWS::Lambda::Function': 'list',
   'AWS::SecretsManager::Secret': 'list',
   'AWS::Cognito::UserPool': 'userPool',
+  'AWS::S3::Bucket': 'list',
+  'AWS::CloudFront::Distribution': 'list',
 };
 
 /**
@@ -35,6 +37,9 @@ const NOT_TAGGABLE: ReadonlySet<string> = new Set([
   'AWS::Cognito::UserPoolClient',
   'AWS::Cognito::UserPoolGroup',
   'Custom::PlatformAdmin',
+  'AWS::S3::BucketPolicy',
+  'AWS::CloudFront::OriginAccessControl',
+  'AWS::Lambda::Url',
 ]);
 
 /** Data resources also carry a data classification (R3.5). The user pool holds users and their tenant assignments. */
