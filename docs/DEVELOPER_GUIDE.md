@@ -223,7 +223,7 @@ Post the status comments the protocol requires and keep the board card's Status 
 
 `AUTO_APPROVE=false` keeps you in charge of every gate. `AUTO_APPROVE=true` lets the agent decide, merge into
 `develop` when green, or move the card to **Blocked** with a question for you. To work through the whole **Ready**
-column unattended, run `.\scripts\run-next-ticket.ps1` (protocol section 12).
+column unattended, run `.\scripts\run-next-ticket.ps1 -Tool claude` (protocol section 12).
 
 **Rules of thumb**
 - **Plan first, then code.** Ask for a plan and read it before the assistant edits files.

@@ -3,7 +3,6 @@
   "repo": "pervaxis-forge",
   "project": 6,
   "baseBranch": "develop",
-  "defaultTool": "claude",
   "maxTickets": 10,
   "timeoutMinutes": 90,
   "skipLabels": ["blocked", "needs-human"],
