@@ -106,7 +106,7 @@ test('deploy roles: each trusts one repository and the GitHub environment named 
   });
 });
 
-test('deploy role permissions: the BFF role updates one function; the UI role writes one bucket and invalidates one distribution', () => {
+test('deploy role permissions: the BFF role updates one function; the UI role writes one bucket and invalidates one distribution; both read only their own SSM values', () => {
   const { template } = hosting();
   const policies = Object.values(template.findResources('AWS::IAM::Policy')) as Array<{
     Properties: { Roles: Array<{ Ref: string }>; PolicyDocument: { Statement: Array<{ Action: string | string[]; Resource: unknown }> } };
@@ -125,6 +125,8 @@ test('deploy role permissions: the BFF role updates one function; the UI role wr
     'lambda:PublishVersion',
     'lambda:UpdateFunctionCode',
     'lambda:UpdateFunctionConfiguration',
+    'ssm:GetParameter',
+    'ssm:GetParameters',
   ]);
   assert.deepEqual(actionsOf(forRole('UiDeployRole')), [
     'cloudfront:CreateInvalidation',
@@ -133,6 +135,8 @@ test('deploy role permissions: the BFF role updates one function; the UI role wr
     's3:GetObject',
     's3:ListBucket',
     's3:PutObject',
+    'ssm:GetParameter',
+    'ssm:GetParameters',
   ]);
   for (const prefix of ['BffDeployRole', 'UiDeployRole']) {
     for (const statement of forRole(prefix)) {
@@ -160,5 +164,20 @@ test('the Hosting stack has termination protection in prod only', () => {
   for (const environment of ENVIRONMENTS) {
     const built = build(environment);
     assert.equal(built.stacks.hosting.terminationProtection, environment === 'prod');
+  }
+});
+
+test('deploy roles read SSM only under their own domain and environment', () => {
+  const { template, inputs } = hosting();
+  const policies = Object.values(template.findResources('AWS::IAM::Policy')) as Array<{
+    Properties: { Roles: Array<{ Ref: string }>; PolicyDocument: { Statement: Array<{ Action: string | string[]; Resource: unknown }> } };
+  }>;
+  for (const prefix of ['BffDeployRole', 'UiDeployRole']) {
+    const policy = policies.find((p) => p.Properties.Roles.some((r) => r.Ref.startsWith(prefix)))!;
+    const ssm = policy.Properties.PolicyDocument.Statement.filter((s) => JSON.stringify(s.Action).includes('ssm:'));
+    assert.equal(ssm.length, 1, `${prefix} has one SSM statement`);
+    const resource = JSON.stringify(ssm[0]!.Resource);
+    assert.ok(resource.includes(`:parameter${parameterPath(inputs, '*')}`), `${prefix} reads only ${parameterPath(inputs, '*')}`);
+    assert.ok(!JSON.stringify(ssm[0]!.Action).includes('Put'), `${prefix} cannot write SSM`);
   }
 });
