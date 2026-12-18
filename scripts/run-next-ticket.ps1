@@ -24,7 +24,10 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# agent-board.ps1 has its own -Issue parameter; dot-sourcing it resets $Issue, so keep the caller's value.
+$issueArg = $Issue
 . (Join-Path $PSScriptRoot 'agent-board.ps1')
+$Issue = $issueArg
 
 $cfg = Get-AgentLoopConfig
 $toolNames = @($cfg.tools.PSObject.Properties.Name)
