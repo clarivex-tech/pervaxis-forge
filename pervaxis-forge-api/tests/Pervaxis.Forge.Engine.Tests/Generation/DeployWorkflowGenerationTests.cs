@@ -1,0 +1,161 @@
+/*
+ ************************************************************************
+ * Copyright (C) 2026 Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+using System.IO.Compression;
+using System.Text.RegularExpressions;
+using Pervaxis.Forge.Engine.Generation;
+using Pervaxis.Forge.Engine.Manifest;
+using Xunit;
+
+namespace Pervaxis.Forge.Engine.Tests.Generation;
+
+/// <summary>
+/// Generated prints deploy to the AWS hosting that Press Infra creates (issue #292): the BFF to its Lambda, the UI to
+/// S3 and CloudFront, with GitHub OIDC and no stored AWS keys.
+/// </summary>
+public sealed class DeployWorkflowGenerationTests
+{
+    private const string Workflow = ".github/workflows/deploy.yml";
+
+    private static ForgeManifest RestManifest() => new()
+    {
+        Product = "clarivolt",
+        VerticalSlug = "clarivolt",
+        ServiceName = "intake-service",
+        ServiceType = ServiceType.RestApi,
+        MultiTenancy = true,
+        InitialTenantId = TestTenancy.InitialTenantId,
+        Cognito = TestTenancy.Cognito,
+        ComponentPrefix = "clv",
+        CloudProvider = "AWS",
+        Database = new DatabaseConfig { Engine = "postgresql", Name = "intake_db" },
+    };
+
+    private static ForgeManifest UiManifest() => new()
+    {
+        Product = "portability",
+        VerticalSlug = "verify",
+        ServiceName = "domain-host",
+        ComponentPrefix = "dh",
+        ServiceType = ServiceType.Monolithic,
+        CloudProvider = "AWS",
+        AngularAuth = TestTenancy.AngularAuth,
+    };
+
+    private static async Task<Dictionary<string, string>> GenerateAsync(ForgeManifest manifest)
+    {
+        using var zip = new ZipArchive(new MemoryStream(await new PrintGenerator().GenerateAsync(manifest, "AWS")));
+        return zip.Entries
+            .Where(entry => !entry.FullName.EndsWith('/'))
+            .ToDictionary(entry => entry.FullName, entry =>
+            {
+                using var reader = new StreamReader(entry.Open());
+                return reader.ReadToEnd();
+            }, StringComparer.Ordinal);
+    }
+
+    private static void AssertNoStoredAwsAccess(string workflow)
+    {
+        Assert.Contains("id-token: write", workflow);
+        Assert.Contains("role-to-assume:", workflow);
+        Assert.DoesNotContain("AWS_ACCESS_KEY_ID", workflow);
+        Assert.DoesNotContain("AWS_SECRET_ACCESS_KEY", workflow);
+        Assert.DoesNotContain("secrets.AWS", workflow);
+        // The account ID comes from a GitHub variable, never from the file (the Forge repository is public).
+        Assert.DoesNotMatch(new Regex(@"\b\d{12}\b"), workflow);
+        Assert.Contains("${{ vars.AWS_ACCOUNT_ID }}", workflow);
+        Assert.Contains("environment: ${{ vars.MAIN_ENVIRONMENT }}", workflow);
+        // Settings are checked before anything is built or deployed, with a message that says what to set.
+        Assert.Contains("The repository variable MAIN_ENVIRONMENT is not set", workflow);
+        Assert.Contains("needs: [settings,", workflow);
+    }
+
+    [Fact]
+    public async Task RestPrint_DeploysTheBffToItsLambdaOnPushToMain()
+    {
+        var files = await GenerateAsync(RestManifest());
+        var workflow = files[Workflow];
+
+        Assert.Contains("branches: [main]", workflow);
+        Assert.Contains("DOMAIN: clarivolt", workflow);
+        Assert.Contains("PROJECT: src/Pervaxis.Clarivolt.Intake/Pervaxis.Clarivolt.Intake.csproj", workflow);
+        Assert.Contains("HANDLER: Pervaxis.Clarivolt.Intake", workflow);
+        Assert.Contains("dotnet test Pervaxis.Clarivolt.Intake.slnx", workflow);
+        Assert.Contains("--runtime linux-arm64 --self-contained false", workflow);
+        Assert.Contains("-bff-deploy", workflow);
+        Assert.Contains("ui_url=$(get ui-url)", workflow);
+        Assert.Contains("bff-function-name", workflow);
+        Assert.Contains("aws lambda update-function-code", workflow);
+        Assert.Contains("--handler \"$HANDLER\"", workflow);
+        Assert.Contains("Forge__Cors__AllowedOrigins__0=${ui_url}", workflow);
+        AssertNoStoredAwsAccess(workflow);
+    }
+
+    [Fact]
+    public async Task RestPrint_ReplacesTheCopiesOfForgesOwnWorkflows()
+    {
+        var files = await GenerateAsync(RestManifest());
+
+        Assert.Contains(".github/workflows/build-test.yml", files.Keys);
+        Assert.DoesNotContain(".github/workflows/forge-deploy.yml", files.Keys);
+        Assert.DoesNotContain(".github/workflows/forge-pr-check.yml", files.Keys);
+        foreach (var (path, content) in files.Where(file => file.Key.StartsWith(".github/", StringComparison.Ordinal)))
+        {
+            Assert.DoesNotContain("pervaxis-forge-api", content);
+            Assert.DoesNotContain("Pervaxis.Forge.slnx", content);
+            Assert.True(content.Length > 0, path);
+        }
+    }
+
+    [Fact]
+    public async Task RestPrint_RunsOnLambdaWithAPinnedPackage()
+    {
+        var files = await GenerateAsync(RestManifest());
+        var project = files["src/Pervaxis.Clarivolt.Intake/Pervaxis.Clarivolt.Intake.csproj"];
+        var packages = files["Directory.Packages.props"];
+        var host = files["src/Pervaxis.Clarivolt.Intake/Platform/Hosting/ForgeHost.cs"];
+
+        Assert.Contains("<PackageReference Include=\"Amazon.Lambda.AspNetCoreServer.Hosting\" />", project);
+        Assert.Matches(new Regex("<PackageVersion Include=\"Amazon.Lambda.AspNetCoreServer.Hosting\" Version=\"\\d+\\.\\d+\\.\\d+\" />"), packages);
+        Assert.Contains("using Amazon.Lambda.AspNetCoreServer.Hosting;", host);
+        Assert.Contains("builder.Services.AddAWSLambdaHosting(LambdaEventSource.HttpApi);", host);
+    }
+
+    [Fact]
+    public async Task UiPrint_DeploysTheBuildToS3AndCloudFrontOnPushToMain()
+    {
+        var files = await GenerateAsync(UiManifest());
+        var workflow = files[Workflow];
+
+        Assert.Contains("branches: [main]", workflow);
+        Assert.Contains("DOMAIN: verify", workflow);
+        Assert.Contains("BUILD_OUTPUT: dist/domain-host/browser", workflow);
+        Assert.Contains("-ui-deploy", workflow);
+        Assert.Contains("ui-bucket", workflow);
+        Assert.Contains("ui-distribution-id", workflow);
+        Assert.Contains("aws s3 sync", workflow);
+        Assert.Contains("aws cloudfront create-invalidation", workflow);
+        Assert.Contains("/assets/app-config.json", workflow);
+        Assert.Contains("npm run build:prod", workflow);
+        AssertNoStoredAwsAccess(workflow);
+
+        // One build serves every environment: the Cognito and API settings are written at deploy time.
+        Assert.Contains(".auth.clientId = $client", workflow);
+        Assert.Contains("cognito/ui-client-id", workflow);
+        Assert.Contains(".apiUrl = $api", workflow);
+    }
+}
