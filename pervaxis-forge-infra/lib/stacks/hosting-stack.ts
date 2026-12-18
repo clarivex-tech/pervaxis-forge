@@ -172,6 +172,13 @@ export class HostingStack extends Stack {
       resources: [`arn:${this.partition}:cloudfront::${this.account}:distribution/${this.distribution.distributionId}`],
     }));
 
+    // The pipelines read the values Press Infra publishes for this domain and environment (names, addresses, ARNs).
+    for (const role of [this.bffDeployRole, this.uiDeployRole]) {
+      role.addToPolicy(new PolicyStatement({
+        actions: ['ssm:GetParameter', 'ssm:GetParameters'],
+        resources: [`arn:${this.partition}:ssm:${this.region}:${this.account}:parameter${parameterPath(inputs, '*')}`],
+      }));
+    }
     // Published values (R7). Names, addresses and ARNs only.
     const publish = (idName: string, segments: string[], value: string, description: string) =>
       new PublishedParameter(this, idName, { path: parameterPath(inputs, ...segments), value, description });
@@ -195,11 +202,14 @@ export class HostingStack extends Stack {
       { id: 'AwsSolutions-CFR3', reason: 'Access logging is left off to keep cost at the minimum.' },
       { id: 'AwsSolutions-CFR4', reason: 'The default CloudFront certificate cannot enforce a TLS minimum; a custom domain certificate will.' },
     ], true);
+    NagSuppressions.addResourceSuppressions(this.bffDeployRole, [
+      { id: 'AwsSolutions-IAM5', reason: 'The pipeline reads the values published for its own domain and environment (/pervaxis/<domain>/<env>/*), read-only.' },
+    ], true);
     NagSuppressions.addResourceSuppressions(bffRole, [
       { id: 'AwsSolutions-IAM5', reason: "Log stream names are not known in advance; access is limited to the function's own log group." },
     ], true);
     NagSuppressions.addResourceSuppressions(this.uiDeployRole, [
-      { id: 'AwsSolutions-IAM5', reason: 'The pipeline must write any file in the one UI bucket; the bucket and distribution are named exactly.' },
+      { id: 'AwsSolutions-IAM5', reason: 'The pipeline must write any file in the one UI bucket and read the values published for its own domain and environment; the bucket and distribution are named exactly.' },
     ], true);
   }
 }
