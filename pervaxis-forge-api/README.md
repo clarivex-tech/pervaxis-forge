@@ -98,6 +98,11 @@ in the response. The existing `/api/v1/capabilities` response remains unchanged.
 
 When adding a Genesis or Canvas module, add its registry entry too. The blocking API tests compare the
 registry with both Engine module catalogs and fail if an entry is missing.
+The `reference-crud` entry describes Workspace Tasks ownership: tasks are private to a user within a tenant.
+The `authorization-policies` entry lists default group-to-policy mappings; generated services can override
+the group names. Tenant-wide shared records require a different ownership model and query.
+The blocking registry check also builds a generated REST print and runs its ownership and authorization tests,
+so it requires the .NET SDK and access to the print's NuGet dependencies.
 
 ---
 

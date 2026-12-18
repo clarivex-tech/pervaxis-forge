@@ -1,3 +1,22 @@
+/*
+ ************************************************************************
+ * Copyright (C) 2026 Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+
+using Pervaxis.Forge.Engine.Capabilities;
 using Scriban;
 
 namespace Pervaxis.Forge.Engine.Templating;
@@ -48,6 +67,11 @@ public sealed class ScribanTemplateEngine : ITemplateEngine
             {
                 ["token_region"] = model.Manifest.TokenEnrichment?.Region,
                 ["workspace_tasks_enabled"] = model.WorkspaceTasksEnabled,
+                ["workspace_task_ownership"] = RestPrintCapabilities.WorkspaceTaskOwnership,
+                ["admin_only_policy"] = RestPrintCapabilities.AdminOnlyPolicy,
+                ["admin_group"] = RestPrintCapabilities.AdminGroup,
+                ["platform_admin_policy"] = RestPrintCapabilities.PlatformAdminPolicy,
+                ["platform_admin_group"] = RestPrintCapabilities.PlatformAdminGroup,
                 ["entitlements_enabled"] = model.EntitlementsEnabled,
                 ["entitlements_screen_enabled"] = model.EntitlementsScreenEnabled,
                 ["token_user_pool_id"] = model.Manifest.TokenEnrichment?.UserPoolId,

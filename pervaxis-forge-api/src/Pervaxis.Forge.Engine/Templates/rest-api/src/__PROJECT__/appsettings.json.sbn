@@ -110,11 +110,11 @@
 {{- if model.manifest.cognito != null }}
       "AdminGroup": "{{ model.manifest.cognito.admin_group }}",
 {{- else }}
-      "AdminGroup": "Admin",
+      "AdminGroup": "{{ model.admin_group }}",
 {{- end }}
       "GroupClaimType": "",
 {{- if model.manifest.tenant_ready }}
-      "PlatformAdminGroup": "PlatformAdmin",
+      "PlatformAdminGroup": "{{ model.platform_admin_group }}",
 {{- end }}
       "Policies": {}
     },

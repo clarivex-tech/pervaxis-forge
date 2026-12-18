@@ -16,6 +16,7 @@
  ************************************************************************
  */
 
+using Pervaxis.Forge.Engine.Capabilities;
 using Pervaxis.Forge.Engine.Manifest;
 using Pervaxis.Forge.Engine.Modules;
 
@@ -70,9 +71,9 @@ internal static class CapabilityRegistry
             new { id = "tenant-admin-api", status = "live", note = "Platform administration endpoints." },
             new { id = "cognito-auth", status = "live", note = "Cognito access tokens and allowed clients." },
             new { id = "cognito-user-provisioning", status = "conditional", note = "Requires provisioning to be enabled." },
-            new { id = "authorization-policies", status = "live" },
+            new { id = "authorization-policies", status = "live", default_groups = RestPrintCapabilities.DefaultGroups.Select(mapping => new { policy = mapping.Policy, group = mapping.Group }).ToArray() },
             new { id = "efcore-postgres", status = "live" },
-            new { id = "reference-crud", status = "conditional", note = "Workspace Tasks on a tenant-ready REST print." },
+            new { id = "reference-crud", status = "conditional", ownership = RestPrintCapabilities.WorkspaceTaskOwnership, note = "Workspace Tasks on a tenant-ready REST print; queries filter by tenant and owner. Tenant-wide shared records require a different entity and query." },
             new { id = "chat-assistant", status = "conditional", note = "Chat is disabled by default." },
             new { id = "chat-knowledge-retrieval", status = "stub", note = "NothingFoundKnowledgeRetriever." },
             new { id = "chat-write-tools", status = "unsupported", note = "Generated tools are read-only." },
