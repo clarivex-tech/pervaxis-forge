@@ -7,7 +7,8 @@ here. The full human guide is [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md)
 ## Start every task like this
 1. Read the GitHub issue you were given, the specs it links to (`docs/`), and the project notes for the folder you will
    change (`pervaxis-forge-api/CLAUDE.md`, `pervaxis-forge-launchpad/CLAUDE.md`, `pervaxis-forge-infra/README.md`).
-2. Give the user a short plan (files, tests, risks) and wait for their OK before editing.
+2. Give the user a short plan (files, tests, risks) and wait for their OK before editing. When the prompt says
+   `AUTO_APPROVE=true`, follow the protocol's Approval mode (section 0) instead.
 3. Work on a branch `feature/<issue#>` cut from `develop`. Never commit to `develop` or `main`. Pull requests go into
    `develop` only, titled `#<issue#> - Short description`.
 
@@ -53,8 +54,11 @@ The mandatory step-by-step process (understand, plan, approval gate, branch, imp
 - deleting data, resources, branches or files you did not create
 - disabling a check or test, or doing anything the issue does not ask for
 
-Merging to `develop` deploys to AWS automatically, so only the repository owner merges. Never merge or approve your own
-work, and never push to `develop` or `main`.
+With `AUTO_APPROVE=true` these are never approved automatically: move the issue to **Blocked** (protocol section 0.1).
+
+Merging to `develop` deploys to AWS automatically. With `AUTO_APPROVE=false` only the repository owner merges. With
+`AUTO_APPROVE=true` an agent may merge its own PR into `develop`, and only when every check passes (protocol section 0,
+rule 5). Never approve your own PR, never merge into `main`, and never push to `develop` or `main`.
 
 ## Finish like this
 Show the user: what changed and why, the commands you ran with their results, anything you could not verify, and the

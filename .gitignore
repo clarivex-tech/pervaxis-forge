@@ -64,3 +64,6 @@ CodeCoverage/
 *.VisualState.xml
 TestResult.xml
 nunit-*.xml
+
+# Autonomous agent loop logs and run summaries (scripts/run-next-ticket.ps1)
+.agent-loop/

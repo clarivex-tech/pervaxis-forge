@@ -55,8 +55,9 @@ Specs that matter most: `FORGE_PRESS_INFRA_V1_SPEC.md`, `FORGE_PLATFORM_ACCOUNT_
 | `pervaxis-forge-infra/**` | Nothing deploys by itself, but the wizard's next Press Infra run uses your new code (it runs from `develop`) |
 | `pervaxis-forge-platform/**` | Nothing deploys by itself; the owner applies it with CDK |
 
-That is why **only the owner merges**, and why every PR must be green first. `main` is only for releases (owner merges
-`develop` into `main`).
+That is why **only the owner merges**, and why every PR must be green first. The one exception is an agent running with
+`AUTO_APPROVE=true` (see [DEVELOPER_PROTOCOL.md](DEVELOPER_PROTOCOL.md) section 0): it merges its own PR into `develop`,
+only when every check passes. `main` is only for releases (owner merges `develop` into `main`).
 
 AWS accounts, by name (ask the owner for IDs and access; never put IDs, keys or emails in code or PR text):
 - **Forge account**: runs the hosted Forge (API Lambda, PostgreSQL, Launchpad UI).
@@ -197,7 +198,9 @@ Detailed rules live next to the code: `pervaxis-forge-api/CLAUDE.md` and `pervax
 8. **Review.** The owner reviews and approves. Answer comments with new commits (no force-push once review starts).
 9. **Merge.** **The owner merges** (it deploys, see section 3). Then the card goes to **Done**; delete your branch.
 
-Never merge your own PR. Never merge with a red required check.
+Never merge your own PR (the only exception is an `AUTO_APPROVE=true` agent, section 3). Never merge with a red
+required check. If an issue cannot go ahead without a decision from the owner, its card goes to **Blocked** with the
+question in a comment.
 
 ---
 
@@ -208,17 +211,19 @@ rules. The assistant helps you write code; **you** are responsible for what you 
 
 **The starter prompt** (the full rules are in [DEVELOPER_PROTOCOL.md](DEVELOPER_PROTOCOL.md), which is mandatory)
 ```
-Follow docs/DEVELOPER_PROTOCOL.md (read it fully first) for GitHub issue #<ISSUE> in clarivex-tech/pervaxis-forge.
+Follow docs/DEVELOPER_PROTOCOL.md (read it fully first) for GitHub issue #<ISSUE> in clarivex-tech/pervaxis-forge with AUTO_APPROVE=false.
 Read the relevant backlog entry for context, but do not expand beyond the issue's scope.
-Begin at Step 0 and stop at the Step 1 approval gate: do not change files or create a branch until I approve your plan.
+Begin at Step 0 and apply the protocol's Approval mode rules (section 0) at every gate and every question.
 Map each acceptance criterion to the proposed implementation and verification; report actual check results.
-If requirements are unclear, a dependency is blocked, or instructions conflict, ask me instead of assuming.
-Preserve local work; if switching or updating branches would overwrite it, stop and ask me.
-After I approve the plan, update develop from origin and create feature/<ISSUE> before implementing.
-After approval, estimate story points on a Fibonacci scale and set the issue's Estimate and Priority board fields.
-Use P0 critical, P1 high, P2 medium, or P3 low; add missing Priority options without removing existing ones.
-If you cannot update the board, report the failure and ask me for guidance.
+Preserve local work; if switching or updating branches would overwrite it, stop.
+Once the plan is approved, update develop from origin and create feature/<ISSUE> before implementing.
+Estimate story points on a Fibonacci scale and set the board's Estimate; set the issue's Priority only if it is empty.
+Post the status comments the protocol requires and keep the board card's Status current with scripts/agent-board.ps1.
 ```
+
+`AUTO_APPROVE=false` keeps you in charge of every gate. `AUTO_APPROVE=true` lets the agent decide, merge into
+`develop` when green, or move the card to **Blocked** with a question for you. To work through the whole **Ready**
+column unattended, run `.\scripts\run-next-ticket.ps1` (protocol section 12).
 
 **Rules of thumb**
 - **Plan first, then code.** Ask for a plan and read it before the assistant edits files.

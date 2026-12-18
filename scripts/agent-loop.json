@@ -1,0 +1,17 @@
+{
+  "owner": "clarivex-tech",
+  "repo": "pervaxis-forge",
+  "project": 6,
+  "baseBranch": "develop",
+  "defaultTool": "claude",
+  "maxTickets": 10,
+  "timeoutMinutes": 90,
+  "skipLabels": ["blocked", "needs-human"],
+  "priorityOrder": ["Urgent", "High", "Medium", "Low"],
+  "tools": {
+    "claude":  { "exe": "claude",  "headless": ["-p", "{PROMPT}", "--permission-mode", "auto"], "interactive": ["{PROMPT}"] },
+    "copilot": { "exe": "copilot", "headless": ["-p", "{PROMPT}", "--allow-all-tools"],        "interactive": ["-i", "{PROMPT}"] },
+    "codex":   { "exe": "codex",   "headless": ["exec", "--full-auto", "{PROMPT}"],            "interactive": ["{PROMPT}"] },
+    "gemini":  { "exe": "gemini",  "headless": ["-p", "{PROMPT}", "--yolo"],                   "interactive": ["-i", "{PROMPT}"] }
+  }
+}

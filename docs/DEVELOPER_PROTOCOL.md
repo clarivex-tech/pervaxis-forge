@@ -1,6 +1,6 @@
 # Pervaxis Forge – Developer Execution Protocol
 
-**Version:** 1.1
+**Version:** 1.2
 **Repository:** `clarivex-tech/pervaxis-forge`
 **Project Board:** https://github.com/orgs/clarivex-tech/projects/6
 
@@ -16,22 +16,92 @@ Throughout this document, `<ISSUE>` stands for the GitHub Issue Number the task 
 
 ## How to start (for developers)
 
-Open a new AI assistant session in the repository and send this as the first message, replacing `<ISSUE>`:
+Open a new AI assistant session in the repository and send this as the first message, replacing `<ISSUE>` and choosing
+`AUTO_APPROVE=false` (you approve each gate) or `AUTO_APPROVE=true` (the agent runs the issue end to end):
 
 ```
-Follow docs/DEVELOPER_PROTOCOL.md (read it fully first) for GitHub issue #<ISSUE> in clarivex-tech/pervaxis-forge.
+Follow docs/DEVELOPER_PROTOCOL.md (read it fully first) for GitHub issue #<ISSUE> in clarivex-tech/pervaxis-forge with AUTO_APPROVE=false.
 Read the relevant backlog entry for context, but do not expand beyond the issue's scope.
-Begin at Step 0 and stop at the Step 1 approval gate: do not change files or create a branch until I approve your plan.
+Begin at Step 0 and apply the protocol's Approval mode rules (section 0) at every gate and every question.
 Map each acceptance criterion to the proposed implementation and verification; report actual check results.
-If requirements are unclear, a dependency is blocked, or instructions conflict, ask me instead of assuming.
-Preserve local work; if switching or updating branches would overwrite it, stop and ask me.
-After I approve the plan, update develop from origin and create feature/<ISSUE> before implementing.
-After approval, estimate story points on a Fibonacci scale and set the issue's Estimate and Priority board fields.
-Use P0 critical, P1 high, P2 medium, or P3 low; add missing Priority options without removing existing ones.
-If you cannot update the board, report the failure and ask me for guidance.
+Preserve local work; if switching or updating branches would overwrite it, stop.
+Once the plan is approved, update develop from origin and create feature/<ISSUE> before implementing.
+Estimate story points on a Fibonacci scale and set the board's Estimate; set the issue's Priority only if it is empty.
+Post the status comments the protocol requires and keep the board card's Status current with scripts/agent-board.ps1.
 ```
 
-Move the board card to **In progress** when you start and to **In review** when the PR is open. The owner merges.
+To work through the **Ready** column without anyone at the keyboard, run `scripts/run-next-ticket.ps1` instead (section 12).
+It picks the highest-priority Ready issue, starts a fresh headless agent session with `AUTO_APPROVE=true`, and repeats.
+
+---
+
+## 0. Approval mode
+
+The prompt sets `AUTO_APPROVE`. If it is missing or unclear, treat it as `false`.
+
+**`AUTO_APPROVE=false` (interactive).** Every gate in this protocol stops and waits for the task owner. Ask instead of
+assuming. The owner merges.
+
+**`AUTO_APPROVE=true` (autonomous).** No human is watching. Work on this one issue only, then end the session.
+Wherever this protocol says to ask the task owner, wait for approval or get guidance, apply the rules below instead.
+
+1. **Step 1 approval gate:** post the plan as the **Started** status comment (section 0.2), then continue without
+   waiting.
+2. **Questions:** if the issue, the linked specs, `AGENTS.md`, the developer guide or the existing code give a clear
+   answer, choose your recommended option, record it under **Decisions made**, and continue. If they do not, the issue
+   is Blocked.
+3. **Section 8 checkpoints are never auto-approved.** If the issue needs any of them (AWS, authentication or
+   authorization, secrets, database migrations, `.github/workflows`, dependencies, deleting what you did not create,
+   weakening a check), the issue is Blocked.
+4. **Also Blocked when:** a "Depends on" issue is not Done; an acceptance criterion cannot be met; checks still fail
+   after two fix attempts; instructions conflict (section 9); the board cannot be updated; or you are not confident.
+5. **Merge:** after the PR is open, wait for its checks (`gh pr checks <PR> --watch`). When every check passes, or no
+   check runs for the changed paths and your own verification passed, merge it into `develop` with
+   `gh pr merge <PR> --merge --delete-branch`, then move the card to **Done**. The owner accepts that merging to
+   `develop` deploys (see `docs/DEVELOPER_GUIDE.md` section 3). Never merge with a failing check, never merge into
+   `main`, and never approve your own PR.
+
+### 0.1 Blocked
+
+1. Commit work in progress to `feature/<ISSUE>` and push it. Do not open a PR.
+2. Post the **Blocked** status comment: the exact question, the options you considered, and your recommendation.
+3. Move the card to **Blocked** (`scripts/agent-board.ps1 -Issue <ISSUE> -Status Blocked`) and end the session.
+
+The owner answers in the issue and moves the card back to **Ready**. The next run resumes from the pushed branch and
+the comments.
+
+### 0.2 Status comments (both modes, every issue)
+
+Post one comment on the issue per stage: **Started** (with the plan), then **Blocked** or **Done** (or **In review** when
+`AUTO_APPROVE=false`). Do not post a running stream. Use this template:
+
+```markdown
+**Agent status: <Started | Blocked | In review | Done>**
+- Mode: AUTO_APPROVE=<true|false>, tool: <AI tool>
+- Summary: <what was planned or delivered>
+- Decisions made: <question -> choice -> why, or none>
+- Checks: <build, lint, tests and their results>
+- PR: <link, or none>
+- Blocked on: <question, options, recommendation> (Blocked only)
+- Follow-ups: <new issues, or none>
+```
+
+### 0.3 Board updates
+
+The board is project 6. Status values: Backlog, Ready, In progress, Blocked, In review, Done. **Priority** is the
+organization's issue field (Urgent, High, Medium, Low), not a board column. **Estimate** is a board number field. Use
+the helper rather than looking up IDs yourself:
+
+```powershell
+.\scripts\agent-board.ps1 -Issue <ISSUE> -Status "In progress"
+.\scripts\agent-board.ps1 -Issue <ISSUE> -Priority High     # only if the issue has no Priority yet
+.\scripts\agent-board.ps1 -Issue <ISSUE> -Estimate 3
+.\scripts\agent-board.ps1 -Issue <ISSUE> -Size M             # XS, S, M, L, XL
+.\scripts\agent-board.ps1 -Issue <ISSUE> -Show
+```
+
+Move the card to **In progress** when you start, to **In review** when the PR is open, and to **Done** after an
+autonomous merge (or **Blocked**, section 0.1).
 
 ---
 
@@ -155,6 +225,8 @@ Present the plan to the task owner and wait for explicit approval.
 
 Do not modify code, configuration, infrastructure, or other project files until approval is received.
 
+With `AUTO_APPROVE=true`, post the plan as the **Started** status comment and continue (section 0).
+
 ---
 
 ## 4. Step 2 – Create the Feature Branch
@@ -277,9 +349,10 @@ The PR must clearly communicate:
 - Known risks or limitations.
 - Follow-up issues identified during implementation.
 
-Do not merge the PR.
+With `AUTO_APPROVE=false`, do not merge the PR; the owner reviews and merges. With `AUTO_APPROVE=true`, merge it into
+`develop` only under the conditions in section 0, rule 5.
 
-Do not approve your own PR or bypass the review process.
+Never approve your own PR, never merge with a failing check, and never merge into `main`.
 
 ---
 
@@ -301,6 +374,8 @@ These approval requirements apply even if the change appears necessary to comple
 Include these approval requirements in the initial implementation plan.
 
 Do not proceed with the affected changes until approval is received.
+
+With `AUTO_APPROVE=true` these checkpoints are never approved automatically: the issue is Blocked (section 0.1).
 
 ---
 
@@ -362,7 +437,8 @@ Once the PR is created, provide a concise handover.
 
 The task is complete from the developer's perspective only when the implementation is pushed, the PR is created, and verification results are documented.
 
-PR approval and merging remain the responsibility of authorized reviewers.
+With `AUTO_APPROVE=false`, PR approval and merging remain the responsibility of authorized reviewers. With
+`AUTO_APPROVE=true`, the handover is the **Done** (or **Blocked**) status comment, posted after the merge.
 
 ---
 
@@ -382,3 +458,30 @@ Every developer and AI coding agent must follow these principles:
 10. Preserve the integrity and consistency of the existing Pervaxis architecture.
 
 **Remember: The objective is not merely to complete a GitHub issue. It is to deliver the right business functionality while preserving the integrity, quality, security, and architectural consistency of Pervaxis Forge.**
+
+---
+
+## 12. Autonomous loop (`scripts/run-next-ticket.ps1`)
+
+The owner moves issues to **Ready** and sets their Priority, then runs the script from the repository root:
+
+```powershell
+.\scripts\run-next-ticket.ps1 -DryRun              # show the queue, change nothing
+.\scripts\run-next-ticket.ps1 -MaxTickets 5        # work through up to 5 Ready issues
+.\scripts\run-next-ticket.ps1 -Tool copilot        # use another AI CLI (claude, copilot, codex, gemini)
+.\scripts\run-next-ticket.ps1 -Issue 308 -AutoApprove false   # one issue, interactive, you approve the gates
+```
+
+For each issue the script:
+
+1. Stops if `.agent-loop/STOP` exists, the working tree is not clean, or the run limit is reached.
+2. Updates `develop` from origin.
+3. Picks the next **Ready**, open, unassigned issue of this repository, without a `blocked` or `needs-human` label,
+   ordered by Priority (Urgent, High, Medium, Low, none) and then by age.
+4. Claims it: assigns the current GitHub user and moves the card to **In progress**.
+5. Starts a fresh headless session of the chosen AI tool with `AUTO_APPROVE=true` and a time limit.
+6. Checks the card afterwards. If the agent ended without reaching **Done**, **In review** or **Blocked**, the script
+   moves the card to **Blocked** and comments why.
+
+Logs and a run summary are written to `.agent-loop/` (ignored by git). Create `.agent-loop/STOP` to end a run after the
+current issue.
