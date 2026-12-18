@@ -215,6 +215,9 @@ Map each acceptance criterion to the proposed implementation and verification; r
 If requirements are unclear, a dependency is blocked, or instructions conflict, ask me instead of assuming.
 Preserve local work; if switching or updating branches would overwrite it, stop and ask me.
 After I approve the plan, update develop from origin and create feature/<ISSUE> before implementing.
+After approval, estimate story points on a Fibonacci scale and set the issue's Estimate and Priority board fields.
+Use P0 critical, P1 high, P2 medium, or P3 low; add missing Priority options without removing existing ones.
+If you cannot update the board, report the failure and ask me for guidance.
 ```
 
 **Rules of thumb**
