@@ -35,6 +35,12 @@ jobs:
       - name: Test
         run: npm test
 
+      - name: Install and test Forge platform
+        working-directory: pervaxis-forge-platform
+        run: |
+          npm ci
+          npm test
+
       # Synthesizes with sample inputs; no AWS credentials are needed or used.
       - name: Synthesize
         run: >-
