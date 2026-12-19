@@ -1,6 +1,6 @@
 import { App } from 'aws-cdk-lib';
 import { Template } from 'aws-cdk-lib/assertions';
-import { ENVIRONMENTS, type EnvironmentName, type OnboardingInputs } from '../lib/config/inputs';
+import { ENVIRONMENTS, type EnvironmentName, type FoundationOptions, type OnboardingInputs } from '../lib/config/inputs';
 import { buildPressInfra, type PressInfraStacks } from '../lib/press-infra';
 
 export { ENVIRONMENTS };
@@ -25,9 +25,9 @@ export interface Built {
 }
 
 /** Builds all stacks exactly as the CDK app does, including tags and cdk-nag checks. */
-export function build(environment: EnvironmentName = 'dev'): Built {
+export function build(environment: EnvironmentName = 'dev', foundation?: FoundationOptions): Built {
   const inputs = sampleInputs(environment);
-  const stacks = buildPressInfra(new App(), inputs);
+  const stacks = buildPressInfra(new App(), inputs, foundation);
   const templates = Object.values(stacks).map((stack) => ({
     name: stack.stackName,
     template: Template.fromStack(stack),

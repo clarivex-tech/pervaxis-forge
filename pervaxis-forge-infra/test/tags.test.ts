@@ -10,8 +10,9 @@ import { build, ENVIRONMENTS } from './support';
  * - `list`: CloudFormation `Tags: [{ Key, Value }]`
  * - `map`:  CloudFormation `Tags: { key: value }`
  * - `userPool`: Cognito `UserPoolTags: { key: value }`
+ * - `budget`: AWS Budgets `ResourceTags: [{ Key, Value }]`
  */
-type TagFormat = 'list' | 'map' | 'userPool';
+type TagFormat = 'list' | 'map' | 'userPool' | 'budget';
 const TAGGABLE: Readonly<Record<string, TagFormat>> = {
   'AWS::DynamoDB::Table': 'list',
   'AWS::SSM::Parameter': 'map',
@@ -22,6 +23,7 @@ const TAGGABLE: Readonly<Record<string, TagFormat>> = {
   'AWS::Cognito::UserPool': 'userPool',
   'AWS::S3::Bucket': 'list',
   'AWS::CloudFront::Distribution': 'list',
+  'AWS::Budgets::Budget': 'budget',
 };
 
 /**
@@ -47,14 +49,14 @@ const DATA_RESOURCES: ReadonlySet<string> = new Set(['AWS::DynamoDB::Table', 'AW
 
 interface Resource {
   readonly Type: string;
-  readonly Properties?: { readonly Tags?: unknown; readonly UserPoolTags?: unknown };
+  readonly Properties?: { readonly Tags?: unknown; readonly UserPoolTags?: unknown; readonly ResourceTags?: unknown };
 }
 
 function tagsOf(resource: Resource, format: TagFormat): Record<string, string> {
   if (format === 'userPool') {
     return (resource.Properties?.UserPoolTags ?? {}) as Record<string, string>;
   }
-  const raw = resource.Properties?.Tags;
+  const raw = format === 'budget' ? resource.Properties?.ResourceTags : resource.Properties?.Tags;
   if (format === 'map') {
     return (raw ?? {}) as Record<string, string>;
   }
@@ -63,33 +65,35 @@ function tagsOf(resource: Resource, format: TagFormat): Record<string, string> {
 }
 
 for (const environment of ENVIRONMENTS) {
-  test(`${environment}: every resource carries the standard tags with the input values`, () => {
-    const { inputs, templates } = build(environment);
-    let checked = 0;
+  for (const options of [undefined, { monthlyBudget: '50' }]) {
+    test(`${environment}${options ? ' with Foundation' : ''}: every resource carries the standard tags with the input values`, () => {
+      const { inputs, templates } = build(environment, options);
+      let checked = 0;
 
-    for (const { name, template } of templates) {
-      const area = name.split('-').at(-1)!.toLowerCase() as StackArea;
-      const expected = standardTags(inputs, area);
-      const resources = template.toJSON()['Resources'] as Record<string, Resource>;
+      for (const { name, template } of templates) {
+        const area = name.split('-').at(-1)!.toLowerCase() as StackArea;
+        const expected = standardTags(inputs, area);
+        const resources = template.toJSON()['Resources'] as Record<string, Resource>;
 
-      for (const [id, resource] of Object.entries(resources)) {
-        if (NOT_TAGGABLE.has(resource.Type)) {
-          continue;
-        }
-        const format = TAGGABLE[resource.Type];
-        assert.ok(format, `${name}/${id}: resource type ${resource.Type} is not listed as taggable or not taggable.`);
+        for (const [id, resource] of Object.entries(resources)) {
+          if (NOT_TAGGABLE.has(resource.Type)) {
+            continue;
+          }
+          const format = TAGGABLE[resource.Type];
+          assert.ok(format, `${name}/${id}: resource type ${resource.Type} is not listed as taggable or not taggable.`);
 
-        const tags = tagsOf(resource, format);
-        for (const [key, value] of Object.entries(expected)) {
-          assert.equal(tags[key], value, `${name}/${id} (${resource.Type}): tag ${key}`);
+          const tags = tagsOf(resource, format);
+          for (const [key, value] of Object.entries(expected)) {
+            assert.equal(tags[key], value, `${name}/${id} (${resource.Type}): tag ${key}`);
+          }
+          if (DATA_RESOURCES.has(resource.Type)) {
+            assert.equal(tags[TAG_KEYS.dataClassification], 'confidential', `${name}/${id}: data classification`);
+          }
+          checked++;
         }
-        if (DATA_RESOURCES.has(resource.Type)) {
-          assert.equal(tags[TAG_KEYS.dataClassification], 'confidential', `${name}/${id}: data classification`);
-        }
-        checked++;
       }
-    }
 
-    assert.ok(checked > 0, 'No resources were checked.');
-  });
+      assert.ok(checked > 0, 'No resources were checked.');
+    });
+  }
 }
