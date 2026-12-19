@@ -3,7 +3,7 @@
 Creates the default AWS resources a Pervaxis domain and environment need, and publishes their IDs to SSM Parameter
 Store so Forge can generate prints that work without manual setup. Spec: [`docs/FORGE_PRESS_INFRA_V1_SPEC.md`](../docs/FORGE_PRESS_INFRA_V1_SPEC.md).
 
-**Current scope:** the chat usage DynamoDB table, the Identity stack (Cognito) and the Hosting stack (UI and BFF). The database, the Knowledge Base and
+**Current scope:** the chat usage DynamoDB table, the Identity stack (Cognito), the Hosting stack (UI and BFF), and an optional Foundation stack. The database, the Knowledge Base and
 integrations are added later as separate stacks on the same standards.
 
 One AWS account holds exactly one domain and environment, for example `loanlytic-dev` (spec decision D1).
@@ -13,6 +13,7 @@ One AWS account holds exactly one domain and environment, for example `loanlytic
 | Stack | Resource | Name | Published to SSM |
 |---|---|---|---|
 | `PressInfra-<domain>-<env>-Chat` | DynamoDB table (keys `tenantId` / `meterMonth`, on-demand) | `<domain>-<env>-usage` | `/pervaxis/<domain>/<env>/chat/usage-table` |
+| `PressInfra-<domain>-<env>-Foundation` (opt-in) | Monthly USD budget with 80% and 100% email alerts to the owner | `<domain>-<env>-budget` | `/pervaxis/<domain>/<env>/contract-version`, `region` |
 | `PressInfra-<domain>-<env>-Hosting` | S3 bucket (private) and CloudFront distribution for the UI | generated bucket name | `/pervaxis/<domain>/<env>/hosting/ui-url`, `ui-bucket`, `ui-distribution-id` |
 | | Lambda function (.NET 10) with a Function URL for the BFF | `<domain>-<env>-bff` | `.../hosting/bff-url`, `bff-function-name` |
 | | GitHub OIDC deploy roles, one per repository (`clarivex-studio/<domain>-bff` and `-ui`, GitHub environment `<env>`) | `<domain>-<env>-bff-deploy`, `<domain>-<env>-ui-deploy` | `.../hosting/bff-deploy-role-arn`, `ui-deploy-role-arn` |
@@ -27,6 +28,10 @@ One AWS account holds exactly one domain and environment, for example `loanlytic
 | `Environment` | `dev` | `dev`, `stage` or `prod` |
 | `Owner` | `ops@clarivex.tech` | email address |
 | `CostCenter` | `CLV-LOAN` | 1–32 letters, digits, hyphens or underscores |
+
+The Foundation stack is off by default, including in the wizard's Press Infra run. To include it in a manually
+configured CDK app, pass `-c foundation=true`; optionally set `-c monthlyBudget=<positive USD amount>` (default 50,
+at most two decimal places). The existing owner input receives the budget alerts.
 
 ## Prerequisites
 

@@ -25,18 +25,20 @@ test('cdk-nag is active: a table without point-in-time recovery is reported', ()
  */
 for (const environment of ENVIRONMENTS) {
   test(`${environment}: no cdk-nag errors or warnings`, () => {
-    const { stacks } = build(environment);
-    for (const stack of Object.values(stacks)) {
-      const annotations = Annotations.fromStack(stack);
-      const findings = [
-        ...annotations.findError('*', Match.stringLikeRegexp('AwsSolutions-.*')),
-        ...annotations.findWarning('*', Match.stringLikeRegexp('AwsSolutions-.*')),
-      ];
-      assert.deepEqual(
-        findings.map((finding) => `${finding.id}: ${String(finding.entry.data)}`),
-        [],
-        `${stack.stackName} has cdk-nag findings.`,
-      );
+    for (const options of [undefined, { monthlyBudget: '50' }]) {
+      const { stacks } = build(environment, options);
+      for (const stack of Object.values(stacks)) {
+        const annotations = Annotations.fromStack(stack);
+        const findings = [
+          ...annotations.findError('*', Match.stringLikeRegexp('AwsSolutions-.*')),
+          ...annotations.findWarning('*', Match.stringLikeRegexp('AwsSolutions-.*')),
+        ];
+        assert.deepEqual(
+          findings.map((finding) => `${finding.id}: ${String(finding.entry.data)}`),
+          [],
+          `${stack.stackName} has cdk-nag findings.`,
+        );
+      }
     }
   });
 }

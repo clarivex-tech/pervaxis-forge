@@ -29,6 +29,29 @@ export type InputKey = (typeof INPUT_KEYS)[number];
 
 export const DEFAULT_REGION = 'us-east-1';
 
+export interface FoundationOptions {
+  readonly monthlyBudget: string;
+}
+
+export function parseFoundationOptions(read: (key: 'foundation' | 'monthlyBudget') => unknown): FoundationOptions | undefined {
+  const enabled = read('foundation');
+  const budget = read('monthlyBudget');
+  if (enabled !== undefined && enabled !== 'true' && enabled !== 'false') {
+    throw new InputValidationError(['foundation must be true or false.']);
+  }
+  if (enabled !== 'true') {
+    if (budget !== undefined) {
+      throw new InputValidationError(['monthlyBudget requires foundation=true.']);
+    }
+    return undefined;
+  }
+  const monthlyBudget = budget === undefined ? '50' : budget;
+  if (typeof monthlyBudget !== 'string' || !/^\d{1,12}(\.\d{1,2})?$/.test(monthlyBudget) || Number(monthlyBudget) <= 0) {
+    throw new InputValidationError(['monthlyBudget must be a positive USD amount with at most two decimal places.']);
+  }
+  return { monthlyBudget };
+}
+
 /** Raised when one or more inputs are invalid. Lists every problem, not only the first. */
 export class InputValidationError extends Error {
   readonly problems: readonly string[];
