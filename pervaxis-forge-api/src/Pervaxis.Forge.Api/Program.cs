@@ -128,6 +128,7 @@ builder.Services.AddResponseCompression(options =>
 
 builder.Services.AddScoped<IVerticalService, VerticalService>();
 builder.Services.AddScoped<IAgentCredentialService, AgentCredentialService>();
+builder.Services.AddScoped<IHumanApprovalService, HumanApprovalService>();
 
 builder.Services.AddHttpClient<Pervaxis.Forge.Engine.NuGet.NuGetVersionResolver>(client =>
 {
@@ -346,6 +347,7 @@ app.MapGenerationEndpoints();
 app.MapModuleEndpoints();
 app.MapGitHubEndpoints();
 app.MapAgentCredentialEndpoints();
+app.MapHumanApprovalEndpoints();
 
 app.Run();
 

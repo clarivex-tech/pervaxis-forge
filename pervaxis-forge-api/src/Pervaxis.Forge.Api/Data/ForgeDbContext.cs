@@ -27,6 +27,7 @@ public class ForgeDbContext(
 {
 
     public DbSet<AgentCredential> AgentCredentials => Set<AgentCredential>();
+    public DbSet<HumanApproval> HumanApprovals => Set<HumanApproval>();
     public DbSet<Vertical> Verticals => Set<Vertical>();
     public DbSet<VerticalCloudConfig> VerticalCloudConfigs => Set<VerticalCloudConfig>();
     public DbSet<VerticalSourceControlConfig> VerticalSourceControlConfigs => Set<VerticalSourceControlConfig>();
@@ -54,6 +55,23 @@ public class ForgeDbContext(
             e.Ignore(c => c.IsRevoked);
 
             e.HasIndex(c => c.AgentId).HasDatabaseName("idx_agent_credentials_agent_id");
+        });
+
+        // ── HumanApproval ────────────────────────────────────────────────────
+        modelBuilder.Entity<HumanApproval>(e =>
+        {
+            e.ToTable("human_approvals");
+            e.HasKey(a => a.Id);
+            e.Property(a => a.Id).HasDefaultValueSql("gen_random_uuid()");
+            e.Property(a => a.AgentId).HasMaxLength(255).IsRequired();
+            e.Property(a => a.Action).HasMaxLength(50).IsRequired();
+            e.Property(a => a.TargetSlug).HasMaxLength(100);
+            e.Property(a => a.ApprovedBy).HasMaxLength(255).IsRequired();
+            e.Property(a => a.ApprovedAt).HasDefaultValueSql("NOW()");
+            e.Property(a => a.ExpiresAt);
+            e.Property(a => a.RevokedAt);
+
+            e.HasIndex(a => new { a.AgentId, a.Action }).HasDatabaseName("idx_human_approvals_agent_action");
         });
 
         // ── Vertical ─────────────────────────────────────────────────────────

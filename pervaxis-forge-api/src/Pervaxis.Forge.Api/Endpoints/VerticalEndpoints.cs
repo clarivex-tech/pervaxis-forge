@@ -16,6 +16,7 @@
  ************************************************************************
  */
 
+using Pervaxis.Forge.Api.Infrastructure.Security;
 using Pervaxis.Forge.Api.Models.Requests;
 using Pervaxis.Forge.Api.Models.Responses;
 using Pervaxis.Forge.Api.Services;
@@ -114,9 +115,22 @@ internal static class VerticalEndpoints
         string slug,
         StartPressInfraRunRequest request,
         IPressInfraRunService service,
+        IHumanApprovalService approvalService,
         HttpContext httpContext,
         CancellationToken ct)
     {
+        // Live deploys are gated; plan runs (dry-run) are not.
+        if (string.Equals(request.Mode, "deploy", StringComparison.OrdinalIgnoreCase) &&
+            !httpContext.User.IsInRole("forge-admin"))
+        {
+            var agentId = httpContext.User.Identity?.Name ?? string.Empty;
+            if (!await approvalService.HasActiveApprovalAsync(agentId, ForgeGatedActions.Deploy, slug, ct))
+                return Results.Problem(
+                    statusCode: StatusCodes.Status403Forbidden,
+                    title: "Approval required",
+                    detail: $"A recorded human approval for action '{ForgeGatedActions.Deploy}' on vertical '{slug}' is required before triggering a live deploy.");
+        }
+
         try
         {
             var started = await service.StartAsync(slug, request, GenerationEndpoints.ResolveGeneratedBy(httpContext), ct);
@@ -239,8 +253,20 @@ internal static class VerticalEndpoints
     private static async Task<IResult> UnenrollVertical(
         string slug,
         IVerticalService service,
+        IHumanApprovalService approvalService,
+        HttpContext httpContext,
         CancellationToken ct)
     {
+        if (!httpContext.User.IsInRole("forge-admin"))
+        {
+            var agentId = httpContext.User.Identity?.Name ?? string.Empty;
+            if (!await approvalService.HasActiveApprovalAsync(agentId, ForgeGatedActions.Unenroll, slug, ct))
+                return Results.Problem(
+                    statusCode: StatusCodes.Status403Forbidden,
+                    title: "Approval required",
+                    detail: $"A recorded human approval for action '{ForgeGatedActions.Unenroll}' on vertical '{slug}' is required before unenrolling.");
+        }
+
         var unenrolled = await service.UnenrollAsync(slug, ct);
         return unenrolled
             ? Results.NoContent()

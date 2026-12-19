@@ -219,6 +219,51 @@ namespace Pervaxis.Forge.Api.Data.Migrations
                     b.ToTable("generation_logs", (string)null);
                 });
 
+            modelBuilder.Entity("Pervaxis.Forge.Api.Data.Entities.HumanApproval", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasDefaultValueSql("gen_random_uuid()");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("AgentId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTime>("ApprovedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("NOW()");
+
+                    b.Property<string>("ApprovedBy")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTime?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TargetSlug")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AgentId", "Action")
+                        .HasDatabaseName("idx_human_approvals_agent_action");
+
+                    b.ToTable("human_approvals", (string)null);
+                });
+
             modelBuilder.Entity("Pervaxis.Forge.Api.Data.Entities.Vertical", b =>
                 {
                     b.Property<Guid>("Id")
