@@ -1,6 +1,6 @@
 import { Aspects, type App } from 'aws-cdk-lib';
 import { AwsSolutionsChecks } from 'cdk-nag';
-import type { FoundationOptions, OnboardingInputs } from './config/inputs';
+import type { DatabaseOptions, FoundationOptions, OnboardingInputs } from './config/inputs';
 import { stackName } from './config/naming';
 import { applyStandardTags } from './config/tags';
 import { ChatStack } from './stacks/chat-stack';
@@ -25,9 +25,9 @@ export function buildPressInfra(
   app: App,
   inputs: OnboardingInputs,
   foundationOptions?: FoundationOptions,
-  includeDatabase = false,
+  databaseOptions?: DatabaseOptions,
 ): PressInfraStacks {
-  if (includeDatabase && inputs.environment !== 'dev') {
+  if (databaseOptions && inputs.environment !== 'dev') {
     throw new Error('Database is currently supported only in dev.');
   }
   const env = { account: inputs.account, region: inputs.region };
@@ -53,8 +53,8 @@ export function buildPressInfra(
   }
 
   const databaseName = stackName(inputs, 'database');
-  const database = includeDatabase
-    ? new DatabaseStack(app, databaseName, { env, stackName: databaseName, inputs })
+  const database = databaseOptions
+    ? new DatabaseStack(app, databaseName, { env, stackName: databaseName, inputs, ...databaseOptions })
     : undefined;
   if (database) {
     applyStandardTags(database, inputs, 'database');

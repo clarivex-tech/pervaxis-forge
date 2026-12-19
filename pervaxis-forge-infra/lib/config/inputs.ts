@@ -1,6 +1,7 @@
 /**
  * Onboarding inputs (spec R1). Every name and tag is built only from these validated values (R3.6).
  */
+import { isIPv4 } from 'node:net';
 
 export const ENVIRONMENTS = ['dev', 'stage', 'prod'] as const;
 export type EnvironmentName = (typeof ENVIRONMENTS)[number];
@@ -28,6 +29,27 @@ export const DEFAULT_LOCAL_PORT = 4201;
 export type InputKey = (typeof INPUT_KEYS)[number];
 
 export const DEFAULT_REGION = 'us-east-1';
+
+export interface DatabaseOptions {
+  readonly allowedSourceCidrs: readonly string[];
+}
+
+export function parseDatabaseCidrs(value: unknown): readonly string[] {
+  if (value === undefined || value === '') {
+    return [];
+  }
+  if (typeof value !== 'string') {
+    throw new InputValidationError(['databaseCidrs must be a comma-separated list of up to five IPv4 CIDRs.']);
+  }
+  const cidrs = value.split(',');
+  if (cidrs.length > 5 || cidrs.some((cidr) => {
+    const parts = cidr.split('/');
+    return parts.length !== 2 || !isIPv4(parts[0] ?? '') || !/^(?:[1-9]|[12][0-9]|3[0-2])$/.test(parts[1] ?? '');
+  })) {
+    throw new InputValidationError(['databaseCidrs must contain at most five valid IPv4 CIDRs with prefix lengths 1 to 32.']);
+  }
+  return cidrs;
+}
 
 export function parseDatabaseOptIn(value: unknown, environment: EnvironmentName): boolean {
   if (value !== undefined && value !== 'true' && value !== 'false') {

@@ -36,9 +36,9 @@ at most two decimal places). The existing owner input receives the budget alerts
 
 The Database stack is also off by default and is permitted only for `dev`: opt in with `-c database=true`.
 It requires CloudFormation parameters `VpcId`, `PublicSubnetA`, and `PublicSubnetB` for an existing VPC and two
-public subnets in different Availability Zones. `InstanceClass` defaults to `db.t4g.micro`. `AllowedSourceCidrs`
-defaults to empty; it accepts up to five comma-separated IPv4 CIDRs with prefix lengths 1–32. It rejects open-world
-`0.0.0.0/0`. Access uses port 15432 and requires TLS. The database retains seven days of backups and takes a final
+public subnets in different Availability Zones. `InstanceClass` defaults to `db.t4g.micro`. The synthesis context
+`databaseCidrs` defaults to empty; it accepts up to five comma-separated IPv4 CIDRs with prefix lengths 1–32. It rejects
+open-world `0.0.0.0/0`. Changing it requires synthesizing again. Access uses port 15432 and requires TLS. The database retains seven days of backups and takes a final
 snapshot; deletion protection must be explicitly disabled by an authorized operator before deletion. RDS manages the
 credential; only its secret ARN is published. An operator must verify networking, snapshot restoration and credential
 recovery separately in a test account.
