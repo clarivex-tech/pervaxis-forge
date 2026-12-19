@@ -29,6 +29,16 @@ export type InputKey = (typeof INPUT_KEYS)[number];
 
 export const DEFAULT_REGION = 'us-east-1';
 
+export function parseDatabaseOptIn(value: unknown, environment: EnvironmentName): boolean {
+  if (value !== undefined && value !== 'true' && value !== 'false') {
+    throw new InputValidationError(['database must be true or false.']);
+  }
+  if (value === 'true' && environment !== 'dev') {
+    throw new InputValidationError(['database is currently supported only in dev.']);
+  }
+  return value === 'true';
+}
+
 export interface FoundationOptions {
   readonly monthlyBudget: string;
 }

@@ -1,0 +1,81 @@
+// Copyright © Clarivex Technologies. All rights reserved.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { App } from 'aws-cdk-lib';
+import { Annotations, Match, Template } from 'aws-cdk-lib/assertions';
+import { InputValidationError, parseDatabaseOptIn } from '../lib/config/inputs';
+import { buildPressInfra } from '../lib/press-infra';
+import { build, sampleInputs } from './support';
+
+test('database is opt-in and limited to dev', () => {
+  assert.equal(parseDatabaseOptIn(undefined, 'dev'), false);
+  assert.equal(parseDatabaseOptIn('false', 'dev'), false);
+  assert.equal(parseDatabaseOptIn('true', 'dev'), true);
+  assert.throws(() => parseDatabaseOptIn('yes', 'dev'), InputValidationError);
+  for (const environment of ['stage', 'prod'] as const) {
+    assert.throws(() => parseDatabaseOptIn('true', environment), InputValidationError);
+    assert.throws(() => buildPressInfra(new App(), sampleInputs(environment), undefined, true));
+  }
+  assert.equal(build().stacks.database, undefined);
+});
+
+test('database uses protected single-AZ PostgreSQL and publishes only the secret ARN', () => {
+  const { stacks } = build('dev', undefined, true);
+  assert.ok(stacks.database);
+  const template = Template.fromStack(stacks.database);
+  template.hasResource('AWS::RDS::DBInstance', {
+    DeletionPolicy: 'Snapshot',
+    UpdateReplacePolicy: 'Snapshot',
+    Properties: {
+      Engine: 'postgres',
+      DBInstanceClass: { Ref: 'InstanceClass' },
+      MultiAZ: false,
+      PubliclyAccessible: true,
+      ManageMasterUserPassword: true,
+      MasterUserPassword: Match.absent(),
+      StorageEncrypted: true,
+      DeletionProtection: true,
+      BackupRetentionPeriod: 7,
+    },
+  });
+  template.hasResourceProperties('AWS::RDS::DBParameterGroup', {
+    Parameters: { 'rds.force_ssl': '1' },
+  });
+  template.hasResourceProperties('AWS::SSM::Parameter', {
+    Name: '/pervaxis/loanlytic/dev/db/secret-arn',
+    Value: { 'Fn::GetAtt': [Match.stringLikeRegexp('^Database'), 'MasterUserSecret.SecretArn'] },
+  });
+  for (const name of ['endpoint', 'port', 'name']) {
+    template.hasResourceProperties('AWS::SSM::Parameter', { Name: `/pervaxis/loanlytic/dev/db/${name}` });
+  }
+  const findings = [
+    ...Annotations.fromStack(stacks.database).findError('*', Match.stringLikeRegexp('AwsSolutions-.*')),
+    ...Annotations.fromStack(stacks.database).findWarning('*', Match.stringLikeRegexp('AwsSolutions-.*')),
+  ];
+  assert.deepEqual(findings, []);
+});
+
+test('deployment CIDRs default to no ingress and reject invalid or excessive lists', () => {
+  const { stacks } = build('dev', undefined, true);
+  assert.ok(stacks.database);
+  const template = Template.fromStack(stacks.database);
+  const parameters = template.toJSON()['Parameters'];
+  assert.equal(parameters.AllowedSourceCidrs.Default, '');
+  const allowed = new RegExp(parameters.AllowedSourceCidrs.AllowedPattern);
+  for (const value of ['', '192.0.2.0/24', '192.0.2.1/32,198.51.100.0/24', Array(5).fill('192.0.2.0/24').join(',')]) {
+    assert.match(value, allowed);
+  }
+  for (const value of ['0.0.0.0/0', '192.0.2.0/0', '::/0', '256.0.0.1/24', '192.0.2.0/33',
+    '192.0.2.0/24,', Array(6).fill('192.0.2.0/24').join(',')]) {
+    assert.doesNotMatch(value, allowed);
+  }
+  const ingress = template.findResources('AWS::EC2::SecurityGroupIngress');
+  assert.equal(Object.keys(ingress).length, 5);
+  for (const rule of Object.values(ingress)) {
+    assert.ok(rule['Condition']);
+    assert.equal(rule['Properties']['FromPort'], 15432);
+    assert.equal(rule['Properties']['ToPort'], 15432);
+  }
+  template.hasResourceProperties('AWS::EC2::SecurityGroup', { SecurityGroupIngress: Match.absent() });
+});

@@ -6,14 +6,15 @@
  * Use scripts/deploy.ps1, which also checks the AWS profile, runs the tests and asks before deploying.
  */
 import { App } from 'aws-cdk-lib';
-import { InputValidationError, parseFoundationOptions, parseInputs } from '../lib/config/inputs';
+import { InputValidationError, parseDatabaseOptIn, parseFoundationOptions, parseInputs } from '../lib/config/inputs';
 import { buildPressInfra } from '../lib/press-infra';
 
 const app = new App();
 try {
   const inputs = parseInputs((key) => app.node.tryGetContext(key));
   const foundation = parseFoundationOptions((key) => app.node.tryGetContext(key));
-  buildPressInfra(app, inputs, foundation);
+  const database = parseDatabaseOptIn(app.node.tryGetContext('database'), inputs.environment);
+  buildPressInfra(app, inputs, foundation, database);
 } catch (error) {
   if (error instanceof InputValidationError) {
     console.error(error.message);

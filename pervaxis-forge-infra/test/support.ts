@@ -25,9 +25,9 @@ export interface Built {
 }
 
 /** Builds all stacks exactly as the CDK app does, including tags and cdk-nag checks. */
-export function build(environment: EnvironmentName = 'dev', foundation?: FoundationOptions): Built {
+export function build(environment: EnvironmentName = 'dev', foundation?: FoundationOptions, database = false): Built {
   const inputs = sampleInputs(environment);
-  const stacks = buildPressInfra(new App(), inputs, foundation);
+  const stacks = buildPressInfra(new App(), inputs, foundation, database);
   const templates = Object.values(stacks).map((stack) => ({
     name: stack.stackName,
     template: Template.fromStack(stack),
