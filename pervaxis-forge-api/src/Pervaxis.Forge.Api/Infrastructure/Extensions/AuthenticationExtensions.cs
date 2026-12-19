@@ -102,7 +102,7 @@ public static class AuthenticationExtensions
             });
         }
 
-        // Authorization policy
+        // Authorization policies
         services.AddAuthorization(options =>
         {
             options.FallbackPolicy = new AuthorizationPolicyBuilder()
@@ -114,6 +114,10 @@ public static class AuthenticationExtensions
                 })
                 .RequireAuthenticatedUser()
                 .Build();
+
+            // Restricts credential management endpoints to the shared admin key (never to per-agent credentials).
+            options.AddPolicy("ForgeAdmin", policy =>
+                policy.RequireRole("forge-admin"));
         });
 
         // Add Swagger Bearer security definition when JWT is active

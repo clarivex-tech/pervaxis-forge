@@ -26,6 +26,7 @@ public class ForgeDbContext(
     DbContextOptions<ForgeDbContext> options) : DbContext(options)
 {
 
+    public DbSet<AgentCredential> AgentCredentials => Set<AgentCredential>();
     public DbSet<Vertical> Verticals => Set<Vertical>();
     public DbSet<VerticalCloudConfig> VerticalCloudConfigs => Set<VerticalCloudConfig>();
     public DbSet<VerticalSourceControlConfig> VerticalSourceControlConfigs => Set<VerticalSourceControlConfig>();
@@ -37,6 +38,23 @@ public class ForgeDbContext(
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        // ── AgentCredential ──────────────────────────────────────────────────
+        modelBuilder.Entity<AgentCredential>(e =>
+        {
+            e.ToTable("agent_credentials");
+            e.HasKey(c => c.Id);
+            e.Property(c => c.Id).HasDefaultValueSql("gen_random_uuid()");
+            e.Property(c => c.AgentId).HasMaxLength(255).IsRequired();
+            e.Property(c => c.HashedKey).HasMaxLength(64).IsRequired();
+            e.Property(c => c.Scopes).HasColumnType("text[]").IsRequired();
+            e.Property(c => c.CreatedAt).HasDefaultValueSql("NOW()");
+            e.Property(c => c.RevokedAt);
+
+            e.Ignore(c => c.IsRevoked);
+
+            e.HasIndex(c => c.AgentId).HasDatabaseName("idx_agent_credentials_agent_id");
+        });
 
         // ── Vertical ─────────────────────────────────────────────────────────
         modelBuilder.Entity<Vertical>(e =>
