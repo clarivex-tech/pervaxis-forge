@@ -5,6 +5,7 @@ name: Deploy to AWS
 # Forge sets these on the repository when it creates it:
 #   variable MAIN_ENVIRONMENT                 the GitHub environment (and Press Infra environment) main deploys to
 #   environment variables AWS_ACCOUNT_ID and AWS_REGION, in that GitHub environment
+# Confirm deployment by setting the repository variable DEPLOY_FROM_MAIN to true.
 on:
   push:
     branches: [main]
@@ -29,6 +30,7 @@ env:
 jobs:
   settings:
     name: Check deployment settings
+    if: ${{ vars.DEPLOY_FROM_MAIN == 'true' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     steps:
       - name: MAIN_ENVIRONMENT must be set
@@ -39,6 +41,10 @@ jobs:
             echo "::error::The repository variable MAIN_ENVIRONMENT is not set. Set it to dev, stage or prod (the Press Infra environment this repository deploys to)."
             exit 1
           fi
+          case "$MAIN_ENVIRONMENT" in
+            dev|stage|prod) ;;
+            *) echo "::error::MAIN_ENVIRONMENT must be dev, stage or prod."; exit 1 ;;
+          esac
 
   build-test:
     name: Build and test
@@ -56,6 +62,7 @@ jobs:
 
   deploy:
     name: Deploy to Lambda
+    if: ${{ vars.DEPLOY_FROM_MAIN == 'true' && github.ref == 'refs/heads/main' }}
     needs: [settings, build-test]
     runs-on: ubuntu-latest
     environment: ${{ vars.MAIN_ENVIRONMENT }}

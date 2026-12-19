@@ -65,5 +65,16 @@ For an existing database, preserve the deployed migration chain and snapshot; ne
 Configuration is loaded from `appsettings.json` and environment-specific overrides.
 Secrets Manager integration is optional and must reference existing, explicitly configured secrets. Database credentials use `Forge:Database:SecretId`; the separate API-key integration uses `Forge:Secrets`. Startup does not create secrets. See the [local startup guide](legacy_documents/DeveloperReference/LocalDevelopment.md) for environment overrides and permissions.
 
+## Deploy from main?
+
+Do not enable this workflow until the BFF's production configuration, data access, network connectivity and preservation
+of existing Lambda environment variables have been reviewed.
+
+Deployment is off until an authorized repository administrator confirms it. Check the target environment and hosting
+first, then set the GitHub Actions repository variable `DEPLOY_FROM_MAIN` to `true`. A push to `main`, or a manual run
+selected on `main`, builds, tests and deploys using the existing OIDC role. The workflow summary shows the BFF address.
+Remove the variable or set it to `false` to stop deployments. The role is restricted to the domain's BFF repository;
+`MAIN_ENVIRONMENT` and its environment-scoped account and region settings must also be configured.
+
 
 Ownership: Platform contains print-owned runtime code; Domains contains business modules. Data/Migrations is application-owned upgrade history and snapshot state, excluded from Platform replacement. See [the ownership and upgrade policy](legacy_documents/DeveloperReference/Ownership.md).

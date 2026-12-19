@@ -84,6 +84,15 @@ public sealed class DeployWorkflowGenerationTests
         Assert.Contains("needs: [settings,", workflow);
     }
 
+    private static void AssertDeploymentConfirmation(string workflow)
+    {
+        const string gate = "if: ${{ vars.DEPLOY_FROM_MAIN == 'true' && github.ref == 'refs/heads/main' }}";
+        Assert.Equal(2, workflow.Split(gate, StringSplitOptions.None).Length - 1);
+        Assert.Contains("dev|stage|prod)", workflow);
+        Assert.Contains("MAIN_ENVIRONMENT must be dev, stage or prod.", workflow);
+        Assert.Contains(">> \"$GITHUB_STEP_SUMMARY\"", workflow);
+    }
+
     [Fact]
     public async Task RestPrint_DeploysTheBffToItsLambdaOnPushToMain()
     {
@@ -103,6 +112,7 @@ public sealed class DeployWorkflowGenerationTests
         Assert.Contains("--handler \"$HANDLER\"", workflow);
         Assert.Contains("Forge__Cors__AllowedOrigins__0=${ui_url}", workflow);
         AssertNoStoredAwsAccess(workflow);
+        AssertDeploymentConfirmation(workflow);
     }
 
     [Fact]
@@ -152,6 +162,7 @@ public sealed class DeployWorkflowGenerationTests
         Assert.Contains("/assets/app-config.json", workflow);
         Assert.Contains("npm run build:prod", workflow);
         AssertNoStoredAwsAccess(workflow);
+        AssertDeploymentConfirmation(workflow);
 
         // One build serves every environment: the Cognito and API settings are written at deploy time.
         Assert.Contains(".auth.clientId = $client", workflow);
