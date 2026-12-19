@@ -22,6 +22,7 @@ public sealed class ForgeApiKeyAuthenticationHandler : AuthenticationHandler<Aut
     private readonly IOptionsMonitor<ForgeAuthenticationOptions> _authenticationOptions;
     private readonly IOptionsMonitor<ForgeSecretsOptions> _secretsOptions;
     private readonly IMemoryCache _cache;
+    private readonly IAgentCredentialService _agentCredentialService;
 
     public ForgeApiKeyAuthenticationHandler(
         IOptionsMonitor<AuthenticationSchemeOptions> options,
@@ -31,13 +32,15 @@ public sealed class ForgeApiKeyAuthenticationHandler : AuthenticationHandler<Aut
         IAmazonSecretsManager secretsManager,
         IOptionsMonitor<ForgeAuthenticationOptions> authenticationOptions,
         IOptionsMonitor<ForgeSecretsOptions> secretsOptions,
-        IMemoryCache cache)
+        IMemoryCache cache,
+        IAgentCredentialService agentCredentialService)
         : base(options, logger, encoder, clock)
     {
         _secretsManager = secretsManager;
         _authenticationOptions = authenticationOptions;
         _secretsOptions = secretsOptions;
         _cache = cache;
+        _agentCredentialService = agentCredentialService;
     }
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
@@ -48,6 +51,18 @@ public sealed class ForgeApiKeyAuthenticationHandler : AuthenticationHandler<Aut
             return AuthenticateResult.NoResult();
         }
 
+        // Per-agent credential path: keys are structured as fk_{id}_{secret}
+        if (AgentCredentialService.TryParseCredentialId(providedKey!, out _))
+        {
+            return await HandleAgentKeyAsync(providedKey!);
+        }
+
+        // Shared admin key path (original behaviour)
+        return await HandleSharedKeyAsync(providedKey!);
+    }
+
+    private async Task<AuthenticateResult> HandleSharedKeyAsync(string providedKey)
+    {
         var expectedKey = await ResolveApiKeyAsync();
         if (string.IsNullOrWhiteSpace(expectedKey) || !string.Equals(providedKey, expectedKey, StringComparison.Ordinal))
         {
@@ -58,7 +73,32 @@ public sealed class ForgeApiKeyAuthenticationHandler : AuthenticationHandler<Aut
         {
             new Claim(ClaimTypes.NameIdentifier, "forge-api-client"),
             new Claim(ClaimTypes.Name, "Forge API Client"),
+            // forge-admin role gates credential management endpoints (see AuthenticationExtensions.ForgeAdmin policy)
+            new Claim(ClaimTypes.Role, "forge-admin"),
         };
+
+        var identity = new ClaimsIdentity(claims, Scheme.Name);
+        var principal = new ClaimsPrincipal(identity);
+        var ticket = new AuthenticationTicket(principal, Scheme.Name);
+        return AuthenticateResult.Success(ticket);
+    }
+
+    private async Task<AuthenticateResult> HandleAgentKeyAsync(string providedKey)
+    {
+        var credential = await _agentCredentialService.FindActiveByKeyAsync(
+            providedKey, Context.RequestAborted);
+
+        if (credential is null)
+            return AuthenticateResult.Fail("Invalid or revoked agent key.");
+
+        var claims = new List<Claim>
+        {
+            new Claim(ClaimTypes.NameIdentifier, credential.AgentId),
+            new Claim(ClaimTypes.Name, credential.AgentId),
+        };
+
+        foreach (var scope in credential.Scopes)
+            claims.Add(new Claim("forge:scope", scope));
 
         var identity = new ClaimsIdentity(claims, Scheme.Name);
         var principal = new ClaimsPrincipal(identity);

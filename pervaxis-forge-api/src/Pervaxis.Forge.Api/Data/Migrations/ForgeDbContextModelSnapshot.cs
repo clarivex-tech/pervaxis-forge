@@ -22,6 +22,43 @@ namespace Pervaxis.Forge.Api.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Pervaxis.Forge.Api.Data.Entities.AgentCredential", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasDefaultValueSql("gen_random_uuid()");
+
+                    b.Property<string>("AgentId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("NOW()");
+
+                    b.Property<string>("HashedKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.PrimitiveCollection<string[]>("Scopes")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AgentId")
+                        .HasDatabaseName("idx_agent_credentials_agent_id");
+
+                    b.ToTable("agent_credentials", (string)null);
+                });
+
             modelBuilder.Entity("Pervaxis.Forge.Api.Data.Entities.DeploymentOutput", b =>
                 {
                     b.Property<Guid>("Id")
@@ -212,6 +249,11 @@ namespace Pervaxis.Forge.Api.Data.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);
 
+                    b.Property<int>("LocalPort")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(4201);
+
                     b.Property<string>("OwnerEmail")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -221,11 +263,6 @@ namespace Pervaxis.Forge.Api.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
-
-                    b.Property<int>("LocalPort")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(4201);
 
                     b.Property<string>("Slug")
                         .IsRequired()
@@ -239,13 +276,13 @@ namespace Pervaxis.Forge.Api.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Slug")
-                        .IsUnique()
-                        .HasDatabaseName("idx_verticals_slug");
-
                     b.HasIndex("LocalPort")
                         .IsUnique()
                         .HasDatabaseName("idx_verticals_local_port");
+
+                    b.HasIndex("Slug")
+                        .IsUnique()
+                        .HasDatabaseName("idx_verticals_slug");
 
                     b.ToTable("verticals", (string)null);
                 });
