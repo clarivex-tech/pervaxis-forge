@@ -1,3 +1,5 @@
+// Copyright © Clarivex Technologies. All rights reserved.
+
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Template } from 'aws-cdk-lib/assertions';

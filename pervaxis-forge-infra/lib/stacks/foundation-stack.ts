@@ -1,3 +1,5 @@
+// Copyright © Clarivex Technologies. All rights reserved.
+
 import { Stack, type StackProps } from 'aws-cdk-lib';
 import { CfnBudget } from 'aws-cdk-lib/aws-budgets';
 import type { Construct } from 'constructs';
