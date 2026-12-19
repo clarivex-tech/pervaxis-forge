@@ -53,6 +53,10 @@ Vertical developers clone and work from `develop`. A product has **two repositor
   5. Try branch protection on both; on "not available on this plan" record a warning.
   6. If step 3 or 4 fails, delete the new repo so nothing half-made is left; return a clear error.
 - Generation result: `repositoryUrl`, `defaultBranch`, `warnings[]`.
+- When a Press Infra environment is selected for a GitHub push, Forge creates that repository environment and sets
+  `MAIN_ENVIRONMENT` at repository scope and `AWS_ACCOUNT_ID` and `AWS_REGION` at environment scope, using the vertical's
+  stored cloud settings. ZIP-only and unselected-environment generation do not configure GitHub. If configuration fails
+  after the push, Forge reports the existing repository so an operator can correct it before retrying.
 - The vertical's stored token and GitHub org are no longer used for pushing. The columns stay until a later clean-up
   migration removes them.
 
@@ -74,7 +78,7 @@ Prints downloaded as ZIP only keep these empty.
 
 1. Create the GitHub organization **`clarivex-studio`** (free plan).
 2. Create a fine-grained token, resource owner `clarivex-studio`, **All repositories**, permissions: Administration,
-   Contents and Workflows read/write, Actions read (Metadata read is added automatically). Expiry 90 days.
+   Contents, Workflows, Variables and Environments read/write, Actions read (Metadata read is added automatically). Expiry 90 days.
    Done: expires 2027-03-15.
 3. Give it to Forge: I put it into `pervaxis-forge/github-studio-token` (never into code).
 
@@ -89,4 +93,4 @@ Prints downloaded as ZIP only keep these empty.
 ## 8. Out of scope
 
 Push to an existing repository or pull requests, organization per vertical, GitHub App instead of a token, GitHub
-Actions secrets and environments in the new repo, dropping the old token columns.
+Actions secrets in the new repo, dropping the old token columns.

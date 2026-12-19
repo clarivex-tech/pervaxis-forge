@@ -298,6 +298,57 @@ public sealed class GenerationServiceTests
     }
 
     [Fact]
+    public async Task GenerateAsync_WithDeploymentEnvironment_UsesStoredCloudSettingsAfterPublishing()
+    {
+        await using var fixture = await TestDb.CreateAsync();
+        var verticalId = CreateVerticalResponse().Id;
+        fixture.SeedVertical("clarivolt", verticalId);
+        var account = Guid.NewGuid().ToString("N");
+        var vertical = await fixture.Db.Verticals.SingleAsync();
+        vertical.CloudConfig = new VerticalCloudConfig { Provider = "AWS", AwsAccountId = account, DefaultRegion = "us-east-1" };
+        await fixture.Db.SaveChangesAsync();
+
+        var repositories = new Mock<IPrintRepositoryService>(MockBehavior.Strict);
+        repositories.Setup(s => s.PublishAsync("clarivolt-ui", It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PrintRepository("clarivolt-ui", "https://example.invalid/repo", "develop", ["main", "develop"], PrintRepositoryService.ProtectionApplied, []));
+        var deployment = new Mock<IGitHubDeploymentSettingsService>(MockBehavior.Strict);
+        deployment.Setup(s => s.ConfigureAsync("clarivolt-ui", "dev", account, "us-east-1", It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        var service = new GenerationService(fixture.Db, CreateVerticalService(), new PrintGenerator(), repositories.Object, null, deployment.Object);
+        var request = CreateRequest("clarivolt", "example-shell") with
+        {
+            Type = "AngularMfe", Cognito = null, PushToGitHub = true, DeploymentEnvironment = "dev",
+            CanvasModules = ["Settings", "Profile"]
+        };
+
+        await service.GenerateAsync(request, "api-user");
+
+        deployment.VerifyAll();
+        (await fixture.Db.GeneratedServices.SingleAsync()).RepositoryName.Should().Be("clarivolt-ui");
+    }
+
+    [Fact]
+    public async Task GenerateAsync_WithMissingCloudSettings_FailsBeforeCreatingARepository()
+    {
+        await using var fixture = await TestDb.CreateAsync();
+        fixture.SeedVertical("clarivolt", CreateVerticalResponse().Id);
+        var repositories = new Mock<IPrintRepositoryService>(MockBehavior.Strict);
+        var deployment = new Mock<IGitHubDeploymentSettingsService>(MockBehavior.Strict);
+        var service = new GenerationService(fixture.Db, CreateVerticalService(), new PrintGenerator(), repositories.Object, null, deployment.Object);
+        var request = CreateRequest("clarivolt", "example-shell") with
+        {
+            Type = "AngularMfe", Cognito = null, PushToGitHub = true, DeploymentEnvironment = "dev",
+            CanvasModules = ["Settings", "Profile"]
+        };
+
+        var act = () => service.GenerateAsync(request, "api-user");
+
+        (await act.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("account and region");
+        repositories.VerifyNoOtherCalls();
+        deployment.VerifyNoOtherCalls();
+    }
+
+    [Fact]
     public async Task ValidateAsync_DefaultsMissingMonolithTargetsToWeb()
     {
         await using var fixture = await TestDb.CreateAsync();

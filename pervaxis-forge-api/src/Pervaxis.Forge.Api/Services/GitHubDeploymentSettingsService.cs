@@ -1,0 +1,64 @@
+/*
+ ************************************************************************
+ * Copyright (C) 2026 Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using Microsoft.Extensions.Options;
+using Pervaxis.Forge.Api.Infrastructure.Http;
+using Pervaxis.Forge.Api.Models.Configuration;
+using Polly.Timeout;
+
+namespace Pervaxis.Forge.Api.Services;
+
+public sealed class GitHubDeploymentSettingsService(
+    IGitHubHttpClient httpClient,
+    IGitHubStudioTokenProvider tokenProvider,
+    IOptions<ForgeGitHubOptions> options) : IGitHubDeploymentSettingsService
+{
+    public async Task ConfigureAsync(string repository, string environment, string accountId, string region, CancellationToken ct = default)
+    {
+        var org = options.Value.Organization;
+        var token = await tokenProvider.GetTokenAsync(ct);
+        var root = $"/repos/{Uri.EscapeDataString(org)}/{Uri.EscapeDataString(repository)}";
+        var environmentPath = $"{root}/environments/{Uri.EscapeDataString(environment)}";
+
+        try
+        {
+            await SendAsync(HttpMethod.Put, environmentPath, new { }, token, ct);
+            await SendAsync(HttpMethod.Post, $"{environmentPath}/variables", new { name = "AWS_ACCOUNT_ID", value = accountId }, token, ct);
+            await SendAsync(HttpMethod.Post, $"{environmentPath}/variables", new { name = "AWS_REGION", value = region }, token, ct);
+            await SendAsync(HttpMethod.Post, $"{root}/actions/variables", new { name = "MAIN_ENVIRONMENT", value = environment }, token, ct);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TimeoutRejectedException
+            || (ex is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            throw new PrintRepositoryException(
+                $"Repository {org}/{repository} was created, but its deployment settings could not be configured. Check GitHub permissions and configure the settings or remove the repository before retrying.", ex);
+        }
+    }
+
+    private async Task SendAsync(HttpMethod method, string path, object payload, string token, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(method, path);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.UserAgent.ParseAdd("pervaxis-forge");
+        request.Content = JsonContent.Create(payload);
+        using var response = await httpClient.Client.SendAsync(request, ct);
+        response.EnsureSuccessStatusCode();
+    }
+}

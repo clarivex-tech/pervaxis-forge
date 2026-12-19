@@ -143,6 +143,7 @@ builder.Services.AddScoped<IGitHubService, GitHubService>();
 builder.Services.AddOptions<ForgeGitHubOptions>().BindConfiguration(ForgeGitHubOptions.SectionName);
 builder.Services.AddSingleton<IGitHubStudioTokenProvider, GitHubStudioTokenProvider>();
 builder.Services.AddScoped<IPrintRepositoryService, PrintRepositoryService>();
+builder.Services.AddScoped<IGitHubDeploymentSettingsService, GitHubDeploymentSettingsService>();
 builder.Services.AddScoped<IGenerationService, GenerationService>();
 
 builder.Services.AddDefaultAWSOptions(builder.Configuration.GetAWSOptions());
