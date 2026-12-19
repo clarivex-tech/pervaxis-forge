@@ -30,6 +30,13 @@ export type InputKey = (typeof INPUT_KEYS)[number];
 
 export const DEFAULT_REGION = 'us-east-1';
 
+export function parseIntegrationsOptIn(value: unknown): boolean {
+  if (value !== undefined && value !== 'true' && value !== 'false') {
+    throw new InputValidationError(['integrations must be true or false.']);
+  }
+  return value === 'true';
+}
+
 export interface DatabaseOptions {
   readonly allowedSourceCidrs: readonly string[];
 }
