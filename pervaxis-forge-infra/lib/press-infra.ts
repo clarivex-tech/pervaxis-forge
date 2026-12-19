@@ -1,9 +1,10 @@
 import { Aspects, type App } from 'aws-cdk-lib';
 import { AwsSolutionsChecks } from 'cdk-nag';
-import type { FoundationOptions, OnboardingInputs } from './config/inputs';
+import type { DatabaseOptions, FoundationOptions, OnboardingInputs } from './config/inputs';
 import { stackName } from './config/naming';
 import { applyStandardTags } from './config/tags';
 import { ChatStack } from './stacks/chat-stack';
+import { DatabaseStack } from './stacks/database-stack';
 import { FoundationStack } from './stacks/foundation-stack';
 import { HostingStack } from './stacks/hosting-stack';
 import { IdentityStack } from './stacks/identity-stack';
@@ -13,13 +14,22 @@ export interface PressInfraStacks {
   readonly identity: IdentityStack;
   readonly chat: ChatStack;
   readonly foundation?: FoundationStack;
+  readonly database?: DatabaseStack;
 }
 
 /**
  * Creates every Press Infra stack for one domain and environment, applies the standard tags and adds the cdk-nag
  * security checks (spec R11.2). Used by the CDK app and by the tests, so both see exactly the same stacks.
  */
-export function buildPressInfra(app: App, inputs: OnboardingInputs, foundationOptions?: FoundationOptions): PressInfraStacks {
+export function buildPressInfra(
+  app: App,
+  inputs: OnboardingInputs,
+  foundationOptions?: FoundationOptions,
+  databaseOptions?: DatabaseOptions,
+): PressInfraStacks {
+  if (databaseOptions && inputs.environment !== 'dev') {
+    throw new Error('Database is currently supported only in dev.');
+  }
   const env = { account: inputs.account, region: inputs.region };
 
   const hostingName = stackName(inputs, 'hosting');
@@ -42,6 +52,14 @@ export function buildPressInfra(app: App, inputs: OnboardingInputs, foundationOp
     applyStandardTags(foundation, inputs, 'foundation');
   }
 
+  const databaseName = stackName(inputs, 'database');
+  const database = databaseOptions
+    ? new DatabaseStack(app, databaseName, { env, stackName: databaseName, inputs, ...databaseOptions })
+    : undefined;
+  if (database) {
+    applyStandardTags(database, inputs, 'database');
+  }
+
   Aspects.of(app).add(new AwsSolutionsChecks({ verbose: true }));
-  return foundation ? { hosting, identity, chat, foundation } : { hosting, identity, chat };
+  return { hosting, identity, chat, ...(foundation && { foundation }), ...(database && { database }) };
 }

@@ -24,6 +24,10 @@ const TAGGABLE: Readonly<Record<string, TagFormat>> = {
   'AWS::S3::Bucket': 'list',
   'AWS::CloudFront::Distribution': 'list',
   'AWS::Budgets::Budget': 'budget',
+  'AWS::EC2::SecurityGroup': 'list',
+  'AWS::RDS::DBInstance': 'list',
+  'AWS::RDS::DBSubnetGroup': 'list',
+  'AWS::RDS::DBParameterGroup': 'list',
 };
 
 /**
@@ -42,10 +46,11 @@ const NOT_TAGGABLE: ReadonlySet<string> = new Set([
   'AWS::S3::BucketPolicy',
   'AWS::CloudFront::OriginAccessControl',
   'AWS::Lambda::Url',
+  'AWS::EC2::SecurityGroupIngress',
 ]);
 
 /** Data resources also carry a data classification (R3.5). The user pool holds users and their tenant assignments. */
-const DATA_RESOURCES: ReadonlySet<string> = new Set(['AWS::DynamoDB::Table', 'AWS::Cognito::UserPool']);
+const DATA_RESOURCES: ReadonlySet<string> = new Set(['AWS::DynamoDB::Table', 'AWS::Cognito::UserPool', 'AWS::RDS::DBInstance']);
 
 interface Resource {
   readonly Type: string;
@@ -67,7 +72,7 @@ function tagsOf(resource: Resource, format: TagFormat): Record<string, string> {
 for (const environment of ENVIRONMENTS) {
   for (const options of [undefined, { monthlyBudget: '50' }]) {
     test(`${environment}${options ? ' with Foundation' : ''}: every resource carries the standard tags with the input values`, () => {
-      const { inputs, templates } = build(environment, options);
+      const { inputs, templates } = build(environment, options, environment === 'dev' && !!options);
       let checked = 0;
 
       for (const { name, template } of templates) {
