@@ -16,6 +16,7 @@
  ************************************************************************
  */
 
+using System.Text.Json;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Moq;
@@ -32,6 +33,118 @@ namespace Pervaxis.Forge.Api.Tests.Services;
 
 public sealed class GenerationServiceTests
 {
+    [Theory]
+    [InlineData("RestApi")]
+    [InlineData("Monolithic")]
+    public async Task GenerateAsync_WithPressInfraIdentity_StoresResolvedSettings(string type)
+    {
+        await using var fixture = await TestDb.CreateAsync();
+        fixture.SeedVertical("clarivolt", CreateVerticalResponse().Id);
+        var tenant = Guid.NewGuid();
+        var status = IdentityStatus(tenant) with { Status = type == "RestApi" ? PressInfraStatus.Onboarded : PressInfraStatus.NotOnboarded };
+        var infra = new Mock<IPressInfraStatusService>(MockBehavior.Strict);
+        infra.Setup(s => s.GetStatusAsync("clarivolt", "dev", It.IsAny<CancellationToken>())).ReturnsAsync(status);
+        var service = new GenerationService(fixture.Db, CreateVerticalService(), new PrintGenerator(), Mock.Of<IPrintRepositoryService>(), infra.Object);
+        var request = CreateRequest("clarivolt", type == "RestApi" ? "billing-service" : "billing-web") with
+        {
+            Type = type, PressInfraEnvironment = "dev", UsePressInfraIdentity = true,
+            InitialTenantId = null, Cognito = null,
+            AngularAuth = type == "Monolithic" ? new AngularAuthConfig
+            {
+                Provider = "Cognito", Scopes = ["openid"],
+                RedirectUri = "http://localhost:4200/auth/callback", PostLogoutRedirectUri = "http://localhost:4200/login",
+            } : null,
+        };
+
+        var zipBytes = await service.GenerateZipAsync(request);
+        using var archive = new System.IO.Compression.ZipArchive(new MemoryStream(zipBytes));
+        if (type == "RestApi")
+        {
+            using var reader = new StreamReader(archive.GetEntry("src/Pervaxis.Clv.Billing/appsettings.json")!.Open());
+            var settings = await reader.ReadToEndAsync();
+            settings.Should().Contain("us-east-1_Example").And.Contain("exampleclient123").And.Contain("PlatformAdmin");
+            settings.Should().Contain(tenant.ToString());
+        }
+
+        await service.GenerateAsync(request, "api-user");
+
+        var json = (await fixture.Db.GeneratedServices.SingleAsync()).ManifestJson;
+        var manifest = json.Deserialize<ForgeManifest>();
+        manifest!.InitialTenantId.Should().Be(tenant);
+        if (type == "RestApi")
+        {
+            manifest.Cognito!.UserPoolId.Should().Be("us-east-1_Example");
+            manifest.Cognito.ClientIds.Should().Equal("exampleclient123");
+            manifest.Cognito.AdminGroup.Should().Be("PlatformAdmin");
+        }
+        else
+        {
+            manifest.AngularAuth!.UserPoolId.Should().Be("us-east-1_Example");
+            manifest.AngularAuth.ClientId.Should().Be("exampleclient123");
+            manifest.AngularAuth.Domain.Should().Be("https://example.auth.us-east-1.amazoncognito.com");
+        }
+    }
+
+    [Fact]
+    public async Task GenerateZipAsync_WithMissingIdentityParameter_ReportsItsPath()
+    {
+        await using var fixture = await TestDb.CreateAsync();
+        var status = IdentityStatus(Guid.NewGuid()) with
+        {
+            Parameters = IdentityStatus(Guid.NewGuid()).Parameters.Where(p => !p.Name.EndsWith("/cognito/domain")).ToArray(),
+        };
+        var infra = new Mock<IPressInfraStatusService>();
+        infra.Setup(s => s.GetStatusAsync("clarivolt", "dev", It.IsAny<CancellationToken>())).ReturnsAsync(status);
+        var service = new GenerationService(fixture.Db, CreateVerticalService(), new PrintGenerator(), Mock.Of<IPrintRepositoryService>(), infra.Object);
+
+        await service.Invoking(s => s.GenerateZipAsync(CreateRequest("clarivolt", "billing-service") with
+        {
+            PressInfraEnvironment = "dev", UsePressInfraIdentity = true,
+        })).Should().ThrowAsync<InvalidOperationException>().WithMessage("*/pervaxis/clarivolt/dev/cognito/domain*");
+    }
+
+    [Fact]
+    public async Task GenerateZipAsync_WithoutIdentityOptIn_PreservesExistingPressInfraBehavior()
+    {
+        await using var fixture = await TestDb.CreateAsync();
+        var infra = new Mock<IPressInfraStatusService>();
+        infra.Setup(s => s.GetStatusAsync("clarivolt", "dev", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(IdentityStatus(Guid.NewGuid()) with { Parameters = [] });
+        var service = new GenerationService(fixture.Db, CreateVerticalService(), new PrintGenerator(), Mock.Of<IPrintRepositoryService>(), infra.Object);
+
+        var result = await service.GenerateZipAsync(CreateRequest("clarivolt", "billing-service") with { PressInfraEnvironment = "dev" });
+
+        result.Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public async Task GenerateZipAsync_WithInvalidPlatformTenant_ReportsItsPath()
+    {
+        await using var fixture = await TestDb.CreateAsync();
+        var status = IdentityStatus(Guid.Empty);
+        var infra = new Mock<IPressInfraStatusService>();
+        infra.Setup(s => s.GetStatusAsync("clarivolt", "dev", It.IsAny<CancellationToken>())).ReturnsAsync(status);
+        var service = new GenerationService(fixture.Db, CreateVerticalService(), new PrintGenerator(), Mock.Of<IPrintRepositoryService>(), infra.Object);
+
+        await service.Invoking(s => s.GenerateZipAsync(CreateRequest("clarivolt", "billing-service") with
+        {
+            PressInfraEnvironment = "dev", UsePressInfraIdentity = true,
+        })).Should().ThrowAsync<InvalidOperationException>().WithMessage("*/pervaxis/clarivolt/dev/tenancy/platform-tenant-id*");
+    }
+
+    private static PressInfraStatusResponse IdentityStatus(Guid tenant) => new()
+    {
+        Domain = "clarivolt", Environment = "dev", Status = PressInfraStatus.Onboarded, UsageTableName = "example-usage",
+        Parameters =
+        [
+            new("/pervaxis/clarivolt/dev/cognito/user-pool-id", "us-east-1_Example"),
+            new("/pervaxis/clarivolt/dev/cognito/ui-client-id", "exampleclient123"),
+            new("/pervaxis/clarivolt/dev/cognito/domain", "https://example.auth.us-east-1.amazoncognito.com"),
+            new("/pervaxis/clarivolt/dev/cognito/admin-group", "PlatformAdmin"),
+            new("/pervaxis/clarivolt/dev/tenancy/platform-tenant-id", tenant.ToString()),
+        ],
+    };
+
     [Theory]
     [InlineData("PostgreSQL")]
     [InlineData("postgresql")]

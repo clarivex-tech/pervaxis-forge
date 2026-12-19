@@ -63,9 +63,14 @@ public sealed class GenerationService : IGenerationService
     private async Task<ForgeManifest> ApplyPressInfraAsync(GenerationRequest request, ForgeManifest manifest, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.PressInfraEnvironment))
+        {
+            if (request.UsePressInfraIdentity)
+                throw new InvalidOperationException("Select a Press Infra environment to use its identity settings.");
             return manifest;
-        if (manifest.ServiceType != ServiceType.RestApi)
-            throw new InvalidOperationException("Press Infra values apply only to REST API prints.");
+        }
+        if (manifest.ServiceType != ServiceType.RestApi &&
+            !(request.UsePressInfraIdentity && manifest.ServiceType == ServiceType.Monolithic))
+            throw new InvalidOperationException("Press Infra values apply only to REST API prints or Angular monoliths using Press Infra identity.");
         if (pressInfraStatusService is null)
             throw new InvalidOperationException("Press Infra is not available in this Forge instance.");
 
@@ -81,14 +86,57 @@ public sealed class GenerationService : IGenerationService
 
         if (status is null)
             throw new KeyNotFoundException($"Vertical '{request.VerticalSlug}' not found or inactive");
-        if (status.Status != PressInfraStatus.Onboarded || string.IsNullOrWhiteSpace(status.UsageTableName))
+        if (status.Status == PressInfraStatus.Unreachable || status.Status == PressInfraStatus.NotConfigured
+            || (manifest.ServiceType == ServiceType.RestApi
+                && (status.Status != PressInfraStatus.Onboarded || string.IsNullOrWhiteSpace(status.UsageTableName))))
         {
             throw new InvalidOperationException(
                 $"Press Infra values for {status.Domain} ({status.Environment}) are not available: " +
                 (status.Message ?? $"/pervaxis/{status.Domain}/{status.Environment}/{PressInfraStatusService.UsageTableSegment} was not found."));
         }
 
-        return manifest with { UsageTableName = status.UsageTableName };
+        if (manifest.ServiceType == ServiceType.RestApi)
+            manifest = manifest with { UsageTableName = status.UsageTableName };
+        if (!request.UsePressInfraIdentity)
+            return manifest;
+
+        var prefix = $"/pervaxis/{status.Domain}/{status.Environment}/";
+        string Required(string segment)
+        {
+            var path = prefix + segment;
+            var value = status.Parameters.FirstOrDefault(p => p.Name == path)?.Value;
+            if (string.IsNullOrWhiteSpace(value) || value == "(encrypted value hidden)")
+                throw new InvalidOperationException($"Required Press Infra parameter {path} is missing or unavailable.");
+            return value;
+        }
+
+        var pool = Required("cognito/user-pool-id");
+        var client = Required("cognito/ui-client-id");
+        var domain = Required("cognito/domain");
+        var group = Required("cognito/admin-group");
+        var tenantPath = prefix + "tenancy/platform-tenant-id";
+        if (!Guid.TryParse(Required("tenancy/platform-tenant-id"), out var tenant) || tenant == Guid.Empty)
+            throw new InvalidOperationException($"Press Infra parameter {tenantPath} must contain a non-empty GUID.");
+
+        if (manifest.ServiceType == ServiceType.RestApi)
+            return manifest with
+            {
+                InitialTenantId = tenant,
+                Cognito = new CognitoConfig
+                {
+                    UserPoolId = pool,
+                    ClientIds = [client],
+                    AdminGroup = group,
+                    AllowApiKey = manifest.Cognito?.AllowApiKey ?? false,
+                },
+            };
+
+        var auth = manifest.AngularAuth ?? new AngularAuthConfig { Provider = "Cognito" };
+        return manifest with
+        {
+            InitialTenantId = tenant,
+            AngularAuth = auth with { UserPoolId = pool, ClientId = client, Domain = domain },
+        };
     }
 
     public async Task<GenerationResult> GenerateAsync(GenerationRequest request, string generatedBy, CancellationToken ct = default)

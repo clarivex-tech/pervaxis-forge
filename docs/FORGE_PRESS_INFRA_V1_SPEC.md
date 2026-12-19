@@ -238,6 +238,7 @@ All paths start with `/pervaxis/<domain>/<env>/`.
 | `cognito/ui-client-id` | `1643r6gvbksbg56r5s0h23viok` | API, UI |
 | `cognito/domain` | `https://<prefix>.auth.us-east-1.amazoncognito.com` | UI |
 | `cognito/admin-group` | `PlatformAdmin` | API |
+| `tenancy/platform-tenant-id` | GUID | API |
 | `db/endpoint` | `loanlytic-dev.xxxx.us-east-1.rds.amazonaws.com` | API |
 | `db/port` | `5432` | API |
 | `db/name` | `loanlytic` | API |
@@ -248,6 +249,10 @@ All paths start with `/pervaxis/<domain>/<env>/`.
 | `chat/knowledge-source-bucket` | `loanlytic-dev-knowledge` | Operator |
 | `integrations/frappe/secret-arn` | `arn:aws:secretsmanager:...` | API |
 | `integrations/frappe/base-url` | `https://loanlytic.v.frappe.cloud` | API |
+
+When `usePressInfraIdentity` is selected, Forge reads the five identity and tenancy parameters above using the existing
+vertical read role. Missing values stop generation and identify the parameter path. REST API and Angular monolith prints
+use their applicable identity settings; requests without this opt-in retain their previous behavior.
 
 ### 3.4 Sizing per environment
 

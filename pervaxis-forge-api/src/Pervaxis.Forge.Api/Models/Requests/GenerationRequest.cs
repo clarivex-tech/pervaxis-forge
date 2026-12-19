@@ -62,9 +62,13 @@ public record GenerationRequest
 
     /// <summary>
     /// Press Infra environment (dev, stage or prod) whose published values the print uses (spec R10). When set, Forge
-    /// reads them from the vertical's AWS account and refuses to generate if a required value is missing. REST API only.
+    /// reads them from the vertical's AWS account and refuses to generate if a required value is missing. REST APIs and
+    /// Angular monoliths using Press Infra identity are supported.
     /// </summary>
     public string? PressInfraEnvironment { get; init; }
+
+    /// <summary>Use the selected Press Infra environment's identity and tenancy settings.</summary>
+    public bool UsePressInfraIdentity { get; init; }
 
     /// <summary>Optional Press Infra environment for the new GitHub repository's deployment settings.</summary>
     public string? DeploymentEnvironment { get; init; }

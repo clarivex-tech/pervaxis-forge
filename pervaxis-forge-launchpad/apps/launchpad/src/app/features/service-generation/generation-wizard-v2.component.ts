@@ -71,6 +71,16 @@ export function selectedDeploymentEnvironment(
 	return push && status !== null && status.domain === verticalSlug && status.environment === environment;
 }
 
+export function missingPressInfraIdentityParameter(status: PressInfraStatus): string | null {
+	const prefix = `/pervaxis/${status.domain}/${status.environment}/`;
+	for (const segment of ['cognito/user-pool-id', 'cognito/ui-client-id', 'cognito/domain', 'cognito/admin-group', 'tenancy/platform-tenant-id']) {
+		const path = prefix + segment;
+		const value = status.parameters.find(parameter => parameter.name === path)?.value;
+		if (!value?.trim() || value === '(encrypted value hidden)') return path;
+	}
+	return null;
+}
+
 // Cognito identifiers. The same rules are enforced by the API, which writes these values into appsettings.json.
 const COGNITO_POOL_ID_PATTERN = /^[a-z]{2}(?:-[a-z]+)+-\d+_[A-Za-z0-9]+$/;
 const COGNITO_CLIENT_ID_PATTERN = /^[A-Za-z0-9_+]{1,128}$/;
@@ -197,6 +207,11 @@ const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency',
 							[(environment)]="pressInfraEnvironment"
 							(statusChange)="onPressInfraStatus($event)"
 						/>
+						@if (form.controls.type.value === 'RestApi' || form.controls.type.value === 'Monolithic') {
+							<mat-checkbox [checked]="usePressInfraIdentity()" (change)="setUsePressInfraIdentity($event.checked)">
+								Use Press Infra identity and initial tenant
+							</mat-checkbox>
+						}
 					</mat-card-content>
 				</mat-card>
 
@@ -456,7 +471,10 @@ const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency',
                     </mat-form-field>
                     @if (form.controls.angularAuthProvider.value === 'Cognito') {
                       <p>Use an existing AWS public app client with authorization code flow and PKCE. Register the callback and logout URLs and enable the selected scopes in Cognito. Region is derived from the pool ID. Multi-tenant mode is required: Cognito must issue a trusted tenant_id GUID in the access token before sign-in testing.</p>
-                      <div class="form-grid"><mat-form-field appearance="outline">
+                      @if (usesPressInfraIdentity()) {
+                        <p>Identity values are read from the Press Infra parameters shown above.</p>
+                      }
+                      <div class="form-grid">@if (!usesPressInfraIdentity()) {<mat-form-field appearance="outline">
  <mat-label>User Pool ID</mat-label>
  <input matInput formControlName="angularUserPoolId" aria-describedby="angularUserPoolId-hint angularUserPoolId-error" />
  <mat-hint id="angularUserPoolId-hint">us-east-1_AbC123xyz</mat-hint>
@@ -474,6 +492,7 @@ const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency',
  <mat-hint id="angularDomain-hint">https://your-domain.auth.us-east-1.amazoncognito.com</mat-hint>
  <mat-error id="angularDomain-error">Enter a valid cognito domain.</mat-error>
 </mat-form-field>
+}
 <mat-form-field appearance="outline">
  <mat-label>OAuth Scopes</mat-label>
  <input matInput formControlName="angularScopes" aria-describedby="angularScopes-hint angularScopes-error" />
@@ -572,6 +591,9 @@ const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency',
 									<p class="step-hint">
 										The print arrives with these values already filled into appsettings.json. They are IDs, not secrets.
 									</p>
+									@if (usesPressInfraIdentity()) {
+										<p>Identity values are read from the Press Infra parameters shown above.</p>
+									} @else {
 									<div class="form-grid-2col">
 										<mat-form-field>
 											<mat-label>User pool ID *</mat-label>
@@ -604,6 +626,7 @@ const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency',
 											}
 										</mat-form-field>
 									</div>
+									}
 									<p>API keys are disabled. Tenant identity comes from validated Cognito access tokens.</p>
 								</div>
 							}
@@ -806,6 +829,9 @@ const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency',
                             Tenant data is resolved only from the validated tenant_id access-token claim. No single-tenant fallback is generated.
 						</p>
 						<p><strong>MultiTenant</strong> ? claim: <code>tenant_id</code></p>
+                        @if (usesPressInfraIdentity()) {
+                            <p>The initial tenant is read from the Press Infra parameters shown above.</p>
+                        } @else {
                         <mat-form-field appearance="outline">
                             <mat-label>Initial Tenant GUID</mat-label>
                             <input matInput formControlName="initialTenantId" aria-describedby="initial-tenant-hint initial-tenant-error" />
@@ -813,6 +839,7 @@ const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency',
                             <mat-error id="initial-tenant-error">Enter a non-empty tenant GUID.</mat-error>
                         </mat-form-field>
                         <button type="button" mat-button (click)="form.controls.initialTenantId.setValue(newTenantId())">Create tenant GUID</button>
+                        }
 						@if (infraOptionsForm.hasError('multiTenancyRequiresDatabase')) {
 							<div class="provider-override-hint">
 								<mat-icon>warning</mat-icon>
@@ -2122,12 +2149,20 @@ export class GenerationWizardV2Component {
 
 	/** Press Infra environment checked in the Infrastructure step. */
 	readonly pressInfraEnvironment = signal<PressInfraEnvironment>('dev');
+	readonly usePressInfraIdentity = signal(false);
 	/** Latest Press Infra check result, or null while checking or when the check failed. */
 	readonly pressInfraStatus = signal<PressInfraStatus | null>(null);
 
 	onPressInfraStatus(status: PressInfraStatus | null): void {
 		this.pressInfraStatus.set(status);
+		this.syncPressInfraIdentityControls();
 		// The print's values may change, so an earlier validation no longer applies.
+		this.validationPreview.set(null);
+	}
+
+	setUsePressInfraIdentity(enabled: boolean): void {
+		this.usePressInfraIdentity.set(enabled);
+		this.syncPressInfraIdentityControls();
 		this.validationPreview.set(null);
 	}
 
@@ -2135,6 +2170,27 @@ export class GenerationWizardV2Component {
 	usesPressInfra(): boolean {
 		const status = this.pressInfraStatus();
 		return this.form.controls.type.value === 'RestApi' && status?.status === 'Onboarded' && !!status.usageTableName;
+	}
+
+	usesPressInfraIdentity(): boolean {
+		const type = this.form.controls.type.value;
+		return (type === 'RestApi' || type === 'Monolithic') && this.usePressInfraIdentity();
+	}
+
+	private syncPressInfraIdentityControls(): void {
+		const type = this.form.controls.type.value;
+		const fromInfra = this.usesPressInfraIdentity();
+		const restControls = [this.form.controls.cognitoUserPoolId, this.form.controls.cognitoClientIds,
+			this.form.controls.cognitoAdminGroup, this.form.controls.initialTenantId];
+		const angularControls = [this.form.controls.angularUserPoolId, this.form.controls.angularClientId, this.form.controls.angularDomain];
+		for (const control of restControls) {
+			if (type === 'RestApi' && !fromInfra) control.enable({ emitEvent: false });
+			else control.disable({ emitEvent: false });
+		}
+		for (const control of angularControls) {
+			if (type === 'Monolithic' && !fromInfra && this.form.controls.angularAuthProvider.value === 'Cognito') control.enable({ emitEvent: false });
+			else control.disable({ emitEvent: false });
+		}
 	}
 
 	reviewPressInfraSummary(): string {
@@ -2265,9 +2321,13 @@ export class GenerationWizardV2Component {
 			}
 		});
 
-        this.form.controls.angularAuthProvider.valueChanges.subscribe(() => this.syncAngularAuthControls());
+        this.form.controls.angularAuthProvider.valueChanges.subscribe(() => {
+			this.syncAngularAuthControls();
+			this.syncPressInfraIdentityControls();
+		});
         this.form.controls.type.valueChanges.subscribe(() => {
             this.syncAngularAuthControls(); this.syncRequiredTenancy();
+			this.syncPressInfraIdentityControls();
             for (const control of [this.form.controls.tokenRegion, this.form.controls.tokenUserPoolId]) {
                 if (this.isTokenEnrichmentSelected()) control.enable({ emitEvent: false });
                 else control.disable({ emitEvent: false });
@@ -2530,6 +2590,7 @@ export class GenerationWizardV2Component {
 
         this.form.controls.cognitoAllowApiKey.setValue(false, { emitEvent: false });
         this.form.controls.cognitoAllowApiKey.disable({ emitEvent: false });
+        this.syncPressInfraIdentityControls();
 		// Multi-Tenancy depends on the authentication choice, so re-check it.
 		this.infraOptionsForm.updateValueAndValidity();
 	}
@@ -2684,6 +2745,21 @@ export class GenerationWizardV2Component {
 	}
 
 	private buildRequest(): GenerationRequest | null {
+		const identityStatus = this.usesPressInfraIdentity() ? this.pressInfraStatus() : null;
+		if (this.usesPressInfraIdentity() && (!identityStatus
+			|| identityStatus.domain !== this.form.controls.verticalSlug.value.trim()
+			|| identityStatus.environment !== this.pressInfraEnvironment()
+			|| identityStatus.status === 'Unreachable' || identityStatus.status === 'NotConfigured')) {
+			this.validationError.set(identityStatus?.message || 'Check Press Infra for the selected vertical and environment before using its identity settings.');
+			return null;
+		}
+		if (identityStatus) {
+			const missing = missingPressInfraIdentityParameter(identityStatus);
+			if (missing) {
+				this.validationError.set(`Required Press Infra parameter ${missing} is missing or unavailable.`);
+				return null;
+			}
+		}
 		let entitlements: GenerationEntitlementsConfig | undefined;
 		let frappe: GenerationFrappeConfig | undefined;
 		if (this.isBackendTypeSelected() && this.isFrappeSelected()) {
@@ -2706,7 +2782,7 @@ export class GenerationWizardV2Component {
 			entitlements = { modules: [], features: [] };
 		}
 
-		if (this.form.controls.cognitoEnabled.value) {
+		if (this.form.controls.cognitoEnabled.value && !identityStatus) {
 			const cognitoControls = [
 				this.form.controls.cognitoUserPoolId,
 				this.form.controls.cognitoClientIds,
@@ -2800,7 +2876,7 @@ export class GenerationWizardV2Component {
 			pushToGitHub: value.pushToGitHub,
 			...(value.pushToGitHub ? { repositoryName: value.repositoryName.trim() } : {}),
 			...(this.isBackendTypeSelected() ? { enterprise } : {}),
-			...(value.cognitoEnabled && value.type === 'RestApi'
+			...(value.cognitoEnabled && value.type === 'RestApi' && !identityStatus
 				? {
 						cognito: {
 							userPoolId: value.cognitoUserPoolId.trim(),
@@ -2811,9 +2887,10 @@ export class GenerationWizardV2Component {
 					}
 				: {}),
 			...(this.isBackendTypeSelected() ? mapInfraOptionsToRequest(this.infraOptionsForm.getRawValue()) : {}),
-            ...(value.type === 'RestApi' ? { multiTenancy: true, initialTenantId: value.initialTenantId.trim() } : {}),
+            ...(value.type === 'RestApi' ? { multiTenancy: true, ...(identityStatus ? {} : { initialTenantId: value.initialTenantId.trim() }) } : {}),
 			// Forge reads the values itself from the vertical's account; the wizard only names the environment.
-			...(this.usesPressInfra() ? { pressInfraEnvironment: this.pressInfraEnvironment() } : {}),
+			...(this.usesPressInfra() || identityStatus ? { pressInfraEnvironment: this.pressInfraEnvironment() } : {}),
+			...(identityStatus ? { usePressInfraIdentity: true } : {}),
 			...(selectedDeploymentEnvironment(value.pushToGitHub, verticalSlug, this.pressInfraEnvironment(), this.pressInfraStatus())
 				? { deploymentEnvironment: this.pressInfraEnvironment() } : {}),
 		};
