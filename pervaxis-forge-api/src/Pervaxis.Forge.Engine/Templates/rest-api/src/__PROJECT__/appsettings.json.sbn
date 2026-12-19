@@ -77,6 +77,7 @@
   },
 {{ if model.manifest.observability == null || model.manifest.observability.open_telemetry_enabled }}
   "OpenTelemetry": {
+    "Enabled": false,
     "OtlpEndpoint": "",
     "TraceSamplingRatio": 1.0
   },

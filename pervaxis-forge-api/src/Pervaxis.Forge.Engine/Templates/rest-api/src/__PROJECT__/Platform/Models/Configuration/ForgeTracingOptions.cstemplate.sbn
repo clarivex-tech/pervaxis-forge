@@ -22,9 +22,12 @@ public sealed class ForgeTracingOptions
 {
     public const string SectionName = "OpenTelemetry";
 
+    /// <summary>Enable tracing and metrics. Disabled by default.</summary>
+    public bool Enabled { get; set; }
+
     /// <summary>
     /// OTLP collector endpoint, for example http://collector:4317. Deliberately empty: each environment sets it
-    /// (OpenTelemetry__OtlpEndpoint). Required outside Development; the service does not start without it.
+    /// (OpenTelemetry__OtlpEndpoint). Required outside Development when telemetry is enabled.
     /// </summary>
     public string OtlpEndpoint { get; set; } = string.Empty;
 

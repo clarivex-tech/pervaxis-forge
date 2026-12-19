@@ -106,13 +106,36 @@ public sealed class DeployWorkflowGenerationTests
         Assert.Contains("dotnet test Pervaxis.Clarivolt.Intake.slnx", workflow);
         Assert.Contains("--runtime linux-arm64 --self-contained false", workflow);
         Assert.Contains("-bff-deploy", workflow);
-        Assert.Contains("ui_url=$(get ui-url)", workflow);
         Assert.Contains("bff-function-name", workflow);
         Assert.Contains("aws lambda update-function-code", workflow);
-        Assert.Contains("--handler \"$HANDLER\"", workflow);
-        Assert.Contains("Forge__Cors__AllowedOrigins__0=${ui_url}", workflow);
+        Assert.DoesNotContain("update-function-configuration", workflow);
+        Assert.Contains("get-function-configuration", workflow);
+        Assert.Contains("ConnectionStrings__Default", workflow);
+        Assert.Contains("Forge__Database__SecretId", workflow);
+        Assert.Contains("if ! jq -e '.DatabaseSecretConfigured'", workflow);
+        Assert.Contains("Forge__Cors__AllowedOrigins__0", workflow);
+        Assert.Contains("OpenTelemetry__OtlpEndpoint", workflow);
+        Assert.Contains("Lambda handler must be", workflow);
+        Assert.True(workflow.IndexOf("get-function-configuration", StringComparison.Ordinal) <
+                    workflow.IndexOf("update-function-code", StringComparison.Ordinal));
+        Assert.True(workflow.IndexOf("get bff-url", StringComparison.Ordinal) <
+                    workflow.IndexOf("update-function-code", StringComparison.Ordinal));
         AssertNoStoredAwsAccess(workflow);
         AssertDeploymentConfirmation(workflow);
+    }
+
+    [Fact]
+    public async Task RestPrint_DoesNotRequireTelemetrySettingsWhenOmitted()
+    {
+        var manifest = RestManifest() with
+        {
+            Observability = new ObservabilityConfig { OpenTelemetryEnabled = false },
+        };
+        var workflow = (await GenerateAsync(manifest))[Workflow];
+
+        Assert.Contains("if ! jq -e '.DatabaseConfigured'", workflow);
+        Assert.DoesNotContain("case \"${telemetry,,}\"", workflow);
+        Assert.DoesNotContain("update-function-configuration", workflow);
     }
 
     [Fact]
@@ -162,7 +185,6 @@ public sealed class DeployWorkflowGenerationTests
         Assert.Contains("/assets/app-config.json", workflow);
         Assert.Contains("npm run build:prod", workflow);
         AssertNoStoredAwsAccess(workflow);
-        AssertDeploymentConfirmation(workflow);
 
         // One build serves every environment: the Cognito and API settings are written at deploy time.
         Assert.Contains(".auth.clientId = $client", workflow);

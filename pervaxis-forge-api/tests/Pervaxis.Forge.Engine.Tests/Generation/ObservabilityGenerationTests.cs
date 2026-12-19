@@ -17,6 +17,7 @@
  */
 
 using System.IO.Compression;
+using System.Text.Json;
 using FluentAssertions;
 using Pervaxis.Forge.Engine.Generation;
 using Pervaxis.Forge.Engine.Manifest;
@@ -26,7 +27,7 @@ namespace Pervaxis.Forge.Engine.Tests.Generation;
 
 /// <summary>
 /// Production observability of the generated REST API print. The print must never ship a collector address,
-/// must refuse to start without one outside Development, and must give support a trace ID for every failure.
+/// must refuse to start without one outside Development when enabled, and must give support a trace ID for every failure.
 /// </summary>
 public class ObservabilityGenerationTests
 {
@@ -73,6 +74,18 @@ public class ObservabilityGenerationTests
         var files = await GenerateAsync();
 
         Single(files, "/appsettings.json").Should().Contain("\"OtlpEndpoint\": \"\"").And.NotContain("4317");
+    }
+
+    [Fact]
+    public async Task Telemetry_IsDisabledByDefaultAndCanBeEnabled()
+    {
+        var files = await GenerateAsync();
+
+        using var settings = JsonDocument.Parse(Single(files, "/appsettings.json"));
+        settings.RootElement.GetProperty("OpenTelemetry").GetProperty("Enabled").GetBoolean().Should().BeFalse();
+        Single(files, "/ForgeTracingOptions.cs").Should().Contain("public bool Enabled { get; set; }");
+        Single(files, "/TracingExtensions.cs").Replace("\r\n", "\n").Should()
+            .Contain("if (!options.Enabled)\n            return services;");
     }
 
     [Fact]
