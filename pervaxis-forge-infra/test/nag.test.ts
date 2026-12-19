@@ -26,7 +26,7 @@ test('cdk-nag is active: a table without point-in-time recovery is reported', ()
 for (const environment of ENVIRONMENTS) {
   test(`${environment}: no cdk-nag errors or warnings`, () => {
     for (const options of [undefined, { monthlyBudget: '50' }]) {
-      const { stacks } = build(environment, options, environment === 'dev' && !!options);
+      const { stacks } = build(environment, options, environment === 'dev' && !!options, !!options);
       for (const stack of Object.values(stacks)) {
         const annotations = Annotations.fromStack(stack);
         const findings = [

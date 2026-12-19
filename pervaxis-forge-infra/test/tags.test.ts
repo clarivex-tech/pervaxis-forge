@@ -72,7 +72,7 @@ function tagsOf(resource: Resource, format: TagFormat): Record<string, string> {
 for (const environment of ENVIRONMENTS) {
   for (const options of [undefined, { monthlyBudget: '50' }]) {
     test(`${environment}${options ? ' with Foundation' : ''}: every resource carries the standard tags with the input values`, () => {
-      const { inputs, templates } = build(environment, options, environment === 'dev' && !!options);
+      const { inputs, templates } = build(environment, options, environment === 'dev' && !!options, !!options);
       let checked = 0;
 
       for (const { name, template } of templates) {

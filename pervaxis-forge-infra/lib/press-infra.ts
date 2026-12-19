@@ -8,6 +8,7 @@ import { DatabaseStack } from './stacks/database-stack';
 import { FoundationStack } from './stacks/foundation-stack';
 import { HostingStack } from './stacks/hosting-stack';
 import { IdentityStack } from './stacks/identity-stack';
+import { IntegrationsStack } from './stacks/integrations-stack';
 
 export interface PressInfraStacks {
   readonly hosting: HostingStack;
@@ -15,6 +16,7 @@ export interface PressInfraStacks {
   readonly chat: ChatStack;
   readonly foundation?: FoundationStack;
   readonly database?: DatabaseStack;
+  readonly integrations?: IntegrationsStack;
 }
 
 /**
@@ -26,6 +28,7 @@ export function buildPressInfra(
   inputs: OnboardingInputs,
   foundationOptions?: FoundationOptions,
   databaseOptions?: DatabaseOptions,
+  integrationsEnabled = false,
 ): PressInfraStacks {
   if (databaseOptions && inputs.environment !== 'dev') {
     throw new Error('Database is currently supported only in dev.');
@@ -60,6 +63,14 @@ export function buildPressInfra(
     applyStandardTags(database, inputs, 'database');
   }
 
+  const integrationsName = stackName(inputs, 'integrations');
+  const integrations = integrationsEnabled
+    ? new IntegrationsStack(app, integrationsName, { env, stackName: integrationsName, inputs })
+    : undefined;
+  if (integrations) {
+    applyStandardTags(integrations, inputs, 'integrations');
+  }
+
   Aspects.of(app).add(new AwsSolutionsChecks({ verbose: true }));
-  return { hosting, identity, chat, ...(foundation && { foundation }), ...(database && { database }) };
+  return { hosting, identity, chat, ...(foundation && { foundation }), ...(database && { database }), ...(integrations && { integrations }) };
 }

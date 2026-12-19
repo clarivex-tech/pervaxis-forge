@@ -3,8 +3,7 @@
 Creates the default AWS resources a Pervaxis domain and environment need, and publishes their IDs to SSM Parameter
 Store so Forge can generate prints that work without manual setup. Spec: [`docs/FORGE_PRESS_INFRA_V1_SPEC.md`](../docs/FORGE_PRESS_INFRA_V1_SPEC.md).
 
-**Current scope:** the chat usage DynamoDB table, the Identity stack (Cognito), the Hosting stack (UI and BFF), and optional Foundation and development Database stacks. The Knowledge Base and
-integrations are added later as separate stacks on the same standards.
+**Current scope:** the chat usage DynamoDB table, the Identity stack (Cognito), the Hosting stack (UI and BFF), and optional Foundation, development Database and Integrations stacks. The Knowledge Base is added later.
 
 One AWS account holds exactly one domain and environment, for example `loanlytic-dev` (spec decision D1).
 
@@ -15,6 +14,7 @@ One AWS account holds exactly one domain and environment, for example `loanlytic
 | `PressInfra-<domain>-<env>-Chat` | DynamoDB table (keys `tenantId` / `meterMonth`, on-demand) | `<domain>-<env>-usage` | `/pervaxis/<domain>/<env>/chat/usage-table` |
 | `PressInfra-<domain>-<env>-Foundation` (opt-in) | Monthly USD budget with 80% and 100% email alerts to the owner | `<domain>-<env>-budget` | `/pervaxis/<domain>/<env>/contract-version`, `region` |
 | `PressInfra-<domain>-dev-Database` (opt-in) | Public PostgreSQL with an RDS-managed credential and no ingress by default | `<domain>-dev-db` | `/pervaxis/<domain>/dev/db/endpoint`, `port`, `name`, `secret-arn` |
+| `PressInfra-<domain>-<env>-Integrations` (opt-in) | Uninitialized Frappe credential secret | `<domain>-<env>-frappe` | `/pervaxis/<domain>/<env>/integrations/frappe/secret-arn`, `base-url` |
 | `PressInfra-<domain>-<env>-Hosting` | S3 bucket (private) and CloudFront distribution for the UI | generated bucket name | `/pervaxis/<domain>/<env>/hosting/ui-url`, `ui-bucket`, `ui-distribution-id` |
 | | Lambda function (.NET 10) with a Function URL for the BFF | `<domain>-<env>-bff` | `.../hosting/bff-url`, `bff-function-name` |
 | | GitHub OIDC deploy roles, one per repository (`clarivex-studio/<domain>-bff` and `-ui`, GitHub environment `<env>`) | `<domain>-<env>-bff-deploy`, `<domain>-<env>-ui-deploy` | `.../hosting/bff-deploy-role-arn`, `ui-deploy-role-arn` |
@@ -42,6 +42,12 @@ open-world `0.0.0.0/0`. Changing it requires synthesizing again. Access uses por
 snapshot; deletion protection must be explicitly disabled by an authorized operator before deletion. RDS manages the
 credential; only its secret ARN is published. An operator must verify networking, snapshot restoration and credential
 recovery separately in a test account.
+
+The Integrations stack is off by default, including in the wizard. Opt in with `-c integrations=true` and set the
+CloudFormation parameter `FrappeBaseUrl` to the actual HTTPS site before use; its default is a non-routable placeholder.
+The secret starts without a value. An authorized operator must add the external `apiKey` and `apiSecret` through
+Secrets Manager, without logging or sharing them. To rotate, create replacement credentials in Frappe, update the
+secret manually, verify the integration, then revoke the old credentials. The secret is retained on stack removal.
 
 ## Prerequisites
 

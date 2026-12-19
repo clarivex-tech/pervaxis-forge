@@ -8,7 +8,7 @@ import type { OnboardingInputs } from './inputs';
 export const CONTRACT_VERSION = '1';
 
 /** The stack areas. Each area is one CloudFormation stack (spec R4.6). */
-export const STACK_AREAS = ['hosting', 'identity', 'chat', 'foundation', 'database'] as const;
+export const STACK_AREAS = ['hosting', 'identity', 'chat', 'foundation', 'database', 'integrations'] as const;
 export type StackArea = (typeof STACK_AREAS)[number];
 
 /** `<domain>-<env>-<purpose>`, for example `loanlytic-dev-usage`. */
