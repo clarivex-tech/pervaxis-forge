@@ -65,6 +65,12 @@ type BuildTypeOption = {
 
 type ServiceCategory = BuildTypeOption['category'];
 
+export function selectedDeploymentEnvironment(
+	push: boolean, verticalSlug: string, environment: PressInfraEnvironment, status: PressInfraStatus | null,
+): boolean {
+	return push && status !== null && status.domain === verticalSlug && status.environment === environment;
+}
+
 // Cognito identifiers. The same rules are enforced by the API, which writes these values into appsettings.json.
 const COGNITO_POOL_ID_PATTERN = /^[a-z]{2}(?:-[a-z]+)+-\d+_[A-Za-z0-9]+$/;
 const COGNITO_CLIENT_ID_PATTERN = /^[A-Za-z0-9_+]{1,128}$/;
@@ -2808,6 +2814,8 @@ export class GenerationWizardV2Component {
             ...(value.type === 'RestApi' ? { multiTenancy: true, initialTenantId: value.initialTenantId.trim() } : {}),
 			// Forge reads the values itself from the vertical's account; the wizard only names the environment.
 			...(this.usesPressInfra() ? { pressInfraEnvironment: this.pressInfraEnvironment() } : {}),
+			...(selectedDeploymentEnvironment(value.pushToGitHub, verticalSlug, this.pressInfraEnvironment(), this.pressInfraStatus())
+				? { deploymentEnvironment: this.pressInfraEnvironment() } : {}),
 		};
 	}
 

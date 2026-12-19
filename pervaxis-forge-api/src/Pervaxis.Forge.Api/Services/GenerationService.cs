@@ -37,19 +37,22 @@ public sealed class GenerationService : IGenerationService
     private readonly PrintGenerator printGenerator;
     private readonly IPrintRepositoryService printRepositoryService;
     private readonly IPressInfraStatusService? pressInfraStatusService;
+    private readonly IGitHubDeploymentSettingsService? deploymentSettingsService;
 
     public GenerationService(
         ForgeDbContext db,
         IVerticalService verticalService,
         PrintGenerator printGenerator,
         IPrintRepositoryService printRepositoryService,
-        IPressInfraStatusService? pressInfraStatusService = null)
+        IPressInfraStatusService? pressInfraStatusService = null,
+        IGitHubDeploymentSettingsService? deploymentSettingsService = null)
     {
         this.db = db;
         this.verticalService = verticalService;
         this.printGenerator = printGenerator;
         this.printRepositoryService = printRepositoryService;
         this.pressInfraStatusService = pressInfraStatusService;
+        this.deploymentSettingsService = deploymentSettingsService;
     }
 
     /// <summary>
@@ -99,15 +102,42 @@ public sealed class GenerationService : IGenerationService
         var zipBytes = await printGenerator.GenerateAsync(manifest, vertical.CloudProvider, ct);
         var artifacts = BuildArtifacts(manifest, zipBytes, null);
 
-        // Push to the Forge GitHub organization (docs/FORGE_GITHUB_STUDIO_SPEC.md). Failures throw
-        // PrintRepositoryException before anything is recorded, so a failed push leaves no history and no repository.
+        // A deployment-settings failure after the push leaves the repository for the operator to repair.
         PrintRepository? repository = null;
         if (request.PushToGitHub)
         {
+            var environment = string.IsNullOrWhiteSpace(request.DeploymentEnvironment)
+                ? request.PressInfraEnvironment
+                : request.DeploymentEnvironment;
+            string? accountId = null;
+            string? region = null;
+            if (!string.IsNullOrWhiteSpace(environment))
+            {
+                environment = environment.Trim().ToLowerInvariant();
+                if (!PressInfraStatusService.Environments.Contains(environment))
+                    throw new InvalidOperationException("Deployment environment must be dev, stage or prod.");
+                if (!string.IsNullOrWhiteSpace(request.PressInfraEnvironment)
+                    && !string.Equals(environment, request.PressInfraEnvironment.Trim(), StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Deployment environment must match the selected Press Infra environment.");
+                if (deploymentSettingsService is null)
+                    throw new InvalidOperationException("GitHub deployment settings are not available in this Forge instance.");
+                var cloud = await db.Verticals.AsNoTracking()
+                    .Where(v => v.Id == vertical.Id && v.IsActive)
+                    .Select(v => v.CloudConfig)
+                    .FirstOrDefaultAsync(ct);
+                if (cloud is null || !string.Equals(cloud.Provider, "AWS", StringComparison.OrdinalIgnoreCase)
+                    || string.IsNullOrWhiteSpace(cloud.AwsAccountId) || string.IsNullOrWhiteSpace(cloud.DefaultRegion))
+                    throw new InvalidOperationException("The vertical needs an AWS account and region before configuring deployment settings.");
+                accountId = cloud.AwsAccountId.Trim();
+                region = cloud.DefaultRegion.Trim();
+            }
             var repositoryName = string.IsNullOrWhiteSpace(request.RepositoryName)
                 ? PrintRepositoryService.DefaultName(request.VerticalSlug, request.Type)
                 : request.RepositoryName.Trim();
             repository = await printRepositoryService.PublishAsync(repositoryName, request.Description, zipBytes, ct);
+            if (accountId is not null && region is not null && environment is not null)
+                await (deploymentSettingsService ?? throw new InvalidOperationException("GitHub deployment settings are not available in this Forge instance."))
+                    .ConfigureAsync(repository.Name, environment, accountId, region, ct);
         }
         var gitHubReposCreated = repository is not null;
 

@@ -65,4 +65,7 @@ public record GenerationRequest
     /// reads them from the vertical's AWS account and refuses to generate if a required value is missing. REST API only.
     /// </summary>
     public string? PressInfraEnvironment { get; init; }
+
+    /// <summary>Optional Press Infra environment for the new GitHub repository's deployment settings.</summary>
+    public string? DeploymentEnvironment { get; init; }
 }
