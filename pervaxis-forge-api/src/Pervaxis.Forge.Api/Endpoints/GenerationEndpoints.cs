@@ -33,12 +33,14 @@ internal static class GenerationEndpoints
         app.MapGet("/api/v1/capabilities", GetCapabilities)
             .WithName("GetCapabilities")
             .WithSummary("Get Forge UI and backend generation capabilities")
-            .Produces<CapabilitiesResponse>();
+            .Produces<CapabilitiesResponse>()
+            .RequireAuthorization("forge.read");
 
         app.MapGet("/api/v1/capability-registry", () => Results.Ok(CapabilityRegistry.Get()))
             .WithName("GetCapabilityRegistry")
             .WithSummary("Get the versioned Forge capability registry")
-            .Produces<object>();
+            .Produces<object>()
+            .RequireAuthorization("forge.read");
 
         group.MapPost("/", GenerateSingle)
             .WithName("GenerateService")
@@ -46,7 +48,8 @@ internal static class GenerationEndpoints
             .Produces(StatusCodes.Status200OK)
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .RequireAuthorization("forge.push");
 
         group.MapPost("/zip", GenerateZip)
             .WithName("GenerateServiceZip")
@@ -54,7 +57,8 @@ internal static class GenerationEndpoints
             .Produces(StatusCodes.Status200OK)
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .RequireAuthorization("forge.generate");
 
         group.MapPost("/batch", GenerateBatch)
             .WithName("GenerateServiceBatch")
@@ -62,20 +66,23 @@ internal static class GenerationEndpoints
             .Produces(StatusCodes.Status200OK)
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .RequireAuthorization("forge.generate");
 
         group.MapPost("/validate", ValidateManifest)
             .WithName("ValidateManifest")
             .WithSummary("Validate a generation request and preview derived names")
             .Produces<ValidationPreviewResult>()
             .Produces<ValidationPreviewResult>(StatusCodes.Status422UnprocessableEntity)
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .RequireAuthorization("forge.read");
 
         group.MapGet("/audit/{slug}", GetAuditLog)
             .WithName("GetGenerationAuditLog")
             .WithSummary("Get generation history for an enrolled vertical")
             .Produces<IReadOnlyList<GenerationAuditEntry>>()
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .RequireAuthorization("forge.read");
 
         var servicesGroup = app.MapGroup("/api/v1/verticals/{slug}/services")
             .WithTags("Generation")
@@ -85,13 +92,15 @@ internal static class GenerationEndpoints
             .WithName("ListGeneratedServices")
             .WithSummary("List generated services for a vertical")
             .Produces<IReadOnlyList<GeneratedServiceResponse>>()
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .RequireAuthorization("forge.read");
 
         servicesGroup.MapPost("/{id:guid}/regenerate", RegenerateService)
             .WithName("RegenerateGeneratedService")
             .WithSummary("Regenerate a service ZIP from the stored manifest")
             .Produces(StatusCodes.Status200OK)
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .RequireAuthorization("forge.generate");
 
         return app;
     }

@@ -35,44 +35,51 @@ internal static class VerticalEndpoints
             .WithSummary("Enroll a new vertical")
             .Produces<VerticalResponse>(StatusCodes.Status201Created)
             .ProducesValidationProblem()
-            .ProducesProblem(StatusCodes.Status409Conflict);
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .RequireAuthorization("forge.admin");
 
         group.MapGet("/", ListVerticals)
             .WithName("ListVerticals")
             .WithSummary("List all enrolled verticals")
-            .Produces<IEnumerable<VerticalSummaryResponse>>();
+            .Produces<IEnumerable<VerticalSummaryResponse>>()
+            .RequireAuthorization("forge.read");
 
         group.MapGet("/{slug}", GetVertical)
             .WithName("GetVertical")
             .WithSummary("Get vertical details by slug")
             .Produces<VerticalResponse>()
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .RequireAuthorization("forge.read");
 
         group.MapPut("/{slug}", UpdateVertical)
             .WithName("UpdateVertical")
             .WithSummary("Update mutable vertical fields")
             .Produces<VerticalResponse>()
             .ProducesValidationProblem()
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .RequireAuthorization("forge.admin");
 
         group.MapDelete("/{slug}", UnenrollVertical)
             .WithName("UnenrollVertical")
             .WithSummary("Unenroll (soft-delete) a vertical")
             .Produces(StatusCodes.Status204NoContent)
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .RequireAuthorization("forge.admin");
 
         group.MapPost("/{slug}/validate", ValidateConnectivity)
             .WithName("ValidateVerticalConnectivity")
             .WithSummary("Validate cloud and source control connectivity without enrolling")
             .Produces<ConnectivityValidationResponse>()
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .RequireAuthorization("forge.read");
 
         group.MapGet("/{slug}/press-infra", GetPressInfraStatus)
             .WithName("GetPressInfraStatus")
             .WithSummary("Read the Press Infra values published in the vertical's AWS account for an environment (read-only)")
             .Produces<PressInfraStatusResponse>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .RequireAuthorization("forge.read");
 
         group.MapPost("/{slug}/press-infra/runs", StartPressInfraRun)
             .WithName("StartPressInfraRun")
@@ -80,14 +87,16 @@ internal static class VerticalEndpoints
             .Produces<PressInfraRunStartedResponse>(StatusCodes.Status202Accepted)
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+            .RequireAuthorization("forge.deploy");
 
         group.MapGet("/{slug}/press-infra/runs/{runId:long}", GetPressInfraRun)
             .WithName("GetPressInfraRun")
             .WithSummary("Read a Press Infra run: its state, GitHub link and, once finished, its result")
             .Produces<PressInfraRunResponse>()
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+            .RequireAuthorization("forge.read");
 
         group.MapPost("/{slug}/quick-start", QuickStart)
             .WithName("QuickStart")
@@ -95,7 +104,8 @@ internal static class VerticalEndpoints
             .Produces<QuickStartResult>()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
-            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .RequireAuthorization("forge.push");
 
         return app;
     }

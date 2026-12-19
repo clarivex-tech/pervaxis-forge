@@ -27,6 +27,10 @@ public sealed record CreateAgentCredentialRequest
     [MaxLength(255)]
     public required string AgentId { get; init; }
 
-    /// <summary>Free-form scope strings. Vocabulary enforced by issue #298.</summary>
+    /// <summary>
+    /// Scopes to grant this credential. Must be a subset of the vocabulary defined in
+    /// <c>ForgeScopes</c>: read, generate, push, deploy, admin.
+    /// Unknown scope values are rejected with a 400 response.
+    /// </summary>
     public string[] Scopes { get; init; } = [];
 }

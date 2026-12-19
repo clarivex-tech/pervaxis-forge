@@ -31,12 +31,14 @@ internal static class ModuleEndpoints
         group.MapGet("/modules", ListGenesisModules)
             .WithName("ListGenesisModules")
             .WithSummary("List all available Genesis modules")
-            .Produces<IReadOnlyList<GenesisModule>>();
+            .Produces<IReadOnlyList<GenesisModule>>()
+            .RequireAuthorization("forge.read");
 
         group.MapGet("/canvas-modules", ListCanvasModules)
             .WithName("ListCanvasModules")
             .WithSummary("List all available Canvas modules")
-            .Produces<IReadOnlyList<CanvasModule>>();
+            .Produces<IReadOnlyList<CanvasModule>>()
+            .RequireAuthorization("forge.read");
 
         return app;
     }
