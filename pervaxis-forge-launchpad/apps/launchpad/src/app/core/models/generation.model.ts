@@ -132,8 +132,9 @@ export interface GenerationRequest {
 	angularAuth?: AngularAuthConfig;
 	initialTenantId?: string;
 	tokenEnrichment?: { region: string; userPoolId: string };
-	/** Press Infra environment whose published values Forge applies to a REST API print. */
+	/** Press Infra environment whose published values Forge applies to the print. */
 	pressInfraEnvironment?: 'dev' | 'stage' | 'prod';
+	usePressInfraIdentity?: boolean;
 	deploymentEnvironment?: 'dev' | 'stage' | 'prod';
 }
 
