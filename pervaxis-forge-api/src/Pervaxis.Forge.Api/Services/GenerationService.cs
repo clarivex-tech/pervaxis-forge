@@ -102,8 +102,7 @@ public sealed class GenerationService : IGenerationService
         var zipBytes = await printGenerator.GenerateAsync(manifest, vertical.CloudProvider, ct);
         var artifacts = BuildArtifacts(manifest, zipBytes, null);
 
-        // Push to the Forge GitHub organization (docs/FORGE_GITHUB_STUDIO_SPEC.md). Failures throw
-        // PrintRepositoryException before anything is recorded, so a failed push leaves no history and no repository.
+        // A deployment-settings failure after the push leaves the repository for the operator to repair.
         PrintRepository? repository = null;
         if (request.PushToGitHub)
         {
@@ -126,7 +125,7 @@ public sealed class GenerationService : IGenerationService
                     .Where(v => v.Id == vertical.Id && v.IsActive)
                     .Select(v => v.CloudConfig)
                     .FirstOrDefaultAsync(ct);
-                if (!string.Equals(cloud?.Provider, "AWS", StringComparison.OrdinalIgnoreCase)
+                if (cloud is null || !string.Equals(cloud.Provider, "AWS", StringComparison.OrdinalIgnoreCase)
                     || string.IsNullOrWhiteSpace(cloud.AwsAccountId) || string.IsNullOrWhiteSpace(cloud.DefaultRegion))
                     throw new InvalidOperationException("The vertical needs an AWS account and region before configuring deployment settings.");
                 accountId = cloud.AwsAccountId.Trim();

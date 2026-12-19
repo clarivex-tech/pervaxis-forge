@@ -33,18 +33,18 @@ public sealed class GitHubDeploymentSettingsService(
     public async Task ConfigureAsync(string repository, string environment, string accountId, string region, CancellationToken ct = default)
     {
         var org = options.Value.Organization;
-        var token = await tokenProvider.GetTokenAsync(ct);
         var root = $"/repos/{Uri.EscapeDataString(org)}/{Uri.EscapeDataString(repository)}";
         var environmentPath = $"{root}/environments/{Uri.EscapeDataString(environment)}";
 
         try
         {
+            var token = await tokenProvider.GetTokenAsync(ct);
             await SendAsync(HttpMethod.Put, environmentPath, new { }, token, ct);
             await SendAsync(HttpMethod.Post, $"{environmentPath}/variables", new { name = "AWS_ACCOUNT_ID", value = accountId }, token, ct);
             await SendAsync(HttpMethod.Post, $"{environmentPath}/variables", new { name = "AWS_REGION", value = region }, token, ct);
             await SendAsync(HttpMethod.Post, $"{root}/actions/variables", new { name = "MAIN_ENVIRONMENT", value = environment }, token, ct);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TimeoutRejectedException
+        catch (Exception ex) when (ex is PrintRepositoryException or HttpRequestException or TimeoutRejectedException
             || (ex is OperationCanceledException && !ct.IsCancellationRequested))
         {
             throw new PrintRepositoryException(

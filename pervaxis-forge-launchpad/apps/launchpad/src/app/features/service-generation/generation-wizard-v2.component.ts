@@ -68,7 +68,7 @@ type ServiceCategory = BuildTypeOption['category'];
 export function selectedDeploymentEnvironment(
 	push: boolean, verticalSlug: string, environment: PressInfraEnvironment, status: PressInfraStatus | null,
 ): boolean {
-	return push && status?.status === 'Onboarded' && status.domain === verticalSlug && status.environment === environment;
+	return push && status !== null && status.domain === verticalSlug && status.environment === environment;
 }
 
 // Cognito identifiers. The same rules are enforced by the API, which writes these values into appsettings.json.

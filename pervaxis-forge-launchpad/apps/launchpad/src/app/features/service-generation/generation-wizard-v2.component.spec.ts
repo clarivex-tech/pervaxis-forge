@@ -25,12 +25,12 @@ describe('selected deployment environment', () => {
 		status: 'Onboarded', message: null, parameters: [], usageTableName: null, deployCommand: null,
 	};
 
-	it('uses an onboarded environment only for the selected vertical and GitHub push', () => {
+	it('uses the checked environment only for the selected vertical and GitHub push', () => {
 		expect(selectedDeploymentEnvironment(true, 'example', 'dev', status)).toBe(true);
 		expect(selectedDeploymentEnvironment(false, 'example', 'dev', status)).toBe(false);
 		expect(selectedDeploymentEnvironment(true, 'other', 'dev', status)).toBe(false);
 		expect(selectedDeploymentEnvironment(true, 'example', 'stage', status)).toBe(false);
 		expect(selectedDeploymentEnvironment(true, 'example', 'dev', null)).toBe(false);
-		expect(selectedDeploymentEnvironment(true, 'example', 'dev', { ...status, status: 'NotOnboarded' })).toBe(false);
+		expect(selectedDeploymentEnvironment(true, 'example', 'dev', { ...status, status: 'NotOnboarded' })).toBe(true);
 	});
 });

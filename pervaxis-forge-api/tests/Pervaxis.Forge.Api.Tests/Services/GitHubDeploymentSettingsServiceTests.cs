@@ -63,6 +63,23 @@ public sealed class GitHubDeploymentSettingsServiceTests
         handler.Requests.Should().HaveCount(2);
     }
 
+    [Fact]
+    public async Task Configure_WhenCredentialProviderFails_ReportsTheCreatedRepository()
+    {
+        var tokens = new Mock<IGitHubStudioTokenProvider>();
+        tokens.Setup(t => t.GetTokenAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new PrintRepositoryException("GitHub configuration unavailable."));
+        var handler = new RecordingHandler();
+        var client = new HttpClient(handler) { BaseAddress = new Uri("https://example.invalid") };
+        var service = new GitHubDeploymentSettingsService(
+            new GitHubHttpClient(client), tokens.Object, Options.Create(new ForgeGitHubOptions { Organization = "example-org" }));
+
+        var act = () => service.ConfigureAsync("example-bff", "dev", Guid.NewGuid().ToString("N"), "us-east-1");
+
+        (await act.Should().ThrowAsync<PrintRepositoryException>()).Which.Message.Should().Contain("was created");
+        handler.Requests.Should().BeEmpty();
+    }
+
     private static void AssertVariable(string body, string name, string value)
     {
         using var json = JsonDocument.Parse(body);
