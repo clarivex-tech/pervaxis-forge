@@ -39,13 +39,15 @@ internal static class GitHubEndpoints
             })
             .WithName("GetGitHubSettings")
             .WithSummary("The organization, branches and visibility every print repository uses")
-            .Produces<GitHubSettingsResponse>();
+            .Produces<GitHubSettingsResponse>()
+            .RequireAuthorization("forge.read");
 
         group.MapGet("/repositories/{name}/availability", CheckAvailability)
             .WithName("CheckRepositoryAvailability")
             .WithSummary("Whether a repository name is valid and free in the Forge GitHub organization")
             .Produces<RepositoryAvailability>()
-            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+            .RequireAuthorization("forge.read");
 
         return app;
     }

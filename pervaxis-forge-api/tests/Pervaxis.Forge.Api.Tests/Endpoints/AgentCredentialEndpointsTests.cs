@@ -213,4 +213,54 @@ public sealed class AgentCredentialEndpointsTests
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
+
+    [Fact]
+    public async Task CreateCredential_WithUnknownScope_Returns400()
+    {
+        await using var factory = BuildFactory();
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+        });
+        client.DefaultRequestHeaders.Add("X-Api-Key", AdminKey);
+
+        var response = await client.PostAsJsonAsync("/api/v1/agent-credentials",
+            new CreateAgentCredentialRequest { AgentId = "apex-agent", Scopes = ["read", "fly"] });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Theory]
+    [InlineData("read")]
+    [InlineData("generate")]
+    [InlineData("push")]
+    [InlineData("deploy")]
+    [InlineData("admin")]
+    public async Task CreateCredential_WithKnownScope_DoesNotRejectScope(string scope)
+    {
+        var mock = new Mock<IAgentCredentialService>();
+        var newId = Guid.NewGuid();
+        mock.Setup(s => s.CreateAsync(It.IsAny<string>(), It.IsAny<string[]>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((new AgentCredential
+            {
+                Id = newId,
+                AgentId = "apex-agent",
+                HashedKey = "hash",
+                Scopes = [scope],
+                CreatedAt = DateTime.UtcNow,
+            }, $"fk_{newId:N}_{new string('c', 64)}"));
+
+        await using var factory = BuildFactory(mock);
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+        });
+        client.DefaultRequestHeaders.Add("X-Api-Key", AdminKey);
+
+        var response = await client.PostAsJsonAsync("/api/v1/agent-credentials",
+            new CreateAgentCredentialRequest { AgentId = "apex-agent", Scopes = [scope] });
+
+        // 201 means scope was accepted (not rejected with 422)
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+    }
 }

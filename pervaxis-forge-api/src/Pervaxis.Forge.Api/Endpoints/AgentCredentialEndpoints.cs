@@ -16,6 +16,7 @@
  ************************************************************************
  */
 
+using Pervaxis.Forge.Api.Infrastructure.Security;
 using Pervaxis.Forge.Api.Models.Requests;
 using Pervaxis.Forge.Api.Models.Responses;
 using Pervaxis.Forge.Api.Services;
@@ -55,6 +56,17 @@ internal static class AgentCredentialEndpoints
         IAgentCredentialService service,
         CancellationToken cancellationToken)
     {
+        var unknownScopes = request.Scopes.Where(s => !ForgeScopes.All.Contains(s)).ToArray();
+        if (unknownScopes.Length > 0)
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                [nameof(CreateAgentCredentialRequest.Scopes)] =
+                [
+                    $"Unknown scopes: {string.Join(", ", unknownScopes)}. " +
+                    $"Allowed values: {string.Join(", ", ForgeScopes.All)}."
+                ]
+            });
+
         var (credential, plaintextKey) = await service.CreateAsync(
             request.AgentId, request.Scopes, cancellationToken);
 

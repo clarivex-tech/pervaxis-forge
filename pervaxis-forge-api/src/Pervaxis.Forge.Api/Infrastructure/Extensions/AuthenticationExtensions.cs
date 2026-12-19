@@ -21,6 +21,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using Pervaxis.Forge.Api.Infrastructure.Security;
 using Pervaxis.Forge.Api.Models.Configuration;
 using Pervaxis.Forge.Api.Services;
 
@@ -118,6 +119,33 @@ public static class AuthenticationExtensions
             // Restricts credential management endpoints to the shared admin key (never to per-agent credentials).
             options.AddPolicy("ForgeAdmin", policy =>
                 policy.RequireRole("forge-admin"));
+
+            // Per-scope policies: the forge-admin role (shared key) satisfies any scope check;
+            // per-agent credentials must carry the matching forge:scope claim.
+            options.AddPolicy("forge.read", policy =>
+                policy.RequireAssertion(ctx =>
+                    ctx.User.IsInRole("forge-admin") ||
+                    ctx.User.HasClaim("forge:scope", ForgeScopes.Read)));
+
+            options.AddPolicy("forge.generate", policy =>
+                policy.RequireAssertion(ctx =>
+                    ctx.User.IsInRole("forge-admin") ||
+                    ctx.User.HasClaim("forge:scope", ForgeScopes.Generate)));
+
+            options.AddPolicy("forge.push", policy =>
+                policy.RequireAssertion(ctx =>
+                    ctx.User.IsInRole("forge-admin") ||
+                    ctx.User.HasClaim("forge:scope", ForgeScopes.Push)));
+
+            options.AddPolicy("forge.deploy", policy =>
+                policy.RequireAssertion(ctx =>
+                    ctx.User.IsInRole("forge-admin") ||
+                    ctx.User.HasClaim("forge:scope", ForgeScopes.Deploy)));
+
+            options.AddPolicy("forge.admin", policy =>
+                policy.RequireAssertion(ctx =>
+                    ctx.User.IsInRole("forge-admin") ||
+                    ctx.User.HasClaim("forge:scope", ForgeScopes.Admin)));
         });
 
         // Add Swagger Bearer security definition when JWT is active
