@@ -100,15 +100,21 @@ jobs:
         run: |
           base="/pervaxis/${DOMAIN}/${DEPLOY_ENVIRONMENT}/hosting"
           get() { aws ssm get-parameter --name "$base/$1" --query Parameter.Value --output text; }
-          function_name=$(get bff-function-name)
-          bff_url=$(get bff-url)
+          if ! function_name=$(get bff-function-name); then
+            echo "::error::The published BFF function name is missing. Confirm Press Infra hosting is configured for this environment."
+            exit 1
+          fi
+          if ! bff_url=$(get bff-url); then
+            echo "::error::The published BFF URL is missing. Confirm Press Infra hosting is configured for this environment."
+            exit 1
+          fi
           if [[ -z "$function_name" || "$function_name" == "None" || -z "$bff_url" || "$bff_url" == "None" ]]; then
             echo "::error::The published BFF function name and URL are required before deployment."
             exit 1
           fi
 
           # Return only non-secret fields and presence checks: configuration may contain secrets.
-          settings=$(aws lambda get-function-configuration --function-name "$function_name" \
+          if ! settings=$(aws lambda get-function-configuration --function-name "$function_name" \
             --query '{
               Handler:Handler, Runtime:Runtime, Architectures:Architectures,
               AppEnvironment:Environment.Variables.ASPNETCORE_ENVIRONMENT,
@@ -123,7 +129,10 @@ jobs:
               TelemetryEnabled:Environment.Variables.OpenTelemetry__Enabled,
               TelemetryEndpointConfigured:contains(Environment.Variables.OpenTelemetry__OtlpEndpoint || `""`, `"://"`)
             }' \
-            --output json)
+            --output json); then
+            echo "::error::Unable to read the existing BFF Lambda configuration. Confirm the function name and current deployment role permissions."
+            exit 1
+          fi
 
           if [[ "$(jq -r '.Handler' <<< "$settings")" != "$HANDLER" ]]; then
             echo "::error::Lambda handler must be $HANDLER. Ask the owner to configure it before deploying."

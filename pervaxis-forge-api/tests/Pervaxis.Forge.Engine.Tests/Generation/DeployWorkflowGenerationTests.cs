@@ -110,6 +110,9 @@ public sealed class DeployWorkflowGenerationTests
         Assert.Contains("aws lambda update-function-code", workflow);
         Assert.DoesNotContain("update-function-configuration", workflow);
         Assert.Contains("get-function-configuration", workflow);
+        Assert.Contains("The published BFF function name is missing.", workflow);
+        Assert.Contains("The published BFF URL is missing.", workflow);
+        Assert.Contains("Unable to read the existing BFF Lambda configuration.", workflow);
         Assert.Contains("ConnectionStrings__Default", workflow);
         Assert.Contains("Forge__Database__SecretId", workflow);
         Assert.Contains("if ! jq -e '.DatabaseSecretConfigured'", workflow);
