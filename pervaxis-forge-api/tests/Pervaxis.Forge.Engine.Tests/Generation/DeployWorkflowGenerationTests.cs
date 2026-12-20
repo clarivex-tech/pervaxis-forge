@@ -84,6 +84,15 @@ public sealed class DeployWorkflowGenerationTests
         Assert.Contains("needs: [settings,", workflow);
     }
 
+    private static void AssertDeploymentConfirmation(string workflow)
+    {
+        const string gate = "if: ${{ vars.DEPLOY_FROM_MAIN == 'true' && github.ref == 'refs/heads/main' }}";
+        Assert.Equal(2, workflow.Split(gate, StringSplitOptions.None).Length - 1);
+        Assert.Contains("dev|stage|prod)", workflow);
+        Assert.Contains("MAIN_ENVIRONMENT must be dev, stage or prod.", workflow);
+        Assert.Contains(">> \"$GITHUB_STEP_SUMMARY\"", workflow);
+    }
+
     [Fact]
     public async Task RestPrint_DeploysTheBffToItsLambdaOnPushToMain()
     {
@@ -97,12 +106,39 @@ public sealed class DeployWorkflowGenerationTests
         Assert.Contains("dotnet test Pervaxis.Clarivolt.Intake.slnx", workflow);
         Assert.Contains("--runtime linux-arm64 --self-contained false", workflow);
         Assert.Contains("-bff-deploy", workflow);
-        Assert.Contains("ui_url=$(get ui-url)", workflow);
         Assert.Contains("bff-function-name", workflow);
         Assert.Contains("aws lambda update-function-code", workflow);
-        Assert.Contains("--handler \"$HANDLER\"", workflow);
-        Assert.Contains("Forge__Cors__AllowedOrigins__0=${ui_url}", workflow);
+        Assert.DoesNotContain("update-function-configuration", workflow);
+        Assert.Contains("get-function-configuration", workflow);
+        Assert.Contains("The published BFF function name is missing.", workflow);
+        Assert.Contains("The published BFF URL is missing.", workflow);
+        Assert.Contains("Unable to read the existing BFF Lambda configuration.", workflow);
+        Assert.Contains("ConnectionStrings__Default", workflow);
+        Assert.Contains("Forge__Database__SecretId", workflow);
+        Assert.Contains("if ! jq -e '.DatabaseSecretConfigured'", workflow);
+        Assert.Contains("Forge__Cors__AllowedOrigins__0", workflow);
+        Assert.Contains("OpenTelemetry__OtlpEndpoint", workflow);
+        Assert.Contains("Lambda handler must be", workflow);
+        Assert.True(workflow.IndexOf("get-function-configuration", StringComparison.Ordinal) <
+                    workflow.IndexOf("update-function-code", StringComparison.Ordinal));
+        Assert.True(workflow.IndexOf("get bff-url", StringComparison.Ordinal) <
+                    workflow.IndexOf("update-function-code", StringComparison.Ordinal));
         AssertNoStoredAwsAccess(workflow);
+        AssertDeploymentConfirmation(workflow);
+    }
+
+    [Fact]
+    public async Task RestPrint_DoesNotRequireTelemetrySettingsWhenOmitted()
+    {
+        var manifest = RestManifest() with
+        {
+            Observability = new ObservabilityConfig { OpenTelemetryEnabled = false },
+        };
+        var workflow = (await GenerateAsync(manifest))[Workflow];
+
+        Assert.Contains("if ! jq -e '.DatabaseConfigured'", workflow);
+        Assert.DoesNotContain("case \"${telemetry,,}\"", workflow);
+        Assert.DoesNotContain("update-function-configuration", workflow);
     }
 
     [Fact]

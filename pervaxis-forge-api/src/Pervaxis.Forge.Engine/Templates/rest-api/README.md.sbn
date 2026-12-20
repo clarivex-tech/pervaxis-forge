@@ -65,5 +65,24 @@ For an existing database, preserve the deployed migration chain and snapshot; ne
 Configuration is loaded from `appsettings.json` and environment-specific overrides.
 Secrets Manager integration is optional and must reference existing, explicitly configured secrets. Database credentials use `Forge:Database:SecretId`; the separate API-key integration uses `Forge:Secrets`. Startup does not create secrets. See the [local startup guide](legacy_documents/DeveloperReference/LocalDevelopment.md) for environment overrides and permissions.
 
+## Deploy from main?
+
+Deployment is off until an authorized repository administrator confirms it. Check the target environment and hosting
+first, then set the GitHub Actions repository variable `DEPLOY_FROM_MAIN` to `true`. A push to `main`, or a manual run
+selected on `main`, builds, tests and uploads function code using the existing OIDC role. The workflow never changes
+Lambda configuration or environment variables. The workflow summary shows the BFF address. Remove the variable or set
+it to `false` to stop deployments.
+
+Before enabling it, the owner must set `MAIN_ENVIRONMENT` to `dev`, `stage` or `prod`, and set the account and region
+variables in the corresponding GitHub environment. The owner must configure the Lambda handler as
+`{{ model.names.namespace }}`, its runtime as .NET 10 on arm64, and `Forge__Cors__AllowedOrigins__0` as an allowed UI
+origin.{{ if model.manifest.database != null }} The owner must also configure `ConnectionStrings__Default` and `Forge__Database__SecretId`,
+and arrange database credentials, runtime secret access and network connectivity separately.{{ end }} The workflow checks these
+settings before uploading code, but does not verify access or connectivity.
+
+{{ if model.manifest.observability == null || model.manifest.observability.open_telemetry_enabled }}OpenTelemetry is disabled by default. To enable it, configure `OpenTelemetry__Enabled=true` and
+`OpenTelemetry__OtlpEndpoint` on the Lambda before deploying.
+{{ end }}
+
 
 Ownership: Platform contains print-owned runtime code; Domains contains business modules. Data/Migrations is application-owned upgrade history and snapshot state, excluded from Platform replacement. See [the ownership and upgrade policy](legacy_documents/DeveloperReference/Ownership.md).

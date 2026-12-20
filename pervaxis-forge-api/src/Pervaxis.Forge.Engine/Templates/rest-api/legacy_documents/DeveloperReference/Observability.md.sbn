@@ -9,8 +9,8 @@ This page covers what {{ model.manifest.service_name }} records, where it goes, 
 | Audit event | One line per request: method, path, route template, status, outcome, actor, tenant, correlation ID, trace ID, duration | Logs |
 | Slow request | A warning when a request takes at least `Forge:Observability:SlowRequestThresholdMilliseconds` (default 2000) | Logs and the `forge.slow_requests` counter |
 | Server error | Unhandled exceptions, logged with the exception, error ID, correlation ID and trace ID. The trace is marked as failed. | Logs, traces and the `forge.server_errors` counter |
-| Trace | Spans for incoming requests, outbound HTTP calls, EF Core database calls, and this service's own spans (`ForgeTelemetry.ActivitySource`) | OTLP collector |
-| Metrics | Request count and duration by route, outbound HTTP, .NET runtime (GC, thread pool), slow requests, server errors | OTLP collector |
+| Trace | When enabled, spans for incoming requests, outbound HTTP calls, EF Core database calls, and this service's own spans (`ForgeTelemetry.ActivitySource`) | OTLP collector |
+| Metrics | When enabled, request count and duration by route, outbound HTTP, .NET runtime (GC, thread pool), slow requests, server errors | OTLP collector |
 
 Health probes (`/health` and `/health/ready`) are not audited and are not counted as slow. They run every few seconds, so including them would bury real traffic.
 
@@ -20,17 +20,18 @@ Every error response carries `errorId`, `correlationId` and `traceId`. Give the 
 
 ## Settings each environment must provide
 
-Set these where the container runs: environment variables or the deployment's parameter store. There is no collector address in the code. Outside Development the service refuses to start if the OTLP endpoint is missing.
+Set these where the container runs: environment variables or the deployment's parameter store. There is no collector address in the code. When telemetry is enabled outside Development, the service refuses to start if the OTLP endpoint is missing.
 
 | Setting | Environment variable | Required | Example |
 |---|---|---|---|
-| OTLP collector endpoint | `OpenTelemetry__OtlpEndpoint` | Yes, outside Development | `http://<collector-host>:4317` |
+| Enable OpenTelemetry | `OpenTelemetry__Enabled` | No; defaults to `false` | `true` |
+| OTLP collector endpoint | `OpenTelemetry__OtlpEndpoint` | Yes, outside Development when enabled | `http://<collector-host>:4317` |
 | Trace sampling ratio | `OpenTelemetry__TraceSamplingRatio` | No (default `1.0`) | `0.2` |
 | Slow-request threshold | `Forge__Observability__SlowRequestThresholdMilliseconds` | No (default `2000`) | `1500` |
 | Excluded audit paths | `Forge__Observability__ExcludedPaths__0` (and `__1`, …) | No (default `/health`, `/health/ready`) | `/health` |
 | CloudWatch sink | `Serilog__CloudWatch__Enabled` | No (default `true`) | `false` when the platform ships container stdout |
 
-In Development, traces go to the console. They also go to OTLP when `OpenTelemetry__OtlpEndpoint` is set, so a local collector is optional.
+When enabled in Development, traces go to the console. They also go to OTLP when `OpenTelemetry__OtlpEndpoint` is set, so a local collector is optional.
 
 Logs go to stdout in every environment. In deployed environments they also go to CloudWatch Logs through the CloudWatch sink, unless that sink is switched off.
 
@@ -125,11 +126,11 @@ Alert thresholds belong to the owning team. These are the signals worth alerting
 - `forge.server_errors` above zero for a sustained period.
 - Request duration (p95 or p99 by route) above the agreed objective.
 - `forge.slow_requests` well above its normal rate.
-- Absence of logs or traces from the service, which points to a broken collector or log sink.
+- Absence of logs or, when enabled, traces from the service, which points to a broken collector or log sink.
 
 ## Rules for new code
 
 - Use structured properties in log messages, for example `_logger.LogInformation("Fetching record {RecordId}", id)`. Never interpolate.
 - Never log personal data or secrets. The redaction enricher masks sensitive keys and email addresses in properties, but it does not rewrite exception messages. Keep personal data out of them.
-- Use `ForgeTelemetry.ActivitySource` for custom spans and `ForgeTelemetry.Meter` for custom metrics. Both are registered, so they are exported.
+- Use `ForgeTelemetry.ActivitySource` for custom spans and `ForgeTelemetry.Meter` for custom metrics. Both are exported when OpenTelemetry is enabled.
 - Do not call `SetStatus(ActivityStatusCode.Ok)` on spans you did not start.
