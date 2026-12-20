@@ -22,7 +22,10 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Pervaxis.Forge.Api.Data.Migrations
 {
+    // Written by hand without a Designer file, so EF did not find it; these attributes register it.
     /// <inheritdoc />
+    [Microsoft.EntityFrameworkCore.Infrastructure.DbContext(typeof(ForgeDbContext))]
+    [Migration("20261217191000_AddVerticalLocalPort")]
     public partial class AddVerticalLocalPort : Migration
     {
         /// <inheritdoc />
