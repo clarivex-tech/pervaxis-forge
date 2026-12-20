@@ -183,6 +183,40 @@ public sealed class DeployWorkflowGenerationTests
     }
 
     [Fact]
+    public async Task UiPrint_ChatComponentsFollowTheLintRules()
+    {
+        // A fresh print failed its own lint step, so it could not deploy (issue #378).
+        var files = await GenerateAsync(UiManifest());
+        var panel = files.Single(file => file.Key.EndsWith("/platform/chat/chat-panel.component.ts", StringComparison.Ordinal)).Value;
+        var launcher = files.Single(file => file.Key.EndsWith("/platform/chat/chat-launcher.component.ts", StringComparison.Ordinal)).Value;
+
+        foreach (var component in new[] { panel, launcher })
+        {
+            Assert.Contains("private readonly chatApi = inject(ChatApiService);", component);
+            Assert.DoesNotContain("constructor(private readonly chatApi", component);
+        }
+        Assert.Contains("@Output() readonly closed = new EventEmitter<void>();", panel);
+        Assert.DoesNotContain("@Output() readonly close ", panel);
+        Assert.Contains("interface PageContext {", panel);
+        Assert.Contains("(closed)=\"close()\"", launcher);
+    }
+
+    [Fact]
+    public async Task UiPrint_SpecsProvideWhatThePagesNeed()
+    {
+        // A fresh print failed 12 of its own unit tests (issue #378).
+        var files = await GenerateAsync(UiManifest());
+        string Spec(string suffix) => files.Single(file => file.Key.EndsWith(suffix, StringComparison.Ordinal)).Value;
+
+        Assert.Contains("providers: [provideRouter([]), { provide: AdministrationService", Spec("/administration/administration.component.spec.ts"));
+        Assert.Contains("imports: [SettingsComponent], providers: [provideRouter([]),", Spec("/settings/settings.component.spec.ts"));
+        Assert.Contains("section: 'appearance'", Spec("/settings/settings.component.spec.ts"));
+        Assert.Contains("environment.chatPreview = true;", Spec("/chat/chat-launcher.component.spec.ts"));
+        Assert.DoesNotContain("a[href=\"/admin/tenants\"]", Spec("/shell/app.component.spec.ts"));
+        Assert.Contains("a[href=\"/admin/tenants\"]", Spec("/settings/settings-navigation.component.spec.ts"));
+    }
+
+    [Fact]
     public async Task RestPrint_RunsOnLambdaWithAPinnedPackage()
     {
         var files = await GenerateAsync(RestManifest());

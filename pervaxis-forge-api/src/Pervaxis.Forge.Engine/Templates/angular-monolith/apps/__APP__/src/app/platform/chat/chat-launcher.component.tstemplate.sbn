@@ -1,5 +1,5 @@
 {{ if model.web_admin_layout }}
-import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnInit, ViewChild, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnInit, ViewChild, inject, signal } from '@angular/core';
 
 import { environment } from '../../../environments/environment';
 import { ChatApiService } from './chat-api.service';
@@ -35,6 +35,7 @@ type ChatDisplayMode = 'closed' | 'expanded' | 'maximized';
     }
 
     @if (panelMounted()) {
+      <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events -- only stops clicks reaching the page; no action -->
       <aside
         id="pervaxis-chat-panel"
         class="chat-drawer"
@@ -51,7 +52,7 @@ type ChatDisplayMode = 'closed' | 'expanded' | 'maximized';
           <{{ model.manifest.component_prefix }}-chat-panel
             [previewMode]="previewMode()"
             [maximized]="displayMode() === 'maximized'"
-            (close)="close()"
+            (closed)="close()"
             (minimize)="minimize()"
             (maximize)="toggleMaximize()"
           ></{{ model.manifest.component_prefix }}-chat-panel>
@@ -283,7 +284,7 @@ export class ChatLauncherComponent implements OnInit {
   readonly loadError = signal('');
   readonly previewMode = signal(false);
 
-  constructor(private readonly chatApi: ChatApiService) {}
+  private readonly chatApi = inject(ChatApiService);
 
   ngOnInit(): void {
     if (environment.chatPreview) {

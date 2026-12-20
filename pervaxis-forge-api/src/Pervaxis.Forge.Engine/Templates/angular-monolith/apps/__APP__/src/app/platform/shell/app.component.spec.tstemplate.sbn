@@ -127,11 +127,9 @@ describe('Web application shell', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
     expect(document.querySelectorAll('#user-account-menu').length).toBe(1);
   });
-  it('only shows tenant administration for PlatformAdmin and clears an open panel on reset', () => {
+  // The PlatformAdmin-only tenant administration link lives in the settings navigation (see its spec).
+  it('clears an open navigation panel on session reset', () => {
     const fixture = TestBed.createComponent(AppComponent); fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('a[href="/admin/tenants"]')).toBeNull();
-    roles.set(['PlatformAdmin']); fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('a[href="/admin/tenants"]')).not.toBeNull();
     fixture.componentInstance.mobileNavigationOpen.set(true);
     TestBed.inject(SessionStateRegistry).reset('signed-out');
     expect(fixture.componentInstance.mobileNavigationOpen()).toBeFalse();

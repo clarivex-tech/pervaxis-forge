@@ -9,6 +9,7 @@ import {
   Input,
   OnDestroy,
   Output,
+  inject,
   signal,
   ViewChild,
 } from '@angular/core';
@@ -47,7 +48,7 @@ type DeepChatHandler = NonNullable<NonNullable<DeepChat['connect']>['handler']>;
           >
             <i [class]="maximized ? 'pi pi-window-minimize' : 'pi pi-window-maximize'" aria-hidden="true"></i>
           </button>
-          <button type="button" class="chat-window-control" aria-label="Close chat" title="Close" (click)="close.emit()">
+          <button type="button" class="chat-window-control" aria-label="Close chat" title="Close" (click)="closed.emit()">
             <i class="pi pi-times" aria-hidden="true"></i>
           </button>
         </div>
@@ -284,7 +285,7 @@ type DeepChatHandler = NonNullable<NonNullable<DeepChat['connect']>['handler']>;
 })
 export class ChatPanelComponent implements AfterViewInit, OnDestroy {
   @ViewChild('chat', { static: true }) private chatElement!: ElementRef<DeepChat>;
-  @Output() readonly close = new EventEmitter<void>();
+  @Output() readonly closed = new EventEmitter<void>();
   @Output() readonly minimize = new EventEmitter<void>();
   @Output() readonly maximize = new EventEmitter<void>();
   @Input() previewMode = false;
@@ -296,7 +297,7 @@ export class ChatPanelComponent implements AfterViewInit, OnDestroy {
   private destroyed = false;
   private activeController: AbortController | null = null;
 
-  constructor(private readonly chatApi: ChatApiService) {}
+  private readonly chatApi = inject(ChatApiService);
 
   async ngAfterViewInit(): Promise<void> {
     try {
@@ -473,10 +474,10 @@ const placeholderInputButtons: NonNullable<DeepChat['customButtons']> = [
   },
 ];
 
-type PageContext = {
+interface PageContext {
   title: string;
   suggestions: readonly string[];
-};
+}
 
 function currentPageContext(): PageContext {
   const heading = document.querySelector<HTMLElement>('main h1')?.textContent?.trim() || 'this page';
