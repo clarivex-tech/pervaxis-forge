@@ -47,10 +47,15 @@ public static class SerilogExtensions
             }
             else
             {
-                // In Lambda, console output already goes to the function's CloudWatch log group. A second sink would
-                // duplicate every log line and needs CloudWatch permissions the function does not have.
+                // In Lambda, Lambda sends console output to the function's CloudWatch log group, so the console is the
+                // only sink. Without it the function logged nothing and errors were invisible (issue #368). The
+                // CloudWatch sink would duplicate every line and needs permissions the function does not have.
                 var runningInLambda = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("AWS_LAMBDA_FUNCTION_NAME"));
-                if (options.CloudWatch is not null && !runningInLambda)
+                if (runningInLambda)
+                {
+                    loggerConfig.WriteTo.Console(new RenderedCompactJsonFormatter());
+                }
+                else if (options.CloudWatch is not null)
                 {
                     var awsConfig = new AWS.Logger.AWSLoggerConfig
                     {
