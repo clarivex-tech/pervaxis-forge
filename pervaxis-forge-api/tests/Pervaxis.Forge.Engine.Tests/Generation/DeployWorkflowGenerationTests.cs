@@ -158,6 +158,31 @@ public sealed class DeployWorkflowGenerationTests
     }
 
     [Fact]
+    public async Task RestPrint_HostTestNeedsNoAwsCredentials()
+    {
+        // A CI runner has no AWS credentials; the real-host test must not create real AWS clients (issue #376).
+        var files = await GenerateAsync(RestManifest());
+        var test = files["tests/Pervaxis.Clarivolt.Intake.Tests/Platform/HostEntryPointTests.cs"];
+
+        Assert.Contains("services.RemoveAll<Amazon.DynamoDBv2.IAmazonDynamoDB>();", test);
+        Assert.Contains("typeof(Pervaxis.Clarivolt.Intake.Platform.Infrastructure.Usage.UsageHoldReclaimerService)", test);
+        Assert.Contains("services.Remove(reclaimer);", test);
+    }
+
+    [Fact]
+    public async Task UiPrint_WorkflowsInstallWithoutALockFile()
+    {
+        // Generated prints have no package-lock.json, and setup-node's npm cache fails without one (issue #376).
+        var files = await GenerateAsync(UiManifest());
+
+        foreach (var path in new[] { Workflow, ".github/workflows/ci.yml" })
+        {
+            Assert.DoesNotContain("cache: 'npm'", files[path]);
+            Assert.Contains("if [ -f package-lock.json ]; then npm ci; else npm install; fi", files[path]);
+        }
+    }
+
+    [Fact]
     public async Task RestPrint_RunsOnLambdaWithAPinnedPackage()
     {
         var files = await GenerateAsync(RestManifest());
