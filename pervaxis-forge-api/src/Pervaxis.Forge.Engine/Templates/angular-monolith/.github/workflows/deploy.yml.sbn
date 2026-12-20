@@ -46,9 +46,9 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: 'npm'
 
-      # A generated print has no package-lock.json until the first install is committed.
+      # A generated print has no package-lock.json until the first install is committed, so there is nothing for
+      # setup-node's npm cache to key on (it fails without a lock file).
       - name: Install dependencies
         run: |
           if [ -f package-lock.json ]; then npm ci; else npm install; fi
