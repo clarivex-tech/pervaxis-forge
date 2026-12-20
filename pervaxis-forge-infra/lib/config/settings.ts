@@ -35,6 +35,8 @@ export const IDENTITY = {
  */
 export const HOSTING = {
   githubOrganization: 'clarivex-studio',
+  /** GitHub's numeric ID of the organization; part of the immutable OIDC subject and never changes. */
+  githubOrganizationId: '369545393',
   bffMemoryMb: 512,
   bffTimeoutSeconds: 30,
   /** Placeholder until the print's pipeline uploads the real code and handler (issue #292). */

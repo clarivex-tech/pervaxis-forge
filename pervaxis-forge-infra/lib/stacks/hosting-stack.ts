@@ -30,6 +30,19 @@ export function printRepositories(inputs: Pick<OnboardingInputs, 'domain'>): { b
   };
 }
 
+/**
+ * The OIDC subjects a print repository's deploy job may present. GitHub gives repositories created after its
+ * change the immutable form `repo:<org>@<org-id>/<repo>@<repo-id>`, older ones `repo:<org>/<repo>`. The organization ID
+ * is pinned; the repository ID is only known after Forge creates the repository, so it is a wildcard.
+ */
+export function trustedSubjects(repository: string, environment: string): string[] {
+  const name = repository.slice(repository.indexOf('/') + 1);
+  return [
+    `repo:${repository}:environment:${environment}`,
+    `repo:${HOSTING.githubOrganization}@${HOSTING.githubOrganizationId}/${name}@*:environment:${environment}`,
+  ];
+}
+
 export interface HostingStackProps extends StackProps {
   readonly inputs: OnboardingInputs;
 }
@@ -137,10 +150,8 @@ export class HostingStack extends Stack {
         description,
         maxSessionDuration: Duration.hours(1),
         assumedBy: new WebIdentityPrincipal(provider.openIdConnectProviderArn, {
-          StringEquals: {
-            'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
-            'token.actions.githubusercontent.com:sub': `repo:${repository}:environment:${inputs.environment}`,
-          },
+          StringEquals: { 'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com' },
+          StringLike: { 'token.actions.githubusercontent.com:sub': trustedSubjects(repository, inputs.environment) },
         }),
       });
 
