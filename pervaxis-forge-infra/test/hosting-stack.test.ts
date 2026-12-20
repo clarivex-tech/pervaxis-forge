@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Match, type Template } from 'aws-cdk-lib/assertions';
 import { parameterPath } from '../lib/config/naming';
-import { printRepositories } from '../lib/stacks/hosting-stack';
+import { printRepositories, trustedSubjects } from '../lib/stacks/hosting-stack';
 import { build, ENVIRONMENTS } from './support';
 
 const hosting = (environment: 'dev' | 'stage' | 'prod' = 'dev') => {
@@ -11,6 +11,10 @@ const hosting = (environment: 'dev' | 'stage' | 'prod' = 'dev') => {
   assert.ok(found, 'hosting stack');
   return { template: found.template, inputs: built.inputs };
 };
+
+/** IAM StringLike: `*` matches any characters, everything else must match exactly. */
+const likeMatches = (pattern: string, value: string) =>
+  new RegExp('^' + pattern.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$').test(value);
 
 const roleByName = (template: Template, roleName: string) => {
   const roles = Object.values(template.findResources('AWS::IAM::Role')) as Array<{
@@ -92,14 +96,27 @@ test('deploy roles: each trusts one repository and the GitHub environment named 
     ] as const) {
       const [statement] = roleByName(template, name).Properties.AssumeRolePolicyDocument.Statement;
       assert.equal(statement!['Action'], 'sts:AssumeRoleWithWebIdentity');
+      const repoName = repository.split('/')[1];
+      // Both GitHub subject forms (issue #380): the old name-only one and the immutable one with the org ID pinned.
       assert.deepEqual(statement!['Condition'], {
-        StringEquals: {
-          'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
-          'token.actions.githubusercontent.com:sub': `repo:${repository}:environment:${environment}`,
+        StringEquals: { 'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com' },
+        StringLike: {
+          'token.actions.githubusercontent.com:sub': [
+            `repo:${repository}:environment:${environment}`,
+            `repo:clarivex-studio@369545393/${repoName}@*:environment:${environment}`,
+          ],
         },
       });
     }
   }
+  // The wildcard covers only the repository ID: another repository name, organization or environment does not match.
+  const [bffLegacy, bffImmutable] = trustedSubjects('clarivex-studio/loanlytic-bff', 'dev');
+  assert.equal(bffLegacy, 'repo:clarivex-studio/loanlytic-bff:environment:dev');
+  assert.ok(likeMatches(bffImmutable!, 'repo:clarivex-studio@369545393/loanlytic-bff@1503945316:environment:dev'));
+  assert.ok(!likeMatches(bffImmutable!, 'repo:clarivex-studio@369545393/loanlytic-ui@1503945316:environment:dev'));
+  assert.ok(!likeMatches(bffImmutable!, 'repo:clarivex-studio@999/loanlytic-bff@1503945316:environment:dev'));
+  assert.ok(!likeMatches(bffImmutable!, 'repo:clarivex-studio@369545393/loanlytic-bff@1503945316:environment:prod'));
+  assert.ok(!likeMatches(bffImmutable!, 'repo:clarivex-studio@369545393/loanlytic-bff@1:environment:dev:x'));
   assert.deepEqual(printRepositories({ domain: 'loanlytic' }), {
     bff: 'clarivex-studio/loanlytic-bff',
     ui: 'clarivex-studio/loanlytic-ui',
