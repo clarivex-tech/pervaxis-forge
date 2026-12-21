@@ -37,6 +37,8 @@ import { MODULES_API_SERVICE, ModulesApiService } from '@core/api/modules-api.se
 import { MockModulesApiService } from '@core/api/mock-modules-api.service';
 import { PRESS_INFRA_API_SERVICE, PressInfraApiService } from '@core/api/press-infra-api.service';
 import { MockPressInfraApiService } from '@core/api/mock-press-infra-api.service';
+import { AWS_ACCOUNT_API_SERVICE, AwsAccountApiService } from '@core/api/aws-account-api.service';
+import { MockAwsAccountApiService } from '@core/api/mock-aws-account-api.service';
 
 export const appConfig: ApplicationConfig = {
 	providers: [
@@ -61,6 +63,10 @@ export const appConfig: ApplicationConfig = {
 		{
 			provide: PRESS_INFRA_API_SERVICE,
 			useClass: environment.useMockApi ? MockPressInfraApiService : PressInfraApiService,
+		},
+		{
+			provide: AWS_ACCOUNT_API_SERVICE,
+			useClass: environment.useMockApi ? MockAwsAccountApiService : AwsAccountApiService,
 		},
 	],
 };
