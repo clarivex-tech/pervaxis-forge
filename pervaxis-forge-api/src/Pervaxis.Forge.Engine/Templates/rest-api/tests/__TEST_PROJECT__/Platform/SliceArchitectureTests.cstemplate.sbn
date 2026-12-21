@@ -46,7 +46,9 @@ public sealed class SliceArchitectureTests
                 // Persisted CLR identities and EF history deliberately retain these namespaces.
                 && ns != "{{ model.names.namespace }}.Data.Tenancy"
                 && ns != "{{ model.names.namespace }}.Data.Outbox"
-                && ns != "{{ model.names.namespace }}.Data.Migrations")
+                && ns != "{{ model.names.namespace }}.Data.Migrations"
+                // Injected into the assembly by the coverage tool when CI collects code coverage; not service code.
+                && !ns.StartsWith("Coverlet.", StringComparison.Ordinal))
             .ToArray();
         Assert.Empty(unexpected);
     }
