@@ -237,6 +237,17 @@ public sealed class DeployWorkflowGenerationTests
     }
 
     [Fact]
+    public async Task RestPrint_ArchitectureTestToleratesCodeCoverage()
+    {
+        // build-test.yml collects coverage, which injects Coverlet types into the service assembly (issue #389).
+        var files = await GenerateAsync(RestManifest());
+
+        Assert.Contains("--collect:\"XPlat Code Coverage\"", files[".github/workflows/build-test.yml"]);
+        Assert.Contains("!ns.StartsWith(\"Coverlet.\", StringComparison.Ordinal)",
+            files["tests/Pervaxis.Clarivolt.Intake.Tests/Platform/SliceArchitectureTests.cs"]);
+    }
+
+    [Fact]
     public async Task RestPrint_RunsOnLambdaWithAPinnedPackage()
     {
         var files = await GenerateAsync(RestManifest());
