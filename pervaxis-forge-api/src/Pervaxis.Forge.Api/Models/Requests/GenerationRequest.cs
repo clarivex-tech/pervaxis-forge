@@ -72,4 +72,10 @@ public record GenerationRequest
 
     /// <summary>Optional Press Infra environment for the new GitHub repository's deployment settings.</summary>
     public string? DeploymentEnvironment { get; init; }
+
+    /// <summary>
+    /// The "Deploy from main?" confirmation (issue #387): when true, merges to main deploy the print to AWS without a
+    /// manual repository setting. Needs deployment settings (a deployment or Press Infra environment).
+    /// </summary>
+    public bool DeployFromMain { get; init; }
 }

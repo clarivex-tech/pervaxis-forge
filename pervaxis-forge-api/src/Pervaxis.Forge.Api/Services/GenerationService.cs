@@ -179,13 +179,17 @@ public sealed class GenerationService : IGenerationService
                 accountId = cloud.AwsAccountId.Trim();
                 region = cloud.DefaultRegion.Trim();
             }
+            else if (request.DeployFromMain)
+            {
+                throw new InvalidOperationException("Deploy from main needs a deployment environment for the repository's AWS settings.");
+            }
             var repositoryName = string.IsNullOrWhiteSpace(request.RepositoryName)
                 ? PrintRepositoryService.DefaultName(request.VerticalSlug, request.Type)
                 : request.RepositoryName.Trim();
             repository = await printRepositoryService.PublishAsync(repositoryName, request.Description, zipBytes, ct);
             if (accountId is not null && region is not null && environment is not null)
                 await (deploymentSettingsService ?? throw new InvalidOperationException("GitHub deployment settings are not available in this Forge instance."))
-                    .ConfigureAsync(repository.Name, environment, accountId, region, ct);
+                    .ConfigureAsync(repository.Name, environment, accountId, region, request.DeployFromMain, ct);
         }
         var gitHubReposCreated = repository is not null;
 

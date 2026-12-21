@@ -26,7 +26,12 @@ import { MODULES_API_SERVICE } from '@core/api/modules-api.service';
 import { VERTICAL_API_SERVICE } from '@core/api/vertical-api.service';
 import { GenerationRequest } from '@core/models/generation.model';
 import { of } from 'rxjs';
-import { GenerationWizardV2Component, missingPressInfraIdentityParameter, selectedDeploymentEnvironment } from './generation-wizard-v2.component';
+import {
+	deploymentRequest,
+	GenerationWizardV2Component,
+	missingPressInfraIdentityParameter,
+	selectedDeploymentEnvironment,
+} from './generation-wizard-v2.component';
 
 describe('selected deployment environment', () => {
 	const status: PressInfraStatus = {
@@ -41,6 +46,13 @@ describe('selected deployment environment', () => {
 		expect(selectedDeploymentEnvironment(true, 'example', 'stage', status)).toBe(false);
 		expect(selectedDeploymentEnvironment(true, 'example', 'dev', null)).toBe(false);
 		expect(selectedDeploymentEnvironment(true, 'example', 'dev', { ...status, status: 'NotOnboarded' })).toBe(true);
+	});
+
+	it('confirms deploy-from-main only when opted in and together with the deployment environment', () => {
+		expect(deploymentRequest(true, 'example', 'dev', status, false)).toEqual({ deploymentEnvironment: 'dev' });
+		expect(deploymentRequest(true, 'example', 'dev', status, true)).toEqual({ deploymentEnvironment: 'dev', deployFromMain: true });
+		expect(deploymentRequest(false, 'example', 'dev', status, true)).toEqual({});
+		expect(deploymentRequest(true, 'other', 'dev', status, true)).toEqual({});
 	});
 
 	describe('Press Infra identity parameters', () => {

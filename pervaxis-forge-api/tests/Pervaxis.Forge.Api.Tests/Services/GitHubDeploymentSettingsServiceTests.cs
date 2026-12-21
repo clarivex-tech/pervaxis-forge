@@ -38,7 +38,7 @@ public sealed class GitHubDeploymentSettingsServiceTests
         var credential = Guid.NewGuid().ToString("N");
         var service = CreateService(handler, credential);
 
-        await service.ConfigureAsync("example-bff", "dev", account, "us-east-1");
+        await service.ConfigureAsync("example-bff", "dev", account, "us-east-1", deployFromMain: false);
 
         handler.Requests.Select(r => $"{r.Method} {r.Path}").Should().Equal(
             "PUT /repos/example-org/example-bff/environments/dev",
@@ -52,12 +52,25 @@ public sealed class GitHubDeploymentSettingsServiceTests
     }
 
     [Fact]
+    public async Task Configure_WithDeployFromMain_ConfirmsDeploymentLast()
+    {
+        var handler = new RecordingHandler();
+        var service = CreateService(handler, Guid.NewGuid().ToString("N"));
+
+        await service.ConfigureAsync("example-bff", "dev", Guid.NewGuid().ToString("N"), "us-east-1", deployFromMain: true);
+
+        handler.Requests.Should().HaveCount(5);
+        handler.Requests[4].Path.Should().Be("/repos/example-org/example-bff/actions/variables");
+        AssertVariable(handler.Requests[4].Body, "DEPLOY_FROM_MAIN", "true");
+    }
+
+    [Fact]
     public async Task Configure_WhenGitHubRejectsASetting_ReportsTheCreatedRepositoryAndStops()
     {
         var handler = new RecordingHandler { FailureAt = 2 };
         var service = CreateService(handler, Guid.NewGuid().ToString("N"));
 
-        var act = () => service.ConfigureAsync("example-bff", "dev", Guid.NewGuid().ToString("N"), "us-east-1");
+        var act = () => service.ConfigureAsync("example-bff", "dev", Guid.NewGuid().ToString("N"), "us-east-1", deployFromMain: false);
 
         (await act.Should().ThrowAsync<PrintRepositoryException>()).Which.Message.Should().Contain("was created");
         handler.Requests.Should().HaveCount(2);
@@ -74,7 +87,7 @@ public sealed class GitHubDeploymentSettingsServiceTests
         var service = new GitHubDeploymentSettingsService(
             new GitHubHttpClient(client), tokens.Object, Options.Create(new ForgeGitHubOptions { Organization = "example-org" }));
 
-        var act = () => service.ConfigureAsync("example-bff", "dev", Guid.NewGuid().ToString("N"), "us-east-1");
+        var act = () => service.ConfigureAsync("example-bff", "dev", Guid.NewGuid().ToString("N"), "us-east-1", deployFromMain: false);
 
         (await act.Should().ThrowAsync<PrintRepositoryException>()).Which.Message.Should().Contain("was created");
         handler.Requests.Should().BeEmpty();

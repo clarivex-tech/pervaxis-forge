@@ -426,7 +426,7 @@ public sealed class GenerationServiceTests
         repositories.InSequence(sequence).Setup(s => s.PublishAsync("clarivolt-ui", It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PrintRepository("clarivolt-ui", "https://example.invalid/repo", "develop", ["main", "develop"], PrintRepositoryService.ProtectionApplied, []));
         var deployment = new Mock<IGitHubDeploymentSettingsService>(MockBehavior.Strict);
-        deployment.InSequence(sequence).Setup(s => s.ConfigureAsync("clarivolt-ui", "dev", account, "us-east-1", It.IsAny<CancellationToken>()))
+        deployment.InSequence(sequence).Setup(s => s.ConfigureAsync("clarivolt-ui", "dev", account, "us-east-1", false, It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
         var service = new GenerationService(fixture.Db, CreateVerticalService(), new PrintGenerator(), repositories.Object, null, deployment.Object);
         var request = CreateRequest("clarivolt", "example-mfe") with
@@ -458,6 +458,54 @@ public sealed class GenerationServiceTests
         var act = () => service.GenerateAsync(request, "api-user");
 
         (await act.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("account and region");
+        repositories.VerifyNoOtherCalls();
+        deployment.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task GenerateAsync_WithDeployFromMain_PassesTheConfirmationToTheDeploymentSettings()
+    {
+        await using var fixture = await TestDb.CreateAsync();
+        fixture.SeedVertical("clarivolt", CreateVerticalResponse().Id);
+        var account = Guid.NewGuid().ToString("N");
+        var vertical = await fixture.Db.Verticals.SingleAsync();
+        vertical.CloudConfig = new VerticalCloudConfig { Provider = "AWS", AwsAccountId = account, DefaultRegion = "us-east-1" };
+        await fixture.Db.SaveChangesAsync();
+        var repositories = new Mock<IPrintRepositoryService>(MockBehavior.Strict);
+        repositories.Setup(s => s.PublishAsync("clarivolt-ui", It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PrintRepository("clarivolt-ui", "https://example.invalid/repo", "develop", ["main", "develop"], PrintRepositoryService.ProtectionApplied, []));
+        var deployment = new Mock<IGitHubDeploymentSettingsService>(MockBehavior.Strict);
+        deployment.Setup(s => s.ConfigureAsync("clarivolt-ui", "dev", account, "us-east-1", true, It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        var service = new GenerationService(fixture.Db, CreateVerticalService(), new PrintGenerator(), repositories.Object, null, deployment.Object);
+        var request = CreateRequest("clarivolt", "example-mfe") with
+        {
+            Type = "AngularMfe", Cognito = null, PushToGitHub = true, DeploymentEnvironment = "dev", DeployFromMain = true,
+            CanvasModules = ["Settings", "Profile"]
+        };
+
+        await service.GenerateAsync(request, "api-user");
+
+        deployment.VerifyAll();
+    }
+
+    [Fact]
+    public async Task GenerateAsync_WithDeployFromMainButNoDeploymentEnvironment_FailsBeforeCreatingARepository()
+    {
+        await using var fixture = await TestDb.CreateAsync();
+        fixture.SeedVertical("clarivolt", CreateVerticalResponse().Id);
+        var repositories = new Mock<IPrintRepositoryService>(MockBehavior.Strict);
+        var deployment = new Mock<IGitHubDeploymentSettingsService>(MockBehavior.Strict);
+        var service = new GenerationService(fixture.Db, CreateVerticalService(), new PrintGenerator(), repositories.Object, null, deployment.Object);
+        var request = CreateRequest("clarivolt", "example-mfe") with
+        {
+            Type = "AngularMfe", Cognito = null, PushToGitHub = true, DeployFromMain = true,
+            CanvasModules = ["Settings", "Profile"]
+        };
+
+        var act = () => service.GenerateAsync(request, "api-user");
+
+        (await act.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("Deploy from main");
         repositories.VerifyNoOtherCalls();
         deployment.VerifyNoOtherCalls();
     }
