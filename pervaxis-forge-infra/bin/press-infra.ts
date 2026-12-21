@@ -6,7 +6,15 @@
  * Use scripts/deploy.ps1, which also checks the AWS profile, runs the tests and asks before deploying.
  */
 import { App } from 'aws-cdk-lib';
-import { InputValidationError, parseDatabaseCidrs, parseDatabaseOptIn, parseFoundationOptions, parseInputs, parseIntegrationsOptIn } from '../lib/config/inputs';
+import {
+  InputValidationError,
+  parseDatabaseCidrs,
+  parseDatabaseOptIn,
+  parseDatabasePublicAccess,
+  parseFoundationOptions,
+  parseInputs,
+  parseIntegrationsOptIn,
+} from '../lib/config/inputs';
 import { buildPressInfra } from '../lib/press-infra';
 
 const app = new App();
@@ -18,8 +26,10 @@ try {
   if (!database && cidrs !== undefined) {
     throw new InputValidationError(['databaseCidrs requires database=true.']);
   }
+  const publicAccess = parseDatabasePublicAccess(app.node.tryGetContext('databasePublicAccess'), database);
   const integrations = parseIntegrationsOptIn(app.node.tryGetContext('integrations'));
-  buildPressInfra(app, inputs, foundation, database ? { allowedSourceCidrs: parseDatabaseCidrs(cidrs) } : undefined, integrations);
+  buildPressInfra(app, inputs, foundation,
+    database ? { allowedSourceCidrs: parseDatabaseCidrs(cidrs), publicAccess } : undefined, integrations);
 } catch (error) {
   if (error instanceof InputValidationError) {
     console.error(error.message);

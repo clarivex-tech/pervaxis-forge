@@ -39,6 +39,9 @@ export const HOSTING = {
   githubOrganizationId: '369545393',
   bffMemoryMb: 512,
   bffTimeoutSeconds: 30,
-  /** Placeholder until the print's pipeline uploads the real code and handler (issue #292). */
-  bffPlaceholderHandler: 'placeholder',
+  /**
+   * The BFF's Lambda handler: the assembly name every REST print builds (issue #382). Press Infra owns it, so an
+   * infrastructure update never resets it; the print's pipeline uploads only the code.
+   */
+  bffHandler: 'Pervaxis.Bff',
 } as const;

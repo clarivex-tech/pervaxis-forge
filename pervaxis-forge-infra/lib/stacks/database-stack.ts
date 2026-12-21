@@ -15,9 +15,20 @@ const DATABASE_PORT = 15432;
 export interface DatabaseStackProps extends StackProps {
   readonly inputs: OnboardingInputs;
   readonly allowedSourceCidrs: readonly string[];
+  readonly publicAccess?: boolean;
+}
+
+/** What the hosted BFF needs to connect (issue #372). The password stays in the RDS-managed secret. */
+export interface DatabaseConnection {
+  readonly endpoint: string;
+  readonly port: string;
+  readonly name: string;
+  readonly secretArn: string;
 }
 
 export class DatabaseStack extends Stack {
+  readonly connection: DatabaseConnection;
+
   constructor(scope: Construct, id: string, props: DatabaseStackProps) {
     if (props.inputs.environment !== 'dev') {
       throw new Error('Database is currently supported only in dev.');
@@ -47,6 +58,21 @@ export class DatabaseStack extends Stack {
         cidrIp: source,
       });
     });
+    if (props.publicAccess) {
+      const anyIpv4 = new CfnSecurityGroupIngress(this, 'DatabaseIngressAnyIpv4', {
+        groupId: securityGroup.attrGroupId,
+        description: 'PostgreSQL from the hosted BFF (TLS required, password in Secrets Manager)',
+        ipProtocol: 'tcp',
+        fromPort: DATABASE_PORT,
+        toPort: DATABASE_PORT,
+        cidrIp: '0.0.0.0/0',
+      });
+      NagSuppressions.addResourceSuppressions(anyIpv4, [{
+        id: 'AwsSolutions-EC23',
+        reason: 'The hosted BFF is a Lambda outside any VPC with no fixed address (no NAT, to keep cost minimal). TLS is '
+          + 'forced and the password is RDS-managed in Secrets Manager; same choice as the Forge platform database (#372).',
+      }]);
+    }
 
     const subnets = new CfnDBSubnetGroup(this, 'DatabaseSubnets', {
       dbSubnetGroupDescription: 'Existing public subnets for the database.',
@@ -82,6 +108,12 @@ export class DatabaseStack extends Stack {
       copyTagsToSnapshot: true,
     });
     database.applyRemovalPolicy(RemovalPolicy.SNAPSHOT);
+    this.connection = {
+      endpoint: database.attrEndpointAddress,
+      port: database.attrEndpointPort,
+      name: databaseName,
+      secretArn: database.attrMasterUserSecretSecretArn,
+    };
     classifyData(database);
     NagSuppressions.addResourceSuppressions(database, [{
       id: 'AwsSolutions-RDS3',

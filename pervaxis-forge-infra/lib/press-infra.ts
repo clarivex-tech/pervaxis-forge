@@ -1,4 +1,5 @@
 import { Aspects, type App } from 'aws-cdk-lib';
+import type { ITable } from 'aws-cdk-lib/aws-dynamodb';
 import { AwsSolutionsChecks } from 'cdk-nag';
 import type { DatabaseOptions, FoundationOptions, OnboardingInputs } from './config/inputs';
 import { stackName } from './config/naming';
@@ -22,6 +23,9 @@ export interface PressInfraStacks {
 /**
  * Creates every Press Infra stack for one domain and environment, applies the standard tags and adds the cdk-nag
  * security checks (spec R11.2). Used by the CDK app and by the tests, so both see exactly the same stacks.
+ *
+ * Order matters: Hosting configures the BFF Lambda with the usage table (Chat) and the database (Database), and
+ * Identity registers the hosted UI address (Hosting) as a login return address.
  */
 export function buildPressInfra(
   app: App,
@@ -35,25 +39,9 @@ export function buildPressInfra(
   }
   const env = { account: inputs.account, region: inputs.region };
 
-  const hostingName = stackName(inputs, 'hosting');
-  const hosting = new HostingStack(app, hostingName, { env, stackName: hostingName, inputs });
-  applyStandardTags(hosting, inputs, 'hosting');
-
-  const identityName = stackName(inputs, 'identity');
-  const identity = new IdentityStack(app, identityName, { env, stackName: identityName, inputs, uiUrl: hosting.uiUrl });
-  applyStandardTags(identity, inputs, 'identity');
-
   const chatName = stackName(inputs, 'chat');
   const chat = new ChatStack(app, chatName, { env, stackName: chatName, inputs });
   applyStandardTags(chat, inputs, 'chat');
-
-  const foundationName = stackName(inputs, 'foundation');
-  const foundation = foundationOptions
-    ? new FoundationStack(app, foundationName, { env, stackName: foundationName, inputs, ...foundationOptions })
-    : undefined;
-  if (foundation) {
-    applyStandardTags(foundation, inputs, 'foundation');
-  }
 
   const databaseName = stackName(inputs, 'database');
   const database = databaseOptions
@@ -61,6 +49,28 @@ export function buildPressInfra(
     : undefined;
   if (database) {
     applyStandardTags(database, inputs, 'database');
+  }
+
+  const hostingName = stackName(inputs, 'hosting');
+  const hosting = new HostingStack(app, hostingName, {
+    env,
+    stackName: hostingName,
+    inputs,
+    usageTable: chat.usageTable as ITable,
+    ...(database && { database: database.connection }),
+  });
+  applyStandardTags(hosting, inputs, 'hosting');
+
+  const identityName = stackName(inputs, 'identity');
+  const identity = new IdentityStack(app, identityName, { env, stackName: identityName, inputs, uiUrl: hosting.uiUrl });
+  applyStandardTags(identity, inputs, 'identity');
+
+  const foundationName = stackName(inputs, 'foundation');
+  const foundation = foundationOptions
+    ? new FoundationStack(app, foundationName, { env, stackName: foundationName, inputs, ...foundationOptions })
+    : undefined;
+  if (foundation) {
+    applyStandardTags(foundation, inputs, 'foundation');
   }
 
   const integrationsName = stackName(inputs, 'integrations');

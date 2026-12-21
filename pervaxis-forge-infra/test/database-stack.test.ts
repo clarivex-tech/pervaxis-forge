@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { App } from 'aws-cdk-lib';
 import { Annotations, Match, Template } from 'aws-cdk-lib/assertions';
-import { InputValidationError, parseDatabaseCidrs, parseDatabaseOptIn } from '../lib/config/inputs';
+import { InputValidationError, parseDatabaseCidrs, parseDatabaseOptIn, parseDatabasePublicAccess } from '../lib/config/inputs';
 import { buildPressInfra } from '../lib/press-infra';
 import { build, sampleInputs } from './support';
 
@@ -88,4 +88,25 @@ test('synthesis CIDRs default to no ingress and reject invalid or excessive list
   ];
   assert.deepEqual(findings, []);
   template.hasResourceProperties('AWS::EC2::SecurityGroup', { SecurityGroupIngress: Match.absent() });
+});
+
+test('public access for the hosted BFF: one TLS-only port open to any IPv4 address, and only when asked', () => {
+  assert.equal(parseDatabasePublicAccess(undefined, true), false);
+  assert.equal(parseDatabasePublicAccess('true', true), true);
+  assert.throws(() => parseDatabasePublicAccess('true', false), InputValidationError);
+  assert.throws(() => parseDatabasePublicAccess('yes', true), InputValidationError);
+
+  const open = buildPressInfra(new App(), sampleInputs(), undefined, { allowedSourceCidrs: [], publicAccess: true }).database;
+  assert.ok(open);
+  const ingress = Object.values(Template.fromStack(open).findResources('AWS::EC2::SecurityGroupIngress'));
+  assert.equal(ingress.length, 1);
+  assert.equal(ingress[0]!['Properties']['CidrIp'], '0.0.0.0/0');
+  assert.equal(ingress[0]!['Properties']['FromPort'], 15432);
+  assert.equal(ingress[0]!['Properties']['ToPort'], 15432);
+  Template.fromStack(open).hasResourceProperties('AWS::RDS::DBParameterGroup', { Parameters: { 'rds.force_ssl': '1' } });
+  const findings = [
+    ...Annotations.fromStack(open).findError('*', Match.stringLikeRegexp('AwsSolutions-.*')),
+    ...Annotations.fromStack(open).findWarning('*', Match.stringLikeRegexp('AwsSolutions-.*')),
+  ];
+  assert.deepEqual(findings, []);
 });
