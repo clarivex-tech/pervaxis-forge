@@ -8,7 +8,8 @@ import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
 import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
 import { NagSuppressions } from 'cdk-nag';
 import type { Construct } from 'constructs';
-import { ACCOUNT_CREATOR_ROLE_NAME, API, DATABASE, DOMAIN_READ_ROLE_NAME, PLATFORM } from '../config';
+import { StringParameter } from 'aws-cdk-lib/aws-ssm';
+import { ACCOUNT_CREATION_PARAMETERS, ACCOUNT_CREATOR_ROLE_NAME, API, DATABASE, DOMAIN_READ_ROLE_NAME, PLATFORM } from '../config';
 
 export interface ApiStackProps extends StackProps {
   readonly databaseHost: string;
@@ -114,6 +115,10 @@ export class ApiStack extends Stack {
         // Print repositories (docs/FORGE_GITHUB_STUDIO_SPEC.md).
         Forge__GitHub__Organization: API.githubOrganization,
         Forge__GitHub__TokenSecretId: studioToken.secretArn,
+        // Vertical account creation (issue #394); values come from SSM so they stay out of this repository.
+        Forge__AccountCreation__RoleArn: StringParameter.valueForStringParameter(this, ACCOUNT_CREATION_PARAMETERS.roleArn),
+        Forge__AccountEmail__LocalPart: StringParameter.valueForStringParameter(this, ACCOUNT_CREATION_PARAMETERS.emailLocalPart),
+        Forge__AccountEmail__Domain: StringParameter.valueForStringParameter(this, ACCOUNT_CREATION_PARAMETERS.emailDomain),
       },
     });
 

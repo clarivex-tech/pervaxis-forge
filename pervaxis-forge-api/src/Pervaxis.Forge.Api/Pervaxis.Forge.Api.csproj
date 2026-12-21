@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup>  <UserSecretsId>84b4de92-2a66-4514-ac2d-0ede2d282879</UserSecretsId>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="AWSSDK.Organizations" Version="4.1.2.4" />
     <ProjectReference Include="..\Pervaxis.Forge.Engine\Pervaxis.Forge.Engine.csproj" />
     <PackageReference Include="Amazon.AspNetCore.DataProtection.SSM" Version="4.0.3" />
     <PackageReference Include="Swashbuckle.AspNetCore" Version="7.3.2" />

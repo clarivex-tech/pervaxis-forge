@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Match } from 'aws-cdk-lib/assertions';
-import { DATABASE, PLATFORM, standardTags, TAG_KEYS, type StackArea } from '../lib/config';
+import { ACCOUNT_CREATION_PARAMETERS, DATABASE, PLATFORM, standardTags, TAG_KEYS, type StackArea } from '../lib/config';
 import { build } from './support';
 
 function template(area: string) {
@@ -58,6 +58,23 @@ test('API Lambda: outside a VPC, .NET 10, password from the RDS secret, never in
   const connection = JSON.stringify(fn.Properties.Environment.Variables['ConnectionStrings__ForgeDb']);
   assert.ok(!/password/i.test(connection), 'the connection string must not contain a password');
   assert.ok(connection.includes('SSL Mode=Require'), 'the connection must require TLS');
+});
+test('API Lambda: account creation settings come from SSM, never from this repository', () => {
+  const api = template('api');
+  const fn = Object.values(api.findResources('AWS::Lambda::Function'))[0] as { Properties: { Environment: { Variables: Record<string, unknown> } } };
+  const parameters = api.toJSON().Parameters as Record<string, { Type: string; Default: string }>;
+  const ssmNames = Object.values(parameters)
+    .filter((p) => p.Type === 'AWS::SSM::Parameter::Value<String>')
+    .map((p) => p.Default);
+  const expected: Array<[string, string]> = [
+    ['Forge__AccountCreation__RoleArn', ACCOUNT_CREATION_PARAMETERS.roleArn],
+    ['Forge__AccountEmail__LocalPart', ACCOUNT_CREATION_PARAMETERS.emailLocalPart],
+    ['Forge__AccountEmail__Domain', ACCOUNT_CREATION_PARAMETERS.emailDomain],
+  ];
+  for (const [variable, name] of expected) {
+    assert.ok(ssmNames.includes(name), `SSM parameter ${name}`);
+    assert.equal(typeof fn.Properties.Environment.Variables[variable], 'object', `${variable} must be a reference, not a literal`);
+  }
 });
 
 test('the API may assume only the Forge read role and the account-creator role in other accounts', () => {

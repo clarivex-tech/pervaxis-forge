@@ -30,8 +30,10 @@ public static class ForgeGatedActions
 
     /// <summary>Soft-deletion (unenrollment) of a vertical.</summary>
     public const string Unenroll = "unenroll";
+    /// <summary>Creating a vertical's AWS account in the Organization (issue #394).</summary>
+    public const string CreateAccount = "create-account";
 
     /// <summary>All gated action identifiers.</summary>
     public static readonly IReadOnlySet<string> All =
-        new HashSet<string>(StringComparer.Ordinal) { Deploy, Unenroll };
+        new HashSet<string>(StringComparer.Ordinal) { Deploy, Unenroll, CreateAccount };
 }

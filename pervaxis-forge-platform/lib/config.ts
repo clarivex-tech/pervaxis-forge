@@ -51,6 +51,17 @@ export const DOMAIN_READ_ROLE_NAME = `${PLATFORM.prefix}-read`;
  */
 export const ACCOUNT_CREATOR_ROLE_NAME = `${PLATFORM.prefix}-account-creator`;
 
+/**
+ * SSM parameters in the Forge account holding the account creation settings (issue #394). They hold the management
+ * account ID and the root mailbox, so they are created once by hand and never written to this public repository.
+ * CloudFormation reads them at deploy time.
+ */
+export const ACCOUNT_CREATION_PARAMETERS = {
+  roleArn: `/${PLATFORM.prefix}/account-creation/role-arn`,
+  emailLocalPart: `/${PLATFORM.prefix}/account-creation/email-local-part`,
+  emailDomain: `/${PLATFORM.prefix}/account-creation/email-domain`,
+} as const;
+
 export const STACK_AREAS = ['data', 'ui', 'api', 'access'] as const;
 export type StackArea = (typeof STACK_AREAS)[number];
 
