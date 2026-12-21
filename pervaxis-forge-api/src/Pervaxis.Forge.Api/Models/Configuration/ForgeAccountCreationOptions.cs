@@ -24,4 +24,6 @@ public sealed class ForgeAccountCreationOptions
 {
     public const string SectionName = "Forge:AccountCreation";
     public string RoleArn { get; set; } = string.Empty;
+    /// <summary>The forge-verticals OU (issue #395). New accounts are moved here before the bootstrap can reach them.</summary>
+    public string VerticalsOuId { get; set; } = string.Empty;
 }

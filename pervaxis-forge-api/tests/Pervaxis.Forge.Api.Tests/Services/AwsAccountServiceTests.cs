@@ -58,12 +58,86 @@ public class AwsAccountServiceTests
             });
     }
 
-    private AwsAccountService Service(string roleArn = RoleArn, string localPart = "mailbox") => new(
+    private const string OuId = "ou-ab12-abcdefgh";
+    private const string NewAccount = "222222222222";
+
+    private AwsAccountService Service(string roleArn = RoleArn, string localPart = "mailbox", string ouId = OuId) => new(
         _sts.Object,
         _ => _organizations.Object,
         Options.Create(new ForgeAccountEmailOptions { LocalPart = localPart, Domain = "example.com" }),
-        Options.Create(new ForgeAccountCreationOptions { RoleArn = roleArn }),
+        Options.Create(new ForgeAccountCreationOptions { RoleArn = roleArn, VerticalsOuId = ouId }),
         NullLogger<AwsAccountService>.Instance);
+
+    private void AccountIs(string parentId, ParentType parentType, params (string Key, string Value)[] tags)
+    {
+        _organizations.Setup(o => o.ListTagsForResourceAsync(It.IsAny<ListTagsForResourceRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ListTagsForResourceResponse { Tags = tags.Select(t => new Amazon.Organizations.Model.Tag { Key = t.Key, Value = t.Value }).ToList() });
+        _organizations.Setup(o => o.ListParentsAsync(It.IsAny<ListParentsRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ListParentsResponse { Parents = [new Parent { Id = parentId, Type = parentType }] });
+    }
+
+    private static readonly (string, string)[] ForgeTags = [("pervaxis:managed-by", "forge"), ("pervaxis:vertical", "demo1")];
+
+    [Fact]
+    public async Task Prepare_MovesForgeAccountFromRootIntoVerticalsOu()
+    {
+        AccountIs("r-ab12", ParentType.ROOT, ForgeTags);
+
+        await Service().PrepareForBootstrapAsync(NewAccount, "demo1");
+
+        _organizations.Verify(o => o.MoveAccountAsync(
+            It.Is<MoveAccountRequest>(r => r.AccountId == NewAccount && r.SourceParentId == "r-ab12" && r.DestinationParentId == OuId),
+            It.IsAny<CancellationToken>()));
+    }
+
+    [Fact]
+    public async Task Prepare_DoesNothing_WhenAlreadyInVerticalsOu()
+    {
+        AccountIs(OuId, ParentType.ORGANIZATIONAL_UNIT, ForgeTags);
+
+        await Service().PrepareForBootstrapAsync(NewAccount, "demo1");
+
+        _organizations.Verify(o => o.MoveAccountAsync(It.IsAny<MoveAccountRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("forge", "other")]
+    [InlineData("press-infra", "demo1")]
+    [InlineData(null, null)]
+    public async Task Prepare_RejectsAccountsForgeDidNotCreateForThisVertical(string? managedBy, string? vertical)
+    {
+        var tags = new List<(string, string)>();
+        if (managedBy is not null) tags.Add(("pervaxis:managed-by", managedBy));
+        if (vertical is not null) tags.Add(("pervaxis:vertical", vertical));
+        AccountIs("r-ab12", ParentType.ROOT, [.. tags]);
+
+        var act = () => Service().PrepareForBootstrapAsync(NewAccount, "demo1");
+
+        await act.Should().ThrowAsync<ValidationException>();
+        _organizations.Verify(o => o.MoveAccountAsync(It.IsAny<MoveAccountRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Prepare_RejectsAccountsInAnotherOu()
+    {
+        AccountIs("ou-ab12-zzzzzzzz", ParentType.ORGANIZATIONAL_UNIT, ForgeTags);
+
+        var act = () => Service().PrepareForBootstrapAsync(NewAccount, "demo1");
+
+        await act.Should().ThrowAsync<ValidationException>();
+        _organizations.Verify(o => o.MoveAccountAsync(It.IsAny<MoveAccountRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("12345", OuId)]
+    [InlineData(NewAccount, "")]
+    public async Task Prepare_RejectsBadIdOrMissingOu_WithoutCallingAws(string accountId, string ouId)
+    {
+        var act = () => Service(ouId: ouId).PrepareForBootstrapAsync(accountId, "demo1");
+
+        await act.Should().ThrowAsync<Exception>().Where(e => e is ValidationException || e is AwsAccountUnavailableException);
+        _sts.VerifyNoOtherCalls();
+    }
 
     private static CreateAwsAccountRequest Request(string slug = "demo1", string name = "dev") =>
         new() { VerticalSlug = slug, AccountName = name };

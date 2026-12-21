@@ -48,6 +48,18 @@ public interface IPressInfraRunService
     /// <summary>Reads a run started for this vertical. Returns null when the vertical or the run does not exist, or the run belongs to another vertical.</summary>
     /// <exception cref="PressInfraRunUnavailableException">GitHub is not configured or could not be read.</exception>
     Task<PressInfraRunResponse?> GetAsync(string verticalSlug, long runId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Starts the account-bootstrap workflow for an account Forge created (issue #395). The caller has already checked
+    /// that the account belongs to the vertical and is in the forge-verticals OU.
+    /// </summary>
+    /// <exception cref="PressInfraRunValidationException">An input is not valid.</exception>
+    /// <exception cref="PressInfraRunUnavailableException">GitHub is not configured or did not accept the run.</exception>
+    Task<PressInfraRunStartedResponse> StartBootstrapAsync(StartAccountBootstrapRequest request, string accountId, string startedBy, CancellationToken ct = default);
+
+    /// <summary>Reads an account-bootstrap run. Returns null when it does not exist or is not an account-bootstrap run.</summary>
+    /// <exception cref="PressInfraRunUnavailableException">GitHub is not configured or could not be read.</exception>
+    Task<PressInfraRunResponse?> GetBootstrapAsync(long runId, CancellationToken ct = default);
 }
 
 /// <summary>The request or the vertical's settings are not valid. <see cref="Errors"/> is keyed by field.</summary>
@@ -74,6 +86,8 @@ public sealed partial class PressInfraRunService(
     public const string ModePlan = "plan";
     public const string ModeDeploy = "deploy";
     public const string DeployConfirmation = "DEPLOY";
+    /// <summary>The mode reported for account-bootstrap runs.</summary>
+    public const string BootstrapMode = "bootstrap";
 
     /// <summary>The environment Press Infra provisions the BFF database in (pervaxis-forge-infra Database stack).</summary>
     public const string DatabaseEnvironment = "dev";
@@ -250,6 +264,129 @@ public sealed partial class PressInfraRunService(
         };
     }
 
+    public async Task<PressInfraRunStartedResponse> StartBootstrapAsync(
+        StartAccountBootstrapRequest request, string accountId, string startedBy, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var domain = (request.VerticalSlug ?? string.Empty).Trim();
+        var environment = (request.Environment ?? string.Empty).Trim().ToLowerInvariant();
+        var owner = (request.Owner ?? string.Empty).Trim();
+        var costCenter = (request.CostCenter ?? string.Empty).Trim();
+        var region = string.IsNullOrWhiteSpace(request.Region) ? "us-east-1" : request.Region.Trim();
+        accountId = (accountId ?? string.Empty).Trim();
+
+        var errors = new Dictionary<string, string[]>();
+        if (!AccountPattern().IsMatch(accountId))
+            errors["accountId"] = ["Account ID must be 12 digits."];
+        if (!DomainPattern().IsMatch(domain))
+            errors["verticalSlug"] = ["Vertical slug must be 3–30 lowercase letters, digits or single hyphens, starting with a letter."];
+        if (!PressInfraStatusService.Environments.Contains(environment))
+            errors["environment"] = [$"Environment must be one of {string.Join(", ", PressInfraStatusService.Environments)}."];
+        if (owner.Length > 254 || !EmailPattern().IsMatch(owner))
+            errors["owner"] = ["Owner must be an email address."];
+        if (!CostCenterPattern().IsMatch(costCenter))
+            errors["costCenter"] = ["Cost center must be 1–32 letters, digits, hyphens or underscores, starting with a letter or digit."];
+        if (!RegionPattern().IsMatch(region))
+            errors["region"] = ["Region must be an AWS region such as us-east-1."];
+        if (errors.Count > 0)
+            throw new PressInfraRunValidationException(errors);
+
+        var requestId = Guid.NewGuid().ToString();
+        var body = new
+        {
+            @ref = _options.Ref,
+            return_run_details = true,
+            inputs = new Dictionary<string, string>
+            {
+                ["account"] = accountId,
+                ["region"] = region,
+                ["domain"] = domain,
+                ["environment"] = environment,
+                ["owner"] = owner,
+                ["costCenter"] = costCenter,
+                ["requestId"] = requestId,
+            },
+        };
+
+        var client = await CreateClientAsync(ct);
+        DispatchResponse? dispatched;
+        try
+        {
+            using var response = await client.PostAsJsonAsync(
+                $"repos/{_options.Owner}/{_options.Repository}/actions/workflows/{_options.BootstrapWorkflowFile}/dispatches", body, Json, ct);
+            if (!response.IsSuccessStatusCode)
+                throw new PressInfraRunUnavailableException($"GitHub did not start the bootstrap run (HTTP {(int)response.StatusCode}). {await ErrorMessageAsync(response, ct)}");
+            dispatched = await response.Content.ReadFromJsonAsync<DispatchResponse>(Json, ct);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            throw new PressInfraRunUnavailableException("Could not reach GitHub to start the bootstrap run.", ex);
+        }
+
+        if (dispatched is null || dispatched.WorkflowRunId <= 0)
+            throw new PressInfraRunUnavailableException("GitHub started the bootstrap run but did not return its ID.");
+
+        // The owner email and account ID are not logged.
+        logger.LogInformation("Account bootstrap run {RunId} (request {RequestId}) started for {Domain}-{Environment} by {StartedBy}",
+            dispatched.WorkflowRunId, requestId, domain, environment, startedBy);
+
+        return new PressInfraRunStartedResponse
+        {
+            RunId = dispatched.WorkflowRunId,
+            RequestId = requestId,
+            Mode = BootstrapMode,
+            Environment = environment,
+            RunUrl = dispatched.HtmlUrl ?? $"https://github.com/{_options.Owner}/{_options.Repository}/actions/runs/{dispatched.WorkflowRunId}",
+        };
+    }
+
+    public async Task<PressInfraRunResponse?> GetBootstrapAsync(long runId, CancellationToken ct = default)
+    {
+        if (runId <= 0)
+            return null;
+
+        var client = await CreateClientAsync(ct);
+        WorkflowRun? run;
+        try
+        {
+            using var response = await client.GetAsync($"repos/{_options.Owner}/{_options.Repository}/actions/runs/{runId}", ct);
+            if (response.StatusCode == HttpStatusCode.NotFound)
+                return null;
+            if (!response.IsSuccessStatusCode)
+                throw new PressInfraRunUnavailableException($"Could not read the run from GitHub (HTTP {(int)response.StatusCode}).");
+            run = await response.Content.ReadFromJsonAsync<WorkflowRun>(Json, ct);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            throw new PressInfraRunUnavailableException("Could not reach GitHub to read the run.", ex);
+        }
+
+        // "Account bootstrap <domain>-<environment> [<requestId>]" (see account-bootstrap.yml).
+        if (run is null || run.Path is null
+            || !run.Path.EndsWith("/" + _options.BootstrapWorkflowFile, StringComparison.Ordinal)
+            || BootstrapRunNamePattern().Match(run.DisplayTitle ?? string.Empty) is not { Success: true } name)
+        {
+            return null;
+        }
+
+        var state = run.Status switch
+        {
+            "completed" => PressInfraRunState.Completed,
+            "in_progress" => PressInfraRunState.InProgress,
+            _ => PressInfraRunState.Queued,
+        };
+        return new PressInfraRunResponse
+        {
+            RunId = runId,
+            RequestId = name.Groups["requestId"].Value,
+            Mode = BootstrapMode,
+            Environment = name.Groups["environment"].Value,
+            State = state,
+            Conclusion = state == PressInfraRunState.Completed ? run.Conclusion : null,
+            RunUrl = run.HtmlUrl ?? $"https://github.com/{_options.Owner}/{_options.Repository}/actions/runs/{runId}",
+        };
+    }
+
     /// <summary>Downloads the run's artifact and reads <c>result.json</c>. Returns null when there is none.</summary>
     private async Task<PressInfraRunResult?> ReadResultAsync(HttpClient client, long runId, string requestId, CancellationToken ct)
     {
@@ -374,6 +511,9 @@ public sealed partial class PressInfraRunService(
 
     [GeneratedRegex(@"^Press Infra (?<mode>plan|deploy) (?<domain>[a-z0-9-]+)-(?<environment>dev|stage|prod) \[(?<requestId>[A-Za-z0-9-]{8,64})\]$")]
     private static partial Regex RunNamePattern();
+
+    [GeneratedRegex(@"^Account bootstrap (?<domain>[a-z0-9-]+)-(?<environment>dev|stage|prod) \[(?<requestId>[A-Za-z0-9-]{8,64})\]$")]
+    private static partial Regex BootstrapRunNamePattern();
 
     private sealed record DispatchResponse(
         [property: JsonPropertyName("workflow_run_id")] long WorkflowRunId,

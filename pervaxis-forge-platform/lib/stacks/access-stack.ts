@@ -1,4 +1,4 @@
-import { CfnOutput, Stack, type StackProps } from 'aws-cdk-lib';
+import { CfnOutput, Duration, Stack, type StackProps } from 'aws-cdk-lib';
 import { OidcProviderNative, PolicyStatement, Role, WebIdentityPrincipal } from 'aws-cdk-lib/aws-iam';
 import type { IFunction } from 'aws-cdk-lib/aws-lambda';
 import type { IBucket } from 'aws-cdk-lib/aws-s3';
@@ -6,7 +6,7 @@ import type { IDistribution } from 'aws-cdk-lib/aws-cloudfront';
 import type { ISecret } from 'aws-cdk-lib/aws-secretsmanager';
 import { NagSuppressions } from 'cdk-nag';
 import type { Construct } from 'constructs';
-import { PLATFORM } from '../config';
+import { ACCOUNT_BOOTSTRAP, PLATFORM } from '../config';
 
 export interface AccessStackProps extends StackProps {
   readonly apiFunction: IFunction;
@@ -67,6 +67,31 @@ export class AccessStack extends Stack {
     }));
 
     new CfnOutput(this, 'DeployRoleArn', { value: role.roleArn });
+
+    // Account bootstrap (issue #395): a separate GitHub environment and role, so the deploy workflows cannot use it.
+    const bootstrapRole = new Role(this, 'AccountBootstrapRole', {
+      roleName: ACCOUNT_BOOTSTRAP.roleName,
+      description: 'Assumed by the account-bootstrap workflow; can only assume the management-account bootstrapper role.',
+      maxSessionDuration: Duration.hours(1),
+      assumedBy: new WebIdentityPrincipal(provider.oidcProviderArn, {
+        StringEquals: {
+          'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
+          'token.actions.githubusercontent.com:sub': `repo:${owner}/${repository}:environment:${ACCOUNT_BOOTSTRAP.githubEnvironment}`,
+        },
+      }),
+    });
+    bootstrapRole.addToPolicy(new PolicyStatement({
+      actions: ['sts:AssumeRole'],
+      resources: [`arn:aws:iam::*:role/${ACCOUNT_BOOTSTRAP.managementRoleName}`],
+    }));
+    new CfnOutput(this, 'AccountBootstrapRoleArn', { value: bootstrapRole.roleArn });
+    NagSuppressions.addResourceSuppressions(bootstrapRole, [
+      {
+        id: 'AwsSolutions-IAM5',
+        reason: `The management account ID is not stored in this public repository; the role may assume only ${ACCOUNT_BOOTSTRAP.managementRoleName}, whose trust policy names this role.`,
+        appliesTo: [`Resource::arn:aws:iam::*:role/${ACCOUNT_BOOTSTRAP.managementRoleName}`],
+      },
+    ], true);
 
     NagSuppressions.addResourceSuppressions(role, [
       {

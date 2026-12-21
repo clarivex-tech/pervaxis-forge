@@ -26,6 +26,14 @@ public interface IAwsAccountService
     /// <exception cref="AwsAccountUnavailableException">Account creation is not set up or AWS cannot be reached.</exception>
     Task<AwsAccountRequestResponse> CreateAsync(CreateAwsAccountRequest request, CancellationToken ct = default);
 
+    /// <summary>
+    /// Makes sure the account is one Forge created for this vertical (its tags) and moves it from the root into the
+    /// forge-verticals OU, the only place the bootstrap workflow can reach (issue #395). Safe to repeat.
+    /// </summary>
+    /// <exception cref="ValidationException">The account ID is malformed, or the account is not Forge's for this vertical.</exception>
+    /// <exception cref="AwsAccountUnavailableException">Account creation is not set up or AWS cannot be reached.</exception>
+    Task PrepareForBootstrapAsync(string accountId, string verticalSlug, CancellationToken ct = default);
+
     /// <summary>Reads a creation request. Returns null when AWS does not know the request ID.</summary>
     /// <exception cref="ValidationException">The request ID is malformed.</exception>
     /// <exception cref="AwsAccountUnavailableException">Account creation is not set up or AWS cannot be reached.</exception>

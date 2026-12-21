@@ -60,6 +60,18 @@ export const ACCOUNT_CREATION_PARAMETERS = {
   roleArn: `/${PLATFORM.prefix}/account-creation/role-arn`,
   emailLocalPart: `/${PLATFORM.prefix}/account-creation/email-local-part`,
   emailDomain: `/${PLATFORM.prefix}/account-creation/email-domain`,
+  verticalsOuId: `/${PLATFORM.prefix}/account-creation/verticals-ou-id`,
+} as const;
+
+/**
+ * Setting up a new vertical account (issue #395). The account-bootstrap workflow signs in to `roleName` here, which may
+ * only assume `managementRoleName` in the management account; that role reaches accounts in the forge-verticals OU only
+ * (pervaxis-forge-infra/bootstrap/management-account-role.yaml).
+ */
+export const ACCOUNT_BOOTSTRAP = {
+  roleName: `${PLATFORM.prefix}-account-bootstrap`,
+  githubEnvironment: 'account-bootstrap',
+  managementRoleName: `${PLATFORM.prefix}-account-bootstrapper`,
 } as const;
 
 export const STACK_AREAS = ['data', 'ui', 'api', 'access'] as const;

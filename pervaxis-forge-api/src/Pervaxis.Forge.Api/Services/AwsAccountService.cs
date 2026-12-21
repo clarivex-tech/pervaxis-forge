@@ -134,6 +134,70 @@ public sealed partial class AwsAccountService(
         }
     }
 
+    public async Task PrepareForBootstrapAsync(string accountId, string verticalSlug, CancellationToken ct = default)
+    {
+        accountId = (accountId ?? string.Empty).Trim();
+        verticalSlug = (verticalSlug ?? string.Empty).Trim();
+        if (!AccountIdPattern().IsMatch(accountId))
+            throw new ValidationException([new ValidationFailure(nameof(accountId), "Account ID must be 12 digits.")]);
+        var ouId = creationOptions.Value.VerticalsOuId?.Trim() ?? string.Empty;
+        if (!OuIdPattern().IsMatch(ouId))
+            throw new AwsAccountUnavailableException("The forge-verticals OU is not configured.");
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(Timeout);
+        using var organizations = await CreateClientAsync(timeout.Token);
+        try
+        {
+            // Only accounts Forge created for this vertical: the OU grants admin to the bootstrap workflow.
+            var tags = new Dictionary<string, string>(StringComparer.Ordinal);
+            string? nextToken = null;
+            do
+            {
+                var page = await organizations.ListTagsForResourceAsync(
+                    new ListTagsForResourceRequest { ResourceId = accountId, NextToken = nextToken }, timeout.Token);
+                foreach (var tag in page.Tags ?? [])
+                    tags[tag.Key] = tag.Value;
+                nextToken = page.NextToken;
+            }
+            while (!string.IsNullOrEmpty(nextToken));
+            if (!tags.TryGetValue("pervaxis:managed-by", out var managedBy) || managedBy != "forge"
+                || !tags.TryGetValue("pervaxis:vertical", out var vertical) || vertical != verticalSlug)
+            {
+                throw new ValidationException([new ValidationFailure(nameof(accountId),
+                    "The account was not created by Forge for this vertical.")]);
+            }
+
+            var parents = await organizations.ListParentsAsync(new ListParentsRequest { ChildId = accountId }, timeout.Token);
+            var parent = parents.Parents?.FirstOrDefault()
+                ?? throw new AwsAccountUnavailableException("AWS did not return the account's parent.");
+            if (parent.Id == ouId)
+                return;
+            if (parent.Type != ParentType.ROOT)
+            {
+                throw new ValidationException([new ValidationFailure(nameof(accountId),
+                    "The account is in another organizational unit. Forge only moves accounts from the root.")]);
+            }
+
+            await organizations.MoveAccountAsync(new MoveAccountRequest
+            {
+                AccountId = accountId,
+                SourceParentId = parent.Id,
+                DestinationParentId = ouId,
+            }, timeout.Token);
+            logger.LogInformation("AWS account of vertical {Slug} moved into the forge-verticals OU", verticalSlug);
+        }
+        catch (AccountNotFoundException)
+        {
+            throw new ValidationException([new ValidationFailure(nameof(accountId), "The Organization has no account with that ID.")]);
+        }
+        catch (AmazonOrganizationsException ex)
+        {
+            logger.LogWarning("Preparing the AWS account of vertical {Slug} failed: {ErrorCode}", verticalSlug, ex.ErrorCode);
+            throw new AwsAccountUnavailableException($"AWS Organizations rejected the request ({ex.ErrorCode}).", ex);
+        }
+    }
+
     private async Task<IAmazonOrganizations> CreateClientAsync(CancellationToken ct)
     {
         var roleArn = creationOptions.Value.RoleArn?.Trim() ?? string.Empty;
@@ -210,6 +274,12 @@ public sealed partial class AwsAccountService(
 
     [GeneratedRegex("^[a-z][a-z0-9]*(-[a-z0-9]+)*$")]
     private static partial Regex SlugPattern();
+
+    [GeneratedRegex("^\\d{12}$")]
+    private static partial Regex AccountIdPattern();
+
+    [GeneratedRegex("^ou-[a-z0-9]{4,32}-[a-z0-9]{8,32}$")]
+    private static partial Regex OuIdPattern();
 
     [GeneratedRegex("^car-[a-z0-9]{8,32}$")]
     private static partial Regex RequestIdPattern();
