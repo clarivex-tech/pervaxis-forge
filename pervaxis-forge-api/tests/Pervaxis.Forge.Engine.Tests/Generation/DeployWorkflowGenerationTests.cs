@@ -102,7 +102,8 @@ public sealed class DeployWorkflowGenerationTests
         Assert.Contains("branches: [main]", workflow);
         Assert.Contains("DOMAIN: clarivolt", workflow);
         Assert.Contains("PROJECT: src/Pervaxis.Clarivolt.Intake/Pervaxis.Clarivolt.Intake.csproj", workflow);
-        Assert.Contains("HANDLER: Pervaxis.Clarivolt.Intake", workflow);
+        // Fixed so Press Infra can set the Lambda handler before the print exists (issue #382).
+        Assert.Contains("HANDLER: Pervaxis.Bff", workflow);
         Assert.Contains("dotnet test Pervaxis.Clarivolt.Intake.slnx", workflow);
         Assert.Contains("--runtime linux-arm64 --self-contained false", workflow);
         Assert.Contains("-bff-deploy", workflow);
@@ -214,6 +215,25 @@ public sealed class DeployWorkflowGenerationTests
         Assert.Contains("environment.chatPreview = true;", Spec("/chat/chat-launcher.component.spec.ts"));
         Assert.DoesNotContain("a[href=\"/admin/tenants\"]", Spec("/shell/app.component.spec.ts"));
         Assert.Contains("a[href=\"/admin/tenants\"]", Spec("/settings/settings-navigation.component.spec.ts"));
+    }
+
+    [Fact]
+    public async Task RestPrint_HasAStableLambdaEntryAndOwnsItsMigrations()
+    {
+        // Press Infra sets the handler (the assembly name) and turns on startup migrations (issue #382).
+        var files = await GenerateAsync(RestManifest());
+        var project = files["src/Pervaxis.Clarivolt.Intake/Pervaxis.Clarivolt.Intake.csproj"];
+        var host = files["src/Pervaxis.Clarivolt.Intake/Platform/Hosting/ForgeHost.cs"];
+
+        Assert.Contains("<AssemblyName>Pervaxis.Bff</AssemblyName>", project);
+        Assert.Contains("<RootNamespace>Pervaxis.Clarivolt.Intake</RootNamespace>", project);
+        Assert.Contains("ENTRYPOINT [\"dotnet\", \"Pervaxis.Bff.dll\"]", files["Dockerfile"]);
+        Assert.Contains("public bool MigrateOnStartup { get; init; }",
+            files["src/Pervaxis.Clarivolt.Intake/Platform/Models/Configuration/ForgeDatabaseOptions.cs"]);
+        Assert.Contains("GetRequiredService<IntakeServiceDbContext>().Database.MigrateAsync()", host);
+        // Migrations run after the host is built and before it serves requests.
+        Assert.True(host.IndexOf("Database.MigrateAsync()", StringComparison.Ordinal)
+            < host.IndexOf("await app.RunAsync();", StringComparison.Ordinal));
     }
 
     [Fact]
