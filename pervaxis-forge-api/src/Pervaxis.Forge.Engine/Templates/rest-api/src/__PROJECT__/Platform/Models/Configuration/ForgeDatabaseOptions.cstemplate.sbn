@@ -38,5 +38,12 @@ public sealed class ForgeDatabaseOptions
     /// Use it together with <c>SSL Mode=VerifyFull</c> in the connection string.
     /// </summary>
     public string? RootCertificate { get; init; }
+
+    /// <summary>
+    /// When true, the service applies its own EF Core migrations when it starts. Press Infra turns it on for the hosted
+    /// BFF; leave it off where another process owns the schema. EF Core takes a database lock, so instances starting
+    /// at the same time apply each migration once.
+    /// </summary>
+    public bool MigrateOnStartup { get; init; }
 }
 {{ end }}

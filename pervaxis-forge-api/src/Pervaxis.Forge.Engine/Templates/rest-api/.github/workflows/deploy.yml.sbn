@@ -24,8 +24,8 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
   DOMAIN: {{ model.manifest.vertical_slug }}
   PROJECT: src/{{ model.names.namespace }}/{{ model.names.project_file }}
-  # The Lambda handler of an ASP.NET Core app is its assembly name.
-  HANDLER: {{ model.names.namespace }}
+  # The Lambda handler of an ASP.NET Core app is its assembly name, fixed for every print; Press Infra sets it.
+  HANDLER: Pervaxis.Bff
 
 jobs:
   settings:
@@ -135,7 +135,7 @@ jobs:
           fi
 
           if [[ "$(jq -r '.Handler' <<< "$settings")" != "$HANDLER" ]]; then
-            echo "::error::Lambda handler must be $HANDLER. Ask the owner to configure it before deploying."
+            echo "::error::Lambda handler must be $HANDLER. Run the Press Infra deploy for this environment (it configures the BFF Lambda)."
             exit 1
           fi
           if ! jq -e '.Runtime == "dotnet10" and (.Architectures | index("arm64") != null)' <<< "$settings" > /dev/null; then

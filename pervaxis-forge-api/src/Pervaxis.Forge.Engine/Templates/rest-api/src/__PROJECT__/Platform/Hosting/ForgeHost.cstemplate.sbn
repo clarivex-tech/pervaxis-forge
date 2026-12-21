@@ -324,6 +324,15 @@ public static class ForgeHost
         builder.Services.AddHealthChecks();
 
         var app = builder.Build();
+{{- if model.manifest.database != null }}
+
+        // The service owns its schema: where enabled (the hosted BFF), apply pending migrations before serving.
+        if (app.Configuration.GetValue<bool>($"{ForgeDatabaseOptions.SectionName}:{nameof(ForgeDatabaseOptions.MigrateOnStartup)}"))
+        {
+            await using var migrationScope = app.Services.CreateAsyncScope();
+            await migrationScope.ServiceProvider.GetRequiredService<{{ model.names.dot_net_class_name }}DbContext>().Database.MigrateAsync();
+        }
+{{- end }}
 
 {{- if model.manifest.tenant_ready }}
         // Initialize default tenant if not already seeded

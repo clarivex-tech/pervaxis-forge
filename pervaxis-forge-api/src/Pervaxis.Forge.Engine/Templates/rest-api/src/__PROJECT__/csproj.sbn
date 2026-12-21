@@ -7,7 +7,8 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <LangVersion>latest</LangVersion>
     <RootNamespace>{{ model.names.namespace }}</RootNamespace>
-    <AssemblyName>{{ model.names.namespace }}</AssemblyName>
+    <!-- Fixed so the AWS Lambda handler (the assembly name) is known to Press Infra before the print exists. -->
+    <AssemblyName>Pervaxis.Bff</AssemblyName>
   </PropertyGroup>
 
   <ItemGroup>
