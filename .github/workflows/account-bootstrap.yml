@@ -129,6 +129,8 @@ jobs:
         with:
           role-to-assume: ${{ secrets.MANAGEMENT_BOOTSTRAP_ROLE_ARN }}
           role-chaining: true
+          # Neither the bootstrapper's trust policy nor OrganizationAccountAccessRole allows sts:TagSession.
+          role-skip-session-tagging: true
           role-session-name: account-bootstrap-${{ github.run_id }}
           aws-region: ${{ env.AB_REGION }}
           mask-aws-account-id: true
@@ -137,6 +139,7 @@ jobs:
         with:
           role-to-assume: ${{ env.AB_ACCESS_ROLE_ARN }}
           role-chaining: true
+          role-skip-session-tagging: true
           role-session-name: account-bootstrap-${{ github.run_id }}
           aws-region: ${{ env.AB_REGION }}
           mask-aws-account-id: true
