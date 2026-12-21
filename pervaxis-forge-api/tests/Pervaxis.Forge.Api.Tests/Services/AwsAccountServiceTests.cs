@@ -185,6 +185,51 @@ public class AwsAccountServiceTests
         _organizations.Verify(o => o.CreateAccountAsync(It.IsAny<CreateAccountRequest>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    private void ExistingAccount(string vertical)
+    {
+        _organizations.Setup(o => o.ListAccountsAsync(It.IsAny<ListAccountsRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ListAccountsResponse
+            {
+                Accounts = [new Account { Id = NewAccount, Name = "demo1-dev", Email = "mailbox+demo1-dev@example.com" }],
+            });
+        AccountIs("r-ab12", ParentType.ROOT, ("pervaxis:managed-by", "forge"), ("pervaxis:vertical", vertical));
+        _organizations.Setup(o => o.ListCreateAccountStatusAsync(
+                It.Is<ListCreateAccountStatusRequest>(r => r.States.Contains(CreateAccountState.SUCCEEDED)), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ListCreateAccountStatusResponse
+            {
+                CreateAccountStatuses =
+                [
+                    new CreateAccountStatus { Id = "car-other0000001", AccountId = "333333333333", State = CreateAccountState.SUCCEEDED },
+                    new CreateAccountStatus { Id = "car-earlier00001", AccountId = NewAccount, AccountName = "demo1-dev", State = CreateAccountState.SUCCEEDED },
+                ],
+            });
+    }
+
+    [Fact]
+    public async Task Create_ContinuesWithTheAccountForgeAlreadyCreatedForThisVertical()
+    {
+        ExistingAccount("demo1");
+
+        var result = await Service().CreateAsync(Request());
+
+        result.RequestId.Should().Be("car-earlier00001");
+        result.State.Should().Be("SUCCEEDED");
+        result.AccountId.Should().Be(NewAccount);
+        result.Email.Should().Be("mailbox+demo1-dev@example.com");
+        _organizations.Verify(o => o.CreateAccountAsync(It.IsAny<CreateAccountRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Create_StillRejectsTheName_WhenTheAccountBelongsToAnotherVertical()
+    {
+        ExistingAccount("other");
+
+        var act = () => Service().CreateAsync(Request());
+
+        await act.Should().ThrowAsync<AwsAccountConflictException>();
+        _organizations.Verify(o => o.CreateAccountAsync(It.IsAny<CreateAccountRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     [Fact]
     public async Task Create_RejectsNameBeingCreated()
     {
