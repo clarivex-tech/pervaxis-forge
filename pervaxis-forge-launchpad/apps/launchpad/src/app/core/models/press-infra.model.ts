@@ -47,7 +47,8 @@ export interface PressInfraStatus {
 }
 
 /** plan: preview the changes only. deploy: apply them. */
-export type PressInfraRunMode = 'plan' | 'deploy';
+/** bootstrap: the one-time setup of a new vertical account (issue #395). */
+export type PressInfraRunMode = 'plan' | 'deploy' | 'bootstrap';
 
 /** Body of POST /api/v1/verticals/{slug}/press-infra/runs. Account, region and domain come from the vertical. */
 export interface StartPressInfraRunRequest {

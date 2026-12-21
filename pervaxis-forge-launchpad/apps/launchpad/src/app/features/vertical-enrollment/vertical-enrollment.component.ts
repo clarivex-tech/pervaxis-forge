@@ -36,7 +36,10 @@ import {
 	SourceControlPlatform,
 } from '../../core/models/enrollment.model';
 import { VerticalIdentityStepComponent } from './steps/vertical-identity-step/vertical-identity-step.component';
-import { CloudProviderStepComponent } from './steps/cloud-provider-step/cloud-provider-step.component';
+import {
+	ACCOUNT_SETUP_STORAGE_KEY,
+	CloudProviderStepComponent,
+} from './steps/cloud-provider-step/cloud-provider-step.component';
 import { SourceControlStepComponent } from './steps/source-control-step/source-control-step.component';
 import { TechDefaultsStepComponent } from './steps/tech-defaults-step/tech-defaults-step.component';
 import { ReviewEnrollStepComponent } from './steps/review-enroll-step/review-enroll-step.component';
@@ -68,7 +71,7 @@ import { ReviewEnrollStepComponent } from './steps/review-enroll-step/review-enr
 				</mat-step>
 
 				<mat-step [stepControl]="cloudForm" label="Cloud Provider">
-					<forge-cloud-provider-step [formGroup]="cloudForm" />
+					<forge-cloud-provider-step [formGroup]="cloudForm" [identityForm]="identityForm" />
 				</mat-step>
 
 				<mat-step [stepControl]="sourceControlForm" label="Source Control">
@@ -359,6 +362,7 @@ export class VerticalEnrollmentComponent {
 			defaultDbEngine: '',
 		});
 		sessionStorage.removeItem(this.storageKey);
+		sessionStorage.removeItem(ACCOUNT_SETUP_STORAGE_KEY);
 	}
 
 	private maskSecret(value: string): string {
