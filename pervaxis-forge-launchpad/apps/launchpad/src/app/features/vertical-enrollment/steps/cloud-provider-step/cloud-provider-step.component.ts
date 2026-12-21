@@ -25,11 +25,11 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { MatStepperModule } from '@angular/material/stepper';
-import { Subscription, timer } from 'rxjs';
-import { filter, switchMap, take } from 'rxjs/operators';
+import { Subscription, of, throwError, timer } from 'rxjs';
+import { catchError, filter, switchMap, take } from 'rxjs/operators';
 import { AWS_ACCOUNT_API_SERVICE, IAwsAccountApiService } from '../../../../core/api/aws-account-api.service';
 import { ACCOUNT_NAME_PATTERN, FORGE_READ_ROLE_NAME } from '../../../../core/models/aws-account.model';
-import { PressInfraEnvironment } from '../../../../core/models/press-infra.model';
+import { PressInfraEnvironment, PressInfraRun } from '../../../../core/models/press-infra.model';
 
 /** Where the account setup stands. Kept in sessionStorage so a page refresh resumes it. */
 export interface AccountSetup {
@@ -51,6 +51,8 @@ const IDLE: AccountSetup = {
 
 const REQUEST_POLL_MS = 5000;
 const RUN_POLL_MS = 10000;
+const RUN_FIRST_POLL_MS = 3000;
+const RUN_NOT_FOUND_LIMIT = 6;
 
 /** The Forge read role in the new account; the bootstrap creates it. */
 export function forgeReadRoleArn(accountId: string): string {
@@ -370,10 +372,20 @@ export class CloudProviderStepComponent implements OnInit {
 
 	private pollRun(runId: number): void {
 		this.polling?.unsubscribe();
-		this.polling = timer(0, RUN_POLL_MS)
+		// GitHub can answer 404 for a few seconds after it creates a run, so a 404 only fails after several polls.
+		let notFound = 0;
+		this.polling = timer(RUN_FIRST_POLL_MS, RUN_POLL_MS)
 			.pipe(
-				switchMap(() => this.api.getBootstrapRun(runId)),
-				filter((run) => run.state === 'completed'),
+				switchMap(() =>
+					this.api.getBootstrapRun(runId).pipe(
+						catchError((error: unknown) =>
+							error instanceof HttpErrorResponse && error.status === 404 && ++notFound < RUN_NOT_FOUND_LIMIT
+								? of(null)
+								: throwError(() => error),
+						),
+					),
+				),
+				filter((run): run is PressInfraRun => run?.state === 'completed'),
 				take(1),
 				takeUntilDestroyed(this.destroyRef),
 			)
