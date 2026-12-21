@@ -187,6 +187,11 @@ builder.Services.Configure<ForgeOidcOptions>(builder.Configuration.GetSection(Fo
 builder.Services.Configure<ForgeTenantOptions>(builder.Configuration.GetSection(ForgeTenantOptions.SectionName));
 builder.Services.Configure<ForgeOutboxOptions>(builder.Configuration.GetSection(ForgeOutboxOptions.SectionName));
 builder.Services.Configure<ForgeAccountEmailOptions>(builder.Configuration.GetSection(ForgeAccountEmailOptions.SectionName));
+builder.Services.Configure<ForgeAccountCreationOptions>(builder.Configuration.GetSection(ForgeAccountCreationOptions.SectionName));
+// Organizations is a global service served from us-east-1.
+builder.Services.AddSingleton<OrganizationsClientFactory>(
+    _ => credentials => new Amazon.Organizations.AmazonOrganizationsClient(credentials, Amazon.RegionEndpoint.USEast1));
+builder.Services.AddScoped<IAwsAccountService, AwsAccountService>();
 builder.Services.AddSingleton<IForgeHashingService, ForgeHashingService>();
 builder.Services.AddSingleton<Func<string, IGitHubClient>>(
     _ => token => new GitHubClient(new ProductHeaderValue("pervaxis-forge"))
@@ -350,6 +355,7 @@ app.MapModuleEndpoints();
 app.MapGitHubEndpoints();
 app.MapAgentCredentialEndpoints();
 app.MapHumanApprovalEndpoints();
+app.MapAwsAccountEndpoints();
 
 app.Run();
 
