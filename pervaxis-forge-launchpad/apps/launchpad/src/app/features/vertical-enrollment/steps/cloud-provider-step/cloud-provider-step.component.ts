@@ -18,17 +18,16 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { AbstractControl, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatSelectModule } from '@angular/material/select';
 import { MatStepperModule } from '@angular/material/stepper';
 import { Subscription, of, throwError, timer } from 'rxjs';
 import { catchError, filter, switchMap, take } from 'rxjs/operators';
 import { AWS_ACCOUNT_API_SERVICE, IAwsAccountApiService } from '../../../../core/api/aws-account-api.service';
-import { ACCOUNT_NAME_PATTERN, FORGE_READ_ROLE_NAME } from '../../../../core/models/aws-account.model';
+import { ACCOUNT_NAME_PATTERN, FORGE_READ_ROLE_NAME, VERTICAL_REGION } from '../../../../core/models/aws-account.model';
 import { PressInfraEnvironment, PressInfraRun } from '../../../../core/models/press-infra.model';
 
 /** Where the account setup stands. Kept in sessionStorage so a page refresh resumes it. */
@@ -118,7 +117,6 @@ function restore(): AccountSetup {
 		ReactiveFormsModule,
 		MatFormFieldModule,
 		MatInputModule,
-		MatSelectModule,
 		MatButtonModule,
 		MatStepperModule,
 		MatProgressBarModule,
@@ -128,18 +126,11 @@ function restore(): AccountSetup {
 		<form [formGroup]="formGroup()" class="form-grid">
 			<mat-form-field appearance="outline">
 				<mat-label>Provider</mat-label>
-				<mat-select formControlName="provider">
-					<mat-option value="AWS">AWS</mat-option>
-					<mat-option value="Azure" disabled>Azure (coming soon)</mat-option>
-					<mat-option value="GCP" disabled>GCP (coming soon)</mat-option>
-				</mat-select>
+				<input matInput type="text" formControlName="provider" readonly />
 			</mat-form-field>
 			<mat-form-field appearance="outline">
 				<mat-label>Default Region</mat-label>
-				<input matInput type="text" formControlName="defaultRegion" [readonly]="locked()" />
-				@if (hasError('defaultRegion', 'required')) {
-					<mat-error>Default region is required.</mat-error>
-				}
+				<input matInput type="text" formControlName="defaultRegion" readonly />
 			</mat-form-field>
 
 			<mat-form-field appearance="outline">
@@ -278,6 +269,8 @@ export class CloudProviderStepComponent implements OnInit {
 	}
 
 	ngOnInit(): void {
+		// Fixed values; a draft saved before this change may still hold another region.
+		this.formGroup().patchValue({ provider: 'AWS', defaultRegion: VERTICAL_REGION });
 		const current = this.setup();
 		if (current.phase === 'creating' && current.requestId) {
 			this.pollRequest(current.requestId);
@@ -286,11 +279,6 @@ export class CloudProviderStepComponent implements OnInit {
 		} else if (current.phase === 'ready' && current.accountId) {
 			this.fillAccount(current.accountId);
 		}
-	}
-
-	hasError(name: string, errorCode: string): boolean {
-		const control: AbstractControl | null = this.formGroup().get(name);
-		return !!control && control.hasError(errorCode) && (control.touched || control.dirty);
 	}
 
 	createAccount(): void {
@@ -358,7 +346,7 @@ export class CloudProviderStepComponent implements OnInit {
 				environment: bootstrapEnvironment(this.setup().accountName),
 				owner: identity.ownerEmail.trim(),
 				costCenter: costCenterFor(identity.componentPrefix),
-				region: (this.formGroup().get('defaultRegion')?.value as string | undefined)?.trim() || 'us-east-1',
+				region: VERTICAL_REGION,
 			})
 			.pipe(takeUntilDestroyed(this.destroyRef))
 			.subscribe({

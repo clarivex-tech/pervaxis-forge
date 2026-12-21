@@ -51,5 +51,8 @@ export interface StartAccountBootstrapRequest {
 /** The pattern the API enforces for account names. */
 export const ACCOUNT_NAME_PATTERN = /^[a-z][a-z0-9]{2,19}$/;
 
+/** Every new vertical account is set up in this region (owner decision, issue #396). */
+export const VERTICAL_REGION = 'us-east-1';
+
 /** The role Forge reads a vertical account through; the account bootstrap creates it (PressInfra-Access stack). */
 export const FORGE_READ_ROLE_NAME = 'pervaxis-forge-read';

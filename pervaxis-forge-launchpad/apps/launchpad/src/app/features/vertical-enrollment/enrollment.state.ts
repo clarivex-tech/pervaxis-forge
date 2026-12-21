@@ -70,7 +70,7 @@ export const initialEnrollmentState: EnrollmentState = {
 		provider: 'AWS',
 		awsAccountId: '',
 		iamRoleArn: '',
-		defaultRegion: 'ap-south-1',
+		defaultRegion: 'us-east-1',
 	},
 	sourceControl: {
 		platform: 'GitHub',
