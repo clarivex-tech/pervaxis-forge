@@ -136,6 +136,8 @@ export interface GenerationRequest {
 	pressInfraEnvironment?: 'dev' | 'stage' | 'prod';
 	usePressInfraIdentity?: boolean;
 	deploymentEnvironment?: 'dev' | 'stage' | 'prod';
+	/** "Deploy from main?": merges to main deploy the print to AWS. Needs the deployment environment. */
+	deployFromMain?: boolean;
 }
 
 // ─── Infrastructure Config Interfaces (match API payload shapes) ─────────────

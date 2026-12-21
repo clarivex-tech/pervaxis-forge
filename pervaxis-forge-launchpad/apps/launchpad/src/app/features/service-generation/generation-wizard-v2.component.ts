@@ -71,6 +71,14 @@ export function selectedDeploymentEnvironment(
 	return push && status !== null && status.domain === verticalSlug && status.environment === environment;
 }
 
+/** The deployment settings part of the request; deploy-from-main only together with a deployment environment. */
+export function deploymentRequest(
+	push: boolean, verticalSlug: string, environment: PressInfraEnvironment, status: PressInfraStatus | null, deployFromMain: boolean,
+): Pick<GenerationRequest, 'deploymentEnvironment' | 'deployFromMain'> {
+	if (!selectedDeploymentEnvironment(push, verticalSlug, environment, status)) return {};
+	return { deploymentEnvironment: environment, ...(deployFromMain ? { deployFromMain: true } : {}) };
+}
+
 export function missingPressInfraIdentityParameter(status: PressInfraStatus): string | null {
 	const prefix = `/pervaxis/${status.domain}/${status.environment}/`;
 	for (const segment of ['cognito/user-pool-id', 'cognito/ui-client-id', 'cognito/domain', 'cognito/admin-group', 'tenancy/platform-tenant-id']) {
@@ -919,6 +927,11 @@ const PLATFORM_CAPABILITY_MODULES: ReadonlySet<string> = new Set(['Idempotency',
 											{{ gitHubSettings().visibility | titlecase }} · branches <code>{{ gitHubSettings().mainBranch }}</code> and
 											<code>{{ gitHubSettings().defaultBranch }}</code> · default branch <code>{{ gitHubSettings().defaultBranch }}</code>
 										</p>
+										@if (deploymentSettingsSelected()) {
+											<mat-checkbox [checked]="deployFromMain()" (change)="deployFromMain.set($event.checked)">
+												Deploy to AWS automatically when <code>{{ gitHubSettings().mainBranch }}</code> changes
+											</mat-checkbox>
+										}
 									</div>
 								}
 								<mat-checkbox formControlName="downloadZip">
@@ -2150,6 +2163,8 @@ export class GenerationWizardV2Component {
 	/** Press Infra environment checked in the Infrastructure step. */
 	readonly pressInfraEnvironment = signal<PressInfraEnvironment>('dev');
 	readonly usePressInfraIdentity = signal(false);
+	/** "Deploy from main?" confirmation; off until the operator opts in. */
+	readonly deployFromMain = signal(false);
 	/** Latest Press Infra check result, or null while checking or when the check failed. */
 	readonly pressInfraStatus = signal<PressInfraStatus | null>(null);
 
@@ -2158,6 +2173,12 @@ export class GenerationWizardV2Component {
 		this.syncPressInfraIdentityControls();
 		// The print's values may change, so an earlier validation no longer applies.
 		this.validationPreview.set(null);
+	}
+
+	/** Forge writes the repository's deployment settings (and can confirm deploy-from-main) only in this case. */
+	deploymentSettingsSelected(): boolean {
+		return selectedDeploymentEnvironment(this.form.controls.pushToGitHub.value, this.form.controls.verticalSlug.value,
+			this.pressInfraEnvironment(), this.pressInfraStatus());
 	}
 
 	setUsePressInfraIdentity(enabled: boolean): void {
@@ -2891,8 +2912,7 @@ export class GenerationWizardV2Component {
 			// Forge reads the values itself from the vertical's account; the wizard only names the environment.
 			...(this.usesPressInfra() || identityStatus ? { pressInfraEnvironment: this.pressInfraEnvironment() } : {}),
 			...(identityStatus ? { usePressInfraIdentity: true } : {}),
-			...(selectedDeploymentEnvironment(value.pushToGitHub, verticalSlug, this.pressInfraEnvironment(), this.pressInfraStatus())
-				? { deploymentEnvironment: this.pressInfraEnvironment() } : {}),
+			...deploymentRequest(value.pushToGitHub, verticalSlug, this.pressInfraEnvironment(), this.pressInfraStatus(), this.deployFromMain()),
 		};
 	}
 

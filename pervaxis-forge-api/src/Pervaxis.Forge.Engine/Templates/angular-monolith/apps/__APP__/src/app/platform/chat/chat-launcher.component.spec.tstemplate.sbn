@@ -3,12 +3,18 @@ import { TestBed } from '@angular/core/testing';
 
 import { ChatApiService } from './chat-api.service';
 import { ChatLauncherComponent } from './chat-launcher.component';
+import { environment } from '../../../environments/environment';
 
 describe('Pervaxis chat launcher preview', () => {
   const getConfig = jasmine.createSpy('getConfig');
+  const preview = environment.chatPreview;
+
+  // These tests cover the development preview launcher; prints with sign-in turn the preview off.
+  afterEach(() => { environment.chatPreview = preview; });
 
   beforeEach(async () => {
     getConfig.calls.reset();
+    environment.chatPreview = true;
     await TestBed.configureTestingModule({
       imports: [ChatLauncherComponent],
       providers: [{ provide: ChatApiService, useValue: { getConfig } }],

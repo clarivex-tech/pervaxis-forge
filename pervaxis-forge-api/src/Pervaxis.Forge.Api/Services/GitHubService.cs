@@ -142,7 +142,7 @@ public sealed class GitHubService : IGitHubService
 
             var remoteUri = cloneUrl.EndsWith(".git") ? cloneUrl : $"{cloneUrl}.git";
             var remote = repo.Network.Remotes.Add("origin", remoteUri);
-            var refSpecs = branches.Select(b => $"refs/heads/{b}:refs/heads/{b}").ToArray();
+            var refSpecs = PushRefSpecs(branches);
 
             var options = new PushOptions
             {
@@ -156,14 +156,23 @@ public sealed class GitHubService : IGitHubService
 
             // LibGit2Sharp push is synchronous — run on the thread pool and enforce a hard timeout
             // so a stalled push does not block the Lambda until its function timeout.
-            await Task.Run(() => repo.Network.Push(remote, refSpecs, options), ct)
-                .WaitAsync(PushTimeout, ct);
+            // One branch per push, in the given order (main first). GitHub never runs push-triggered workflows in a
+            // repository whose first push creates several branches that already contain workflow files (issue #385).
+            await Task.Run(() =>
+            {
+                foreach (var refSpec in refSpecs)
+                    repo.Network.Push(remote, refSpec, options);
+            }, ct).WaitAsync(PushTimeout, ct);
         }
         finally
         {
             TryDeleteDirectory(tempDir);
         }
     }
+
+    /// <summary>The refspec of each branch, in push order. Each one is pushed on its own (issue #385).</summary>
+    public static IReadOnlyList<string> PushRefSpecs(IReadOnlyList<string> branches) =>
+        branches.Select(b => $"refs/heads/{b}:refs/heads/{b}").ToArray();
 
     /// <summary>Git marks its object files read-only, which blocks deletion on Windows. Cleanup never fails a push.</summary>
     private static void TryDeleteDirectory(string path)

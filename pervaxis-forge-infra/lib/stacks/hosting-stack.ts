@@ -12,12 +12,14 @@ import { OpenIdConnectProvider, PolicyStatement, Role, ServicePrincipal, WebIden
 import { Architecture, Code, Function, FunctionUrlAuthType, HttpMethod, Runtime } from 'aws-cdk-lib/aws-lambda';
 import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
 import { BlockPublicAccess, Bucket, BucketEncryption, type IBucket } from 'aws-cdk-lib/aws-s3';
+import type { ITable } from 'aws-cdk-lib/aws-dynamodb';
 import { NagSuppressions } from 'cdk-nag';
 import type { Construct } from 'constructs';
 import type { OnboardingInputs } from '../config/inputs';
 import { parameterPath, resourceName } from '../config/naming';
 import { ENVIRONMENT_SETTINGS, HOSTING } from '../config/settings';
 import { PublishedParameter } from '../constructs/published-parameter';
+import type { DatabaseConnection } from './database-stack';
 
 /** The folder with the placeholder function code, replaced by the print's pipeline (issue #292). Runs from dist/. */
 export const BFF_PLACEHOLDER_DIR = path.join(__dirname, '..', '..', '..', 'assets', 'bff-placeholder');
@@ -30,8 +32,49 @@ export function printRepositories(inputs: Pick<OnboardingInputs, 'domain'>): { b
   };
 }
 
+/**
+ * The OIDC subjects a print repository's deploy job may present. GitHub gives repositories created after its
+ * change the immutable form `repo:<org>@<org-id>/<repo>@<repo-id>`, older ones `repo:<org>/<repo>`. The organization ID
+ * is pinned; the repository ID is only known after Forge creates the repository, so it is a wildcard.
+ */
+export function trustedSubjects(repository: string, environment: string): string[] {
+  const name = repository.slice(repository.indexOf('/') + 1);
+  return [
+    `repo:${repository}:environment:${environment}`,
+    `repo:${HOSTING.githubOrganization}@${HOSTING.githubOrganizationId}/${name}@*:environment:${environment}`,
+  ];
+}
+
+/**
+ * The BFF's settings (issue #372). Production mode, CORS for the hosted UI, and, with a database, the connection
+ * (no password: the BFF reads it from the RDS-managed secret) and startup migrations, which the BFF owns.
+ * API-key sign-in and telemetry export are off: the hosted BFF signs users in with Cognito and has no collector.
+ */
+export function bffEnvironment(uiUrl: string, props: Pick<HostingStackProps, 'usageTable' | 'database'>): Record<string, string> {
+  const environment: Record<string, string> = {
+    ASPNETCORE_ENVIRONMENT: 'Production',
+    Forge__Cors__AllowedOrigins__0: uiUrl,
+    Forge__Secrets__UseSecretsManager: 'false',
+    OpenTelemetry__Enabled: 'false',
+  };
+  if (props.usageTable) {
+    environment['Usage__TableName'] = props.usageTable.tableName;
+  }
+  if (props.database) {
+    const { endpoint, port, name, secretArn } = props.database;
+    environment['ConnectionStrings__Default'] = `Host=${endpoint};Port=${port};Database=${name};SSL Mode=Require`;
+    environment['Forge__Database__SecretId'] = secretArn;
+    environment['Forge__Database__MigrateOnStartup'] = 'true';
+  }
+  return environment;
+}
+
 export interface HostingStackProps extends StackProps {
   readonly inputs: OnboardingInputs;
+  /** The chat usage table the BFF meters tenant usage in (Chat stack). */
+  readonly usageTable?: ITable;
+  /** The dev database the BFF connects to (Database stack), when it is deployed. */
+  readonly database?: DatabaseConnection;
 }
 
 /**
@@ -88,7 +131,8 @@ export class HostingStack extends Stack {
     });
     this.uiUrl = `https://${this.distribution.distributionDomainName}`;
 
-    // BFF: no VPC and no network setup. The pipeline uploads the real code and handler; until then it is a placeholder.
+    // BFF: no VPC and no network setup. Press Infra owns its runtime configuration (handler, settings, access); the
+    // print's pipeline uploads only the code (issue #372). Until the first deploy the code is a placeholder.
     const bffName = resourceName(inputs, 'bff');
     const bffLogs = new LogGroup(this, 'BffLogs', {
       logGroupName: `/aws/lambda/${bffName}`,
@@ -97,15 +141,23 @@ export class HostingStack extends Stack {
     });
     const bffRole = new Role(this, 'BffRole', {
       assumedBy: new ServicePrincipal('lambda.amazonaws.com'),
-      description: 'The BFF function: writes its own logs. Add access to data when the print needs it.',
+      description: 'The BFF function: its own logs, the usage table and the database credential.',
     });
     bffLogs.grantWrite(bffRole);
+    props.usageTable?.grantReadWriteData(bffRole);
+    if (props.database) {
+      bffRole.addToPolicy(new PolicyStatement({
+        actions: ['secretsmanager:GetSecretValue', 'secretsmanager:DescribeSecret'],
+        resources: [props.database.secretArn],
+      }));
+    }
     this.bffFunction = new Function(this, 'Bff', {
       functionName: bffName,
-      description: 'The vertical BFF. Code and handler come from its GitHub Actions pipeline.',
+      description: 'The vertical BFF. Press Infra sets its runtime configuration; its pipeline uploads the code.',
       runtime: Runtime.DOTNET_10,
       architecture: Architecture.ARM_64,
-      handler: HOSTING.bffPlaceholderHandler,
+      handler: HOSTING.bffHandler,
+      environment: bffEnvironment(this.uiUrl, props),
       code: Code.fromAsset(BFF_PLACEHOLDER_DIR),
       memorySize: HOSTING.bffMemoryMb,
       timeout: Duration.seconds(HOSTING.bffTimeoutSeconds),
@@ -137,10 +189,8 @@ export class HostingStack extends Stack {
         description,
         maxSessionDuration: Duration.hours(1),
         assumedBy: new WebIdentityPrincipal(provider.openIdConnectProviderArn, {
-          StringEquals: {
-            'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
-            'token.actions.githubusercontent.com:sub': `repo:${repository}:environment:${inputs.environment}`,
-          },
+          StringEquals: { 'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com' },
+          StringLike: { 'token.actions.githubusercontent.com:sub': trustedSubjects(repository, inputs.environment) },
         }),
       });
 
@@ -206,7 +256,7 @@ export class HostingStack extends Stack {
       { id: 'AwsSolutions-IAM5', reason: 'The pipeline reads the values published for its own domain and environment (/pervaxis/<domain>/<env>/*), read-only.' },
     ], true);
     NagSuppressions.addResourceSuppressions(bffRole, [
-      { id: 'AwsSolutions-IAM5', reason: "Log stream names are not known in advance; access is limited to the function's own log group." },
+      { id: 'AwsSolutions-IAM5', reason: "Log stream names are not known in advance (access is limited to the function's own log group); the usage table grant covers its own indexes only." },
     ], true);
     NagSuppressions.addResourceSuppressions(this.uiDeployRole, [
       { id: 'AwsSolutions-IAM5', reason: 'The pipeline must write any file in the one UI bucket and read the values published for its own domain and environment; the bucket and distribution are named exactly.' },

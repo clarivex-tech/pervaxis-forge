@@ -102,7 +102,8 @@ public sealed class DeployWorkflowGenerationTests
         Assert.Contains("branches: [main]", workflow);
         Assert.Contains("DOMAIN: clarivolt", workflow);
         Assert.Contains("PROJECT: src/Pervaxis.Clarivolt.Intake/Pervaxis.Clarivolt.Intake.csproj", workflow);
-        Assert.Contains("HANDLER: Pervaxis.Clarivolt.Intake", workflow);
+        // Fixed so Press Infra can set the Lambda handler before the print exists (issue #382).
+        Assert.Contains("HANDLER: Pervaxis.Bff", workflow);
         Assert.Contains("dotnet test Pervaxis.Clarivolt.Intake.slnx", workflow);
         Assert.Contains("--runtime linux-arm64 --self-contained false", workflow);
         Assert.Contains("-bff-deploy", workflow);
@@ -155,6 +156,95 @@ public sealed class DeployWorkflowGenerationTests
             Assert.DoesNotContain("Pervaxis.Forge.slnx", content);
             Assert.True(content.Length > 0, path);
         }
+    }
+
+    [Fact]
+    public async Task RestPrint_HostTestNeedsNoAwsCredentials()
+    {
+        // A CI runner has no AWS credentials; the real-host test must not create real AWS clients (issue #376).
+        var files = await GenerateAsync(RestManifest());
+        var test = files["tests/Pervaxis.Clarivolt.Intake.Tests/Platform/HostEntryPointTests.cs"];
+
+        Assert.Contains("services.RemoveAll<Amazon.DynamoDBv2.IAmazonDynamoDB>();", test);
+        Assert.Contains("typeof(Pervaxis.Clarivolt.Intake.Platform.Infrastructure.Usage.UsageHoldReclaimerService)", test);
+        Assert.Contains("services.Remove(reclaimer);", test);
+    }
+
+    [Fact]
+    public async Task UiPrint_WorkflowsInstallWithoutALockFile()
+    {
+        // Generated prints have no package-lock.json, and setup-node's npm cache fails without one (issue #376).
+        var files = await GenerateAsync(UiManifest());
+
+        foreach (var path in new[] { Workflow, ".github/workflows/ci.yml" })
+        {
+            Assert.DoesNotContain("cache: 'npm'", files[path]);
+            Assert.Contains("if [ -f package-lock.json ]; then npm ci; else npm install; fi", files[path]);
+        }
+    }
+
+    [Fact]
+    public async Task UiPrint_ChatComponentsFollowTheLintRules()
+    {
+        // A fresh print failed its own lint step, so it could not deploy (issue #378).
+        var files = await GenerateAsync(UiManifest());
+        var panel = files.Single(file => file.Key.EndsWith("/platform/chat/chat-panel.component.ts", StringComparison.Ordinal)).Value;
+        var launcher = files.Single(file => file.Key.EndsWith("/platform/chat/chat-launcher.component.ts", StringComparison.Ordinal)).Value;
+
+        foreach (var component in new[] { panel, launcher })
+        {
+            Assert.Contains("private readonly chatApi = inject(ChatApiService);", component);
+            Assert.DoesNotContain("constructor(private readonly chatApi", component);
+        }
+        Assert.Contains("@Output() readonly closed = new EventEmitter<void>();", panel);
+        Assert.DoesNotContain("@Output() readonly close ", panel);
+        Assert.Contains("interface PageContext {", panel);
+        Assert.Contains("(closed)=\"close()\"", launcher);
+    }
+
+    [Fact]
+    public async Task UiPrint_SpecsProvideWhatThePagesNeed()
+    {
+        // A fresh print failed 12 of its own unit tests (issue #378).
+        var files = await GenerateAsync(UiManifest());
+        string Spec(string suffix) => files.Single(file => file.Key.EndsWith(suffix, StringComparison.Ordinal)).Value;
+
+        Assert.Contains("providers: [provideRouter([]), { provide: AdministrationService", Spec("/administration/administration.component.spec.ts"));
+        Assert.Contains("imports: [SettingsComponent], providers: [provideRouter([]),", Spec("/settings/settings.component.spec.ts"));
+        Assert.Contains("section: 'appearance'", Spec("/settings/settings.component.spec.ts"));
+        Assert.Contains("environment.chatPreview = true;", Spec("/chat/chat-launcher.component.spec.ts"));
+        Assert.DoesNotContain("a[href=\"/admin/tenants\"]", Spec("/shell/app.component.spec.ts"));
+        Assert.Contains("a[href=\"/admin/tenants\"]", Spec("/settings/settings-navigation.component.spec.ts"));
+    }
+
+    [Fact]
+    public async Task RestPrint_HasAStableLambdaEntryAndOwnsItsMigrations()
+    {
+        // Press Infra sets the handler (the assembly name) and turns on startup migrations (issue #382).
+        var files = await GenerateAsync(RestManifest());
+        var project = files["src/Pervaxis.Clarivolt.Intake/Pervaxis.Clarivolt.Intake.csproj"];
+        var host = files["src/Pervaxis.Clarivolt.Intake/Platform/Hosting/ForgeHost.cs"];
+
+        Assert.Contains("<AssemblyName>Pervaxis.Bff</AssemblyName>", project);
+        Assert.Contains("<RootNamespace>Pervaxis.Clarivolt.Intake</RootNamespace>", project);
+        Assert.Contains("ENTRYPOINT [\"dotnet\", \"Pervaxis.Bff.dll\"]", files["Dockerfile"]);
+        Assert.Contains("public bool MigrateOnStartup { get; init; }",
+            files["src/Pervaxis.Clarivolt.Intake/Platform/Models/Configuration/ForgeDatabaseOptions.cs"]);
+        Assert.Contains("GetRequiredService<IntakeServiceDbContext>().Database.MigrateAsync()", host);
+        // Migrations run after the host is built and before it serves requests.
+        Assert.True(host.IndexOf("Database.MigrateAsync()", StringComparison.Ordinal)
+            < host.IndexOf("await app.RunAsync();", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task RestPrint_ArchitectureTestToleratesCodeCoverage()
+    {
+        // build-test.yml collects coverage, which injects Coverlet types into the service assembly (issue #389).
+        var files = await GenerateAsync(RestManifest());
+
+        Assert.Contains("--collect:\"XPlat Code Coverage\"", files[".github/workflows/build-test.yml"]);
+        Assert.Contains("!ns.StartsWith(\"Coverlet.\", StringComparison.Ordinal)",
+            files["tests/Pervaxis.Clarivolt.Intake.Tests/Platform/SliceArchitectureTests.cs"]);
     }
 
     [Fact]

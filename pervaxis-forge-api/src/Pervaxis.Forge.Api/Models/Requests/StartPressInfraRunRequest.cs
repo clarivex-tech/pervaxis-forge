@@ -37,4 +37,10 @@ public sealed record StartPressInfraRunRequest
 
     /// <summary>Deploy only: <c>DEPLOY</c>, or <c>REPLACE &lt;domain&gt;-&lt;environment&gt;</c> when the preview reported data at risk.</summary>
     public string? Confirmation { get; init; }
+
+    /// <summary>
+    /// Include the PostgreSQL database the hosted BFF uses (issue #372). Defaults to on in <c>dev</c>, the only
+    /// environment Press Infra provisions a database for today.
+    /// </summary>
+    public bool? IncludeDatabase { get; init; }
 }

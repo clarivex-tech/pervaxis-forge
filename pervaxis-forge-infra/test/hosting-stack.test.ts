@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Match, type Template } from 'aws-cdk-lib/assertions';
+import { App } from 'aws-cdk-lib';
+import { Annotations, Match, Template } from 'aws-cdk-lib/assertions';
 import { parameterPath } from '../lib/config/naming';
-import { printRepositories } from '../lib/stacks/hosting-stack';
-import { build, ENVIRONMENTS } from './support';
+import { buildPressInfra } from '../lib/press-infra';
+import { printRepositories, trustedSubjects } from '../lib/stacks/hosting-stack';
+import { build, ENVIRONMENTS, sampleInputs } from './support';
 
 const hosting = (environment: 'dev' | 'stage' | 'prod' = 'dev') => {
   const built = build(environment);
@@ -11,6 +13,10 @@ const hosting = (environment: 'dev' | 'stage' | 'prod' = 'dev') => {
   assert.ok(found, 'hosting stack');
   return { template: found.template, inputs: built.inputs };
 };
+
+/** IAM StringLike: `*` matches any characters, everything else must match exactly. */
+const likeMatches = (pattern: string, value: string) =>
+  new RegExp('^' + pattern.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$').test(value);
 
 const roleByName = (template: Template, roleName: string) => {
   const roles = Object.values(template.findResources('AWS::IAM::Role')) as Array<{
@@ -92,14 +98,27 @@ test('deploy roles: each trusts one repository and the GitHub environment named 
     ] as const) {
       const [statement] = roleByName(template, name).Properties.AssumeRolePolicyDocument.Statement;
       assert.equal(statement!['Action'], 'sts:AssumeRoleWithWebIdentity');
+      const repoName = repository.split('/')[1];
+      // Both GitHub subject forms (issue #380): the old name-only one and the immutable one with the org ID pinned.
       assert.deepEqual(statement!['Condition'], {
-        StringEquals: {
-          'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
-          'token.actions.githubusercontent.com:sub': `repo:${repository}:environment:${environment}`,
+        StringEquals: { 'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com' },
+        StringLike: {
+          'token.actions.githubusercontent.com:sub': [
+            `repo:${repository}:environment:${environment}`,
+            `repo:clarivex-studio@369545393/${repoName}@*:environment:${environment}`,
+          ],
         },
       });
     }
   }
+  // The wildcard covers only the repository ID: another repository name, organization or environment does not match.
+  const [bffLegacy, bffImmutable] = trustedSubjects('clarivex-studio/loanlytic-bff', 'dev');
+  assert.equal(bffLegacy, 'repo:clarivex-studio/loanlytic-bff:environment:dev');
+  assert.ok(likeMatches(bffImmutable!, 'repo:clarivex-studio@369545393/loanlytic-bff@1503945316:environment:dev'));
+  assert.ok(!likeMatches(bffImmutable!, 'repo:clarivex-studio@369545393/loanlytic-ui@1503945316:environment:dev'));
+  assert.ok(!likeMatches(bffImmutable!, 'repo:clarivex-studio@999/loanlytic-bff@1503945316:environment:dev'));
+  assert.ok(!likeMatches(bffImmutable!, 'repo:clarivex-studio@369545393/loanlytic-bff@1503945316:environment:prod'));
+  assert.ok(!likeMatches(bffImmutable!, 'repo:clarivex-studio@369545393/loanlytic-bff@1:environment:dev:x'));
   assert.deepEqual(printRepositories({ domain: 'loanlytic' }), {
     bff: 'clarivex-studio/loanlytic-bff',
     ui: 'clarivex-studio/loanlytic-ui',
@@ -180,4 +199,46 @@ test('deploy roles read SSM only under their own domain and environment', () => 
     assert.ok(resource.includes(`:parameter${parameterPath(inputs, '*')}`), `${prefix} reads only ${parameterPath(inputs, '*')}`);
     assert.ok(!JSON.stringify(ssm[0]!.Action).includes('Put'), `${prefix} cannot write SSM`);
   }
+});
+
+test('BFF Lambda: Press Infra owns the handler and settings; no database settings without a database', () => {
+  const { template } = hosting();
+  const fn = Object.values(template.findResources('AWS::Lambda::Function')).find(
+    (resource) => resource['Properties']['FunctionName'] === 'loanlytic-dev-bff',
+  );
+  assert.ok(fn, 'BFF function');
+  assert.equal(fn['Properties']['Handler'], 'Pervaxis.Bff');
+  const variables = fn['Properties']['Environment']['Variables'] as Record<string, unknown>;
+  assert.equal(variables['ASPNETCORE_ENVIRONMENT'], 'Production');
+  assert.equal(variables['Forge__Secrets__UseSecretsManager'], 'false');
+  assert.equal(variables['OpenTelemetry__Enabled'], 'false');
+  assert.ok(JSON.stringify(variables['Forge__Cors__AllowedOrigins__0']).includes('UiDistribution'), 'CORS is the hosted UI');
+  assert.ok(variables['Usage__TableName'], 'usage table name');
+  for (const key of ['ConnectionStrings__Default', 'Forge__Database__SecretId', 'Forge__Database__MigrateOnStartup']) {
+    assert.equal(variables[key], undefined, `${key} only with a database`);
+  }
+});
+
+test('BFF Lambda with the dev database: connection without a password, its secret, startup migrations', () => {
+  const stacks = buildPressInfra(new App(), sampleInputs('dev'), undefined, { allowedSourceCidrs: [], publicAccess: true });
+  const template = Template.fromStack(stacks.hosting);
+  const fn = Object.values(template.findResources('AWS::Lambda::Function')).find(
+    (resource) => resource['Properties']['FunctionName'] === 'loanlytic-dev-bff',
+  );
+  assert.ok(fn, 'BFF function');
+  const variables = fn['Properties']['Environment']['Variables'] as Record<string, unknown>;
+  const connection = JSON.stringify(variables['ConnectionStrings__Default']);
+  assert.ok(connection.includes('SSL Mode=Require'), 'TLS');
+  assert.ok(!/password/i.test(connection), 'no password in the connection string');
+  assert.ok(JSON.stringify(variables['Forge__Database__SecretId']).includes('MasterUserSecret'), 'the RDS-managed secret');
+  assert.equal(variables['Forge__Database__MigrateOnStartup'], 'true');
+
+  const policies = JSON.stringify(template.findResources('AWS::IAM::Policy'));
+  assert.ok(policies.includes('secretsmanager:GetSecretValue'), 'reads the database secret');
+  assert.ok(policies.includes('dynamodb:PutItem'), 'writes the usage table');
+  const findings = [
+    ...Annotations.fromStack(stacks.hosting).findError('*', Match.stringLikeRegexp('AwsSolutions-.*')),
+    ...Annotations.fromStack(stacks.hosting).findWarning('*', Match.stringLikeRegexp('AwsSolutions-.*')),
+  ];
+  assert.deepEqual(findings, []);
 });

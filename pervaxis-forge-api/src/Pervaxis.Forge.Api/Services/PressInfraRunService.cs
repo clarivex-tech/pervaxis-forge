@@ -75,6 +75,9 @@ public sealed partial class PressInfraRunService(
     public const string ModeDeploy = "deploy";
     public const string DeployConfirmation = "DEPLOY";
 
+    /// <summary>The environment Press Infra provisions the BFF database in (pervaxis-forge-infra Database stack).</summary>
+    public const string DatabaseEnvironment = "dev";
+
     private const string ApiVersion = "2022-11-28";
     private const long MaxArtifactBytes = 1024 * 1024;
     private static readonly TimeSpan TokenCacheDuration = TimeSpan.FromMinutes(5);
@@ -129,6 +132,10 @@ public sealed partial class PressInfraRunService(
         }
         if (mode == ModePlan)
             confirmation = string.Empty;
+        // The hosted BFF needs its database; Press Infra provisions one in dev only.
+        var includeDatabase = request.IncludeDatabase ?? environment == DatabaseEnvironment;
+        if (includeDatabase && environment != DatabaseEnvironment)
+            errors["includeDatabase"] = [$"The database is currently available only in {DatabaseEnvironment}."];
         if (errors.Count > 0)
             throw new PressInfraRunValidationException(errors);
 
@@ -149,6 +156,7 @@ public sealed partial class PressInfraRunService(
                 ["localPort"] = localPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ["confirmation"] = confirmation,
                 ["requestId"] = requestId,
+                ["database"] = includeDatabase ? "true" : "false",
             },
         };
 

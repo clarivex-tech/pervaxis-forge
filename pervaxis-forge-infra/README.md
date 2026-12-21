@@ -34,7 +34,7 @@ The Foundation stack is off by default, including in the wizard's Press Infra ru
 configured CDK app, pass `-c foundation=true`; optionally set `-c monthlyBudget=<positive USD amount>` (default 50,
 at most two decimal places). The existing owner input receives the budget alerts.
 
-The Database stack is also off by default and is permitted only for `dev`: opt in with `-c database=true`.
+The Database stack is also off by default and is permitted only for `dev`: opt in with `-c database=true`. The wizard's Press Infra run includes it in `dev` by default (workflow input `database`): it finds the account's default VPC and two public subnets through the read-only CDK lookup role and passes them as the `VpcId`, `PublicSubnetA` and `PublicSubnetB` parameters, and sets `-c databasePublicAccess=true`. That opens the database port to any IPv4 address (TLS required, password in Secrets Manager), because the hosted BFF is a Lambda outside any VPC with no fixed address; the Forge platform database makes the same choice. Press Infra also configures the BFF Lambda (handler `Pervaxis.Bff`, Production settings, the connection without a password, the secret, startup migrations and the CORS origin); the print's pipeline uploads only the code (issue #372).
 It requires CloudFormation parameters `VpcId`, `PublicSubnetA`, and `PublicSubnetB` for an existing VPC and two
 public subnets in different Availability Zones. `InstanceClass` defaults to `db.t4g.micro`. The synthesis context
 `databaseCidrs` defaults to empty; it accepts up to five comma-separated IPv4 CIDRs with prefix lengths 1–32. It rejects

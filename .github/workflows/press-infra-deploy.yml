@@ -49,6 +49,11 @@ on:
         type: string
         default: '4201'
         required: true
+      database:
+        description: Include the dev PostgreSQL database (dev only); the hosted BFF connects to it
+        type: string
+        default: 'false'
+        required: false
       confirmation:
         description: Deploy only. DEPLOY, or REPLACE <domain>-<environment> when data is at risk
         type: string
@@ -100,6 +105,8 @@ jobs:
           cost_center="$(read_input costCenter)"
           local_port="$(read_input localPort)"
           confirmation="$(read_input confirmation)"
+          database="$(read_input database)"
+          database="${database:-false}"
           request_id="$(read_input requestId)"
 
           problems=()
@@ -115,6 +122,8 @@ jobs:
           [[ "$local_port" =~ ^[0-9]{4,5}$ ]] && (( 10#$local_port >= 1024 && 10#$local_port <= 65535 )) \
             || problems+=("localPort must be a port number from 1024 to 65535.")
           [[ "$request_id" =~ ^[A-Za-z0-9-]{8,64}$ ]] || problems+=("requestId must be 8-64 letters, digits or hyphens.")
+          [[ "$database" =~ ^(true|false)$ ]] || problems+=("database must be true or false.")
+          { [ "$database" != "true" ] || [ "$environment" = "dev" ]; } || problems+=("database is currently supported only in dev.")
           { [ -z "$confirmation" ] || [[ "$confirmation" =~ ^(DEPLOY|REPLACE\ [a-z0-9-]+)$ ]]; } || problems+=("confirmation must be empty, DEPLOY or REPLACE <domain>-<environment>.")
 
           if [ "${#problems[@]}" -gt 0 ]; then
@@ -136,6 +145,7 @@ jobs:
             echo "PI_COST_CENTER=$cost_center"
             echo "PI_LOCAL_PORT=$local_port"
             echo "PI_CONFIRMATION=$confirmation"
+            echo "PI_DATABASE=$database"
             echo "PI_REQUEST_ID=$request_id"
             echo "PI_ROLE_ARN=arn:aws:iam::$account:role/pervaxis-press-infra-deploy"
             echo "PI_STATUS=failed"
@@ -183,6 +193,42 @@ jobs:
           fi
           echo "Account and bootstrap checks passed."
 
+      - name: Find the default network (database only)
+        if: env.PI_DATABASE == 'true'
+        run: |
+          set -euo pipefail
+          echo "PI_STAGE=network" >> "$GITHUB_ENV"
+          # The deploy role reads nothing itself; the CDK bootstrap lookup role (read-only) finds the default VPC.
+          lookup_role="arn:aws:iam::$PI_ACCOUNT:role/cdk-hnb659fds-lookup-role-$PI_ACCOUNT-$PI_REGION"
+          credentials="$(aws sts assume-role --role-arn "$lookup_role" --role-session-name "press-infra-network-$GITHUB_RUN_ID" \
+            --query Credentials --output json)"
+          key_id="$(jq -r .AccessKeyId <<< "$credentials")"
+          secret_key="$(jq -r .SecretAccessKey <<< "$credentials")"
+          session_token="$(jq -r .SessionToken <<< "$credentials")"
+          echo "::add-mask::$secret_key"
+          echo "::add-mask::$session_token"
+          lookup() { AWS_ACCESS_KEY_ID="$key_id" AWS_SECRET_ACCESS_KEY="$secret_key" AWS_SESSION_TOKEN="$session_token" aws "$@"; }
+          vpc="$(lookup ec2 describe-vpcs --region "$PI_REGION" --filters Name=isDefault,Values=true \
+            --query "Vpcs[0].VpcId" --output text)"
+          if [ -z "$vpc" ] || [ "$vpc" = "None" ]; then
+            echo "::error::The account has no default VPC in $PI_REGION. The dev database uses the default VPC."
+            exit 1
+          fi
+          # Two public subnets in different Availability Zones, in a stable order.
+          mapfile -t subnets < <(lookup ec2 describe-subnets --region "$PI_REGION" \
+            --filters "Name=vpc-id,Values=$vpc" Name=map-public-ip-on-launch,Values=true \
+            --query "sort_by(Subnets, &AvailabilityZone)[].SubnetId" --output text | tr '\t' '\n' | head -n 2)
+          if [ "${#subnets[@]}" -lt 2 ]; then
+            echo "::error::The default VPC needs public subnets in two Availability Zones for the dev database."
+            exit 1
+          fi
+          {
+            echo "PI_DB_VPC=$vpc"
+            echo "PI_DB_SUBNET_A=${subnets[0]}"
+            echo "PI_DB_SUBNET_B=${subnets[1]}"
+          } >> "$GITHUB_ENV"
+          echo "Default VPC and two public subnets found."
+
       - name: Preview changes (cdk diff)
         run: |
           set -euo pipefail
@@ -190,7 +236,15 @@ jobs:
           context=(-c "account=$PI_ACCOUNT" -c "region=$PI_REGION" -c "domain=$PI_DOMAIN"
                    -c "environment=$PI_ENVIRONMENT" -c "owner=$PI_OWNER" -c "costCenter=$PI_COST_CENTER"
                    -c "localPort=$PI_LOCAL_PORT")
-          if ! npx --no-install cdk diff "${context[@]}" --no-color > "$OUT_DIR/diff.txt" 2>&1; then
+          parameters=()
+          if [ "$PI_DATABASE" = "true" ]; then
+            context+=(-c "database=true" -c "databasePublicAccess=true")
+            database_stack="PressInfra-$PI_DOMAIN-$PI_ENVIRONMENT-Database"
+            parameters=(--parameters "$database_stack:VpcId=$PI_DB_VPC"
+                        --parameters "$database_stack:PublicSubnetA=$PI_DB_SUBNET_A"
+                        --parameters "$database_stack:PublicSubnetB=$PI_DB_SUBNET_B")
+          fi
+          if ! npx --no-install cdk diff "${context[@]}" "${parameters[@]}" --no-color > "$OUT_DIR/diff.txt" 2>&1; then
             echo "::error::cdk diff failed. Nothing was changed."
             tail -n 40 "$OUT_DIR/diff.txt"
             exit 1
@@ -233,7 +287,15 @@ jobs:
           context=(-c "account=$PI_ACCOUNT" -c "region=$PI_REGION" -c "domain=$PI_DOMAIN"
                    -c "environment=$PI_ENVIRONMENT" -c "owner=$PI_OWNER" -c "costCenter=$PI_COST_CENTER"
                    -c "localPort=$PI_LOCAL_PORT")
-          if ! npx --no-install cdk deploy --all "${context[@]}" --require-approval never --no-color \
+          parameters=()
+          if [ "$PI_DATABASE" = "true" ]; then
+            context+=(-c "database=true" -c "databasePublicAccess=true")
+            database_stack="PressInfra-$PI_DOMAIN-$PI_ENVIRONMENT-Database"
+            parameters=(--parameters "$database_stack:VpcId=$PI_DB_VPC"
+                        --parameters "$database_stack:PublicSubnetA=$PI_DB_SUBNET_A"
+                        --parameters "$database_stack:PublicSubnetB=$PI_DB_SUBNET_B")
+          fi
+          if ! npx --no-install cdk deploy --all "${context[@]}" "${parameters[@]}" --require-approval never --no-color \
                --outputs-file "$OUT_DIR/outputs.json" > "$OUT_DIR/deploy.log" 2>&1; then
             echo "::error::cdk deploy failed. CloudFormation rolls the stack back to its last working state."
             tail -n 40 "$OUT_DIR/deploy.log"

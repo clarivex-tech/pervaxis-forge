@@ -35,8 +35,13 @@ export const IDENTITY = {
  */
 export const HOSTING = {
   githubOrganization: 'clarivex-studio',
+  /** GitHub's numeric ID of the organization; part of the immutable OIDC subject and never changes. */
+  githubOrganizationId: '369545393',
   bffMemoryMb: 512,
   bffTimeoutSeconds: 30,
-  /** Placeholder until the print's pipeline uploads the real code and handler (issue #292). */
-  bffPlaceholderHandler: 'placeholder',
+  /**
+   * The BFF's Lambda handler: the assembly name every REST print builds (issue #382). Press Infra owns it, so an
+   * infrastructure update never resets it; the print's pipeline uploads only the code.
+   */
+  bffHandler: 'Pervaxis.Bff',
 } as const;

@@ -20,5 +20,9 @@ namespace Pervaxis.Forge.Api.Services;
 
 public interface IGitHubDeploymentSettingsService
 {
-    Task ConfigureAsync(string repository, string environment, string accountId, string region, CancellationToken ct = default);
+    /// <summary>
+    /// Sets the print repository's deployment settings. With <paramref name="deployFromMain"/> it also confirms
+    /// deploy-from-main (<c>DEPLOY_FROM_MAIN=true</c>), so merges to main deploy without a manual setting.
+    /// </summary>
+    Task ConfigureAsync(string repository, string environment, string accountId, string region, bool deployFromMain, CancellationToken ct = default);
 }
