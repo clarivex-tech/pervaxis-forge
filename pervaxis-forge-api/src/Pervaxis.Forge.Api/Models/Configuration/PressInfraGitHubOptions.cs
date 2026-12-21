@@ -36,6 +36,8 @@ public sealed class PressInfraGitHubOptions
     public string Repository { get; set; } = "pervaxis-forge";
 
     public string WorkflowFile { get; set; } = "press-infra-deploy.yml";
+    /// <summary>The workflow that sets up a vertical account Forge created (issue #395).</summary>
+    public string BootstrapWorkflowFile { get; set; } = "account-bootstrap.yml";
 
     /// <summary>The branch the workflow runs on. <c>develop</c> until <c>pervaxis-forge-infra</c> is on <c>main</c>.</summary>
     public string Ref { get; set; } = "develop";

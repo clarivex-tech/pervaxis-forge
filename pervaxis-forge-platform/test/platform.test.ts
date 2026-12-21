@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Match } from 'aws-cdk-lib/assertions';
-import { ACCOUNT_CREATION_PARAMETERS, DATABASE, PLATFORM, standardTags, TAG_KEYS, type StackArea } from '../lib/config';
+import { ACCOUNT_BOOTSTRAP, ACCOUNT_CREATION_PARAMETERS, DATABASE, PLATFORM, standardTags, TAG_KEYS, type StackArea } from '../lib/config';
 import { build } from './support';
 
 function template(area: string) {
@@ -70,6 +70,7 @@ test('API Lambda: account creation settings come from SSM, never from this repos
     ['Forge__AccountCreation__RoleArn', ACCOUNT_CREATION_PARAMETERS.roleArn],
     ['Forge__AccountEmail__LocalPart', ACCOUNT_CREATION_PARAMETERS.emailLocalPart],
     ['Forge__AccountEmail__Domain', ACCOUNT_CREATION_PARAMETERS.emailDomain],
+    ['Forge__AccountCreation__VerticalsOuId', ACCOUNT_CREATION_PARAMETERS.verticalsOuId],
   ];
   for (const [variable, name] of expected) {
     assert.ok(ssmNames.includes(name), `SSM parameter ${name}`);
@@ -121,6 +122,34 @@ test('deploy role: only this repository in the forge-platform GitHub environment
   });
 });
 
+test('account bootstrap role: only the account-bootstrap GitHub environment, and it may assume only the bootstrapper', () => {
+  const access = template('access');
+  access.hasResourceProperties('AWS::IAM::Role', {
+    RoleName: ACCOUNT_BOOTSTRAP.roleName,
+    AssumeRolePolicyDocument: {
+      Statement: [Match.objectLike({
+        Condition: {
+          StringEquals: {
+            'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
+            'token.actions.githubusercontent.com:sub':
+              `repo:${PLATFORM.github.owner}/${PLATFORM.github.repository}:environment:${ACCOUNT_BOOTSTRAP.githubEnvironment}`,
+          },
+        },
+      })],
+    },
+  });
+  const roles = access.findResources('AWS::IAM::Role', { Properties: { RoleName: ACCOUNT_BOOTSTRAP.roleName } });
+  const [roleId] = Object.keys(roles);
+  const policies = Object.values(access.findResources('AWS::IAM::Policy')) as Array<{
+    Properties: { Roles: Array<{ Ref: string }>; PolicyDocument: { Statement: Array<{ Action: string | string[]; Resource: unknown }> } };
+  }>;
+  const statements = policies
+    .filter((policy) => policy.Properties.Roles.some((role) => role.Ref === roleId))
+    .flatMap((policy) => policy.Properties.PolicyDocument.Statement);
+  assert.deepEqual(statements.map((s) => [[s.Action].flat(), s.Resource]), [
+    [['sts:AssumeRole'], `arn:aws:iam::*:role/${ACCOUNT_BOOTSTRAP.managementRoleName}`],
+  ]);
+});
 /** Resource types whose CloudFormation tags are a list of { Key, Value }. Types not listed here cannot be tagged. */
 const TAG_LIST_TYPES: ReadonlySet<string> = new Set([
   'AWS::EC2::VPC', 'AWS::EC2::Subnet', 'AWS::EC2::RouteTable', 'AWS::EC2::InternetGateway', 'AWS::EC2::SecurityGroup',

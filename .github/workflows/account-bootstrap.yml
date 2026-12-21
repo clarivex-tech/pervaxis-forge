@@ -1,0 +1,154 @@
+# Account bootstrap: one-time Press Infra setup of a vertical AWS account Forge just created (issue #395).
+# Started by the Forge API after the account is in the forge-verticals OU. It runs the same script an admin runs by
+# hand (pervaxis-forge-infra/scripts/bootstrap-account.ps1): CDK bootstrap and the PressInfra-Access stack.
+#
+# Sign-in chain, no stored keys: GitHub OIDC -> pervaxis-forge-account-bootstrap (Forge account)
+#   -> pervaxis-forge-account-bootstrapper (management account, reaches accounts in forge-verticals only)
+#   -> OrganizationAccountAccessRole (the new account).
+# The two role ARNs are secrets of the GitHub environment account-bootstrap (secrets, so the logs mask them).
+# The account ID and owner email are masked before anything else runs.
+name: Account Bootstrap
+run-name: Account bootstrap ${{ inputs.domain }}-${{ inputs.environment }} [${{ inputs.requestId }}]
+on:
+  workflow_dispatch:
+    inputs:
+      account:
+        description: 12-digit ID of the new AWS account (masked in logs)
+        type: string
+        required: true
+      region:
+        description: AWS region
+        type: string
+        default: us-east-1
+        required: true
+      domain:
+        description: Lowercase domain slug, for example loanlytic
+        type: string
+        required: true
+      environment:
+        description: Environment
+        type: choice
+        options: [dev, stage, prod]
+        required: true
+      owner:
+        description: Owner email for the owner tag (masked in logs)
+        type: string
+        required: true
+      costCenter:
+        description: Cost center tag value
+        type: string
+        required: true
+      requestId:
+        description: Forge request ID, used to find this run
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  bootstrap:
+    name: Bootstrap account
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: account-bootstrap
+    concurrency:
+      group: account-bootstrap-${{ inputs.domain }}-${{ inputs.environment }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        shell: bash
+        working-directory: pervaxis-forge-infra
+    env:
+      CDK_DISABLE_CLI_TELEMETRY: 'true'
+    steps:
+      - name: Read and validate inputs
+        working-directory: .
+        env:
+          FORGE_ROLE_ARN: ${{ secrets.FORGE_BOOTSTRAP_ROLE_ARN }}
+          MANAGEMENT_ROLE_ARN: ${{ secrets.MANAGEMENT_BOOTSTRAP_ROLE_ARN }}
+        run: |
+          set -euo pipefail
+          read_input() { jq -r --arg k "$1" '.inputs[$k] // ""' "$GITHUB_EVENT_PATH"; }
+          owner="$(read_input owner)"
+          account="$(read_input account)"
+          # Mask first, so neither value can appear in any later log line or step header.
+          [ -n "$owner" ] && echo "::add-mask::$owner"
+          [ -n "$account" ] && echo "::add-mask::$account"
+          region="$(read_input region)"
+          domain="$(read_input domain)"
+          environment="$(read_input environment)"
+          cost_center="$(read_input costCenter)"
+          request_id="$(read_input requestId)"
+          problems=()
+          [[ "$account" =~ ^[0-9]{12}$ ]] || problems+=("account must be a 12-digit AWS account ID.")
+          [[ "$region" =~ ^[a-z]{2}(-[a-z]+)+-[0-9]$ ]] || problems+=("region must be an AWS region such as us-east-1.")
+          { [[ "$domain" =~ ^[a-z][a-z0-9-]{1,28}[a-z0-9]$ ]] && [[ "$domain" != *--* ]]; } \
+            || problems+=("domain must be 3-30 lowercase letters, digits or single hyphens, starting with a letter.")
+          [[ "$environment" =~ ^(dev|stage|prod)$ ]] || problems+=("environment must be dev, stage or prod.")
+          { [ "${#owner}" -le 254 ] && [[ "$owner" =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]]; } \
+            || problems+=("owner must be an email address.")
+          [[ "$cost_center" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$ ]] || problems+=("costCenter must be 1-32 letters, digits, hyphens or underscores.")
+          [[ "$request_id" =~ ^[A-Za-z0-9-]{8,64}$ ]] || problems+=("requestId must be 8-64 letters, digits or hyphens.")
+          [[ "$FORGE_ROLE_ARN" =~ ^arn:aws:iam::[0-9]{12}:role/pervaxis-forge-account-bootstrap$ ]] \
+            || problems+=("The environment secret FORGE_BOOTSTRAP_ROLE_ARN is missing or wrong.")
+          [[ "$MANAGEMENT_ROLE_ARN" =~ ^arn:aws:iam::[0-9]{12}:role/pervaxis-forge-account-bootstrapper$ ]] \
+            || problems+=("The environment secret MANAGEMENT_BOOTSTRAP_ROLE_ARN is missing or wrong.")
+          if [ "${#problems[@]}" -gt 0 ]; then
+            printf '::error::%s\n' "${problems[@]}"
+            exit 1
+          fi
+          {
+            echo "AB_ACCOUNT=$account"
+            echo "AB_REGION=$region"
+            echo "AB_DOMAIN=$domain"
+            echo "AB_ENVIRONMENT=$environment"
+            echo "AB_OWNER=$owner"
+            echo "AB_COST_CENTER=$cost_center"
+            echo "AB_ACCESS_ROLE_ARN=arn:aws:iam::$account:role/OrganizationAccountAccessRole"
+          } >> "$GITHUB_ENV"
+          echo "Inputs are valid: bootstrap for $domain-$environment."
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: pervaxis-forge-infra/package-lock.json
+      - name: Install
+        run: npm ci --no-audit --no-fund > /dev/null
+      - name: Sign in to the Forge account (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.FORGE_BOOTSTRAP_ROLE_ARN }}
+          role-session-name: account-bootstrap-${{ github.run_id }}
+          aws-region: ${{ env.AB_REGION }}
+          mask-aws-account-id: true
+      - name: Sign in to the management account
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.MANAGEMENT_BOOTSTRAP_ROLE_ARN }}
+          role-chaining: true
+          role-session-name: account-bootstrap-${{ github.run_id }}
+          aws-region: ${{ env.AB_REGION }}
+          mask-aws-account-id: true
+      - name: Sign in to the new account
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AB_ACCESS_ROLE_ARN }}
+          role-chaining: true
+          role-session-name: account-bootstrap-${{ github.run_id }}
+          aws-region: ${{ env.AB_REGION }}
+          mask-aws-account-id: true
+      - name: Bootstrap (CDK bootstrap and PressInfra-Access)
+        run: |
+          set -euo pipefail
+          # The script expects a named profile; give it the chained session.
+          aws configure set aws_access_key_id "$AWS_ACCESS_KEY_ID" --profile target
+          aws configure set aws_secret_access_key "$AWS_SECRET_ACCESS_KEY" --profile target
+          aws configure set aws_session_token "$AWS_SESSION_TOKEN" --profile target
+          aws configure set region "$AB_REGION" --profile target
+          pwsh -NoProfile -File scripts/bootstrap-account.ps1 -Profile target -AccountId "$AB_ACCOUNT" \
+            -Domain "$AB_DOMAIN" -Environment "$AB_ENVIRONMENT" -Owner "$AB_OWNER" -CostCenter "$AB_COST_CENTER" \
+            -Region "$AB_REGION" -Confirmation BOOTSTRAP
+          echo "### Account bootstrap for $AB_DOMAIN-$AB_ENVIRONMENT: done" >> "$GITHUB_STEP_SUMMARY"

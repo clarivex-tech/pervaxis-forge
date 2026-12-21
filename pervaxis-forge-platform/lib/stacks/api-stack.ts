@@ -119,6 +119,7 @@ export class ApiStack extends Stack {
         Forge__AccountCreation__RoleArn: StringParameter.valueForStringParameter(this, ACCOUNT_CREATION_PARAMETERS.roleArn),
         Forge__AccountEmail__LocalPart: StringParameter.valueForStringParameter(this, ACCOUNT_CREATION_PARAMETERS.emailLocalPart),
         Forge__AccountEmail__Domain: StringParameter.valueForStringParameter(this, ACCOUNT_CREATION_PARAMETERS.emailDomain),
+        Forge__AccountCreation__VerticalsOuId: StringParameter.valueForStringParameter(this, ACCOUNT_CREATION_PARAMETERS.verticalsOuId),
       },
     });
 

@@ -40,6 +40,7 @@ public sealed class AwsAccountEndpointsTests
     private static readonly Guid CredentialId = Guid.Parse("ccccddddeeeeffffccccddddeeeeffff");
     private static readonly string AgentKey = $"fk_{CredentialId:N}_{new string('c', 64)}";
     private readonly Mock<IAwsAccountService> _service = new();
+    private readonly Mock<IPressInfraRunService> _runs = new();
 
     private WebApplicationFactory<Program> BuildFactory(bool hasApproval)
     {
@@ -61,6 +62,9 @@ public sealed class AwsAccountEndpointsTests
         _service
             .Setup(s => s.CreateAsync(It.IsAny<CreateAwsAccountRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new AwsAccountRequestResponse { RequestId = "car-abcdef123456", State = "IN_PROGRESS", AccountName = "demo1-dev" });
+        _runs
+            .Setup(r => r.StartBootstrapAsync(It.IsAny<StartAccountBootstrapRequest>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PressInfraRunStartedResponse { RunId = 77, RequestId = "r-1", Mode = "bootstrap", Environment = "dev", RunUrl = "https://github.com/run/77" });
         return new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Testing");
@@ -81,6 +85,8 @@ public sealed class AwsAccountEndpointsTests
                 services.AddSingleton(approvals.Object);
                 services.RemoveAll<IAwsAccountService>();
                 services.AddSingleton(_service.Object);
+                services.RemoveAll<IPressInfraRunService>();
+                services.AddSingleton(_runs.Object);
             });
         });
     }
@@ -141,6 +147,52 @@ public sealed class AwsAccountEndpointsTests
         var response = await client.PostAsJsonAsync("/api/v1/aws-accounts", Body);
 
         response.StatusCode.Should().Be(HttpStatusCode.Conflict);
+    }
+
+    private static readonly StartAccountBootstrapRequest BootstrapBody = new()
+    {
+        VerticalSlug = "demo1", Environment = "dev", Owner = "owner@clarivex.tech", CostCenter = "CLV-DEMO",
+    };
+
+    [Fact]
+    public async Task Bootstrap_ByAgentWithoutApproval_Returns403_AndTouchesNothing()
+    {
+        await using var factory = BuildFactory(hasApproval: false);
+        using var client = Client(factory, AgentKey);
+
+        var response = await client.PostAsJsonAsync("/api/v1/aws-accounts/222222222222/bootstrap", BootstrapBody);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        _service.Verify(s => s.PrepareForBootstrapAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _runs.Verify(r => r.StartBootstrapAsync(It.IsAny<StartAccountBootstrapRequest>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Bootstrap_ByAdmin_MovesTheAccountThenStartsTheRun()
+    {
+        await using var factory = BuildFactory(hasApproval: false);
+        using var client = Client(factory, AdminKey);
+
+        var response = await client.PostAsJsonAsync("/api/v1/aws-accounts/222222222222/bootstrap", BootstrapBody);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Accepted);
+        response.Headers.Location!.ToString().Should().Be("/api/v1/aws-accounts/bootstrap-runs/77");
+        _service.Verify(s => s.PrepareForBootstrapAsync("222222222222", "demo1", It.IsAny<CancellationToken>()));
+    }
+
+    [Fact]
+    public async Task Bootstrap_NotForgeAccount_Returns400_AndStartsNoRun()
+    {
+        await using var factory = BuildFactory(hasApproval: true);
+        _service
+            .Setup(s => s.PrepareForBootstrapAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ValidationException([new ValidationFailure("accountId", "not Forge's")]));
+        using var client = Client(factory, AdminKey);
+
+        var response = await client.PostAsJsonAsync("/api/v1/aws-accounts/222222222222/bootstrap", BootstrapBody);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        _runs.Verify(r => r.StartBootstrapAsync(It.IsAny<StartAccountBootstrapRequest>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

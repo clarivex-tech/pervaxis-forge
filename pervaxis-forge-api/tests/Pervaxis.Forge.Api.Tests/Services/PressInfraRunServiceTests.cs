@@ -306,6 +306,79 @@ public sealed class PressInfraRunServiceTests
         return buffer.ToArray();
     }
 
+    private const string BootstrapDispatchPath = "/repos/clarivex-tech/pervaxis-forge/actions/workflows/account-bootstrap.yml/dispatches";
+
+    private static StartAccountBootstrapRequest Bootstrap(string environment = "dev", string owner = "owner@clarivex.tech") =>
+        new() { VerticalSlug = "demo1", Environment = environment, Owner = owner, CostCenter = "CLV-DEMO" };
+
+    [Fact]
+    public async Task Start_bootstrap_dispatches_the_account_bootstrap_workflow()
+    {
+        await using var db = await CreateDbAsync();
+        var github = new FakeGitHub();
+        github.On(HttpMethod.Post, BootstrapDispatchPath,
+            _ => Json(HttpStatusCode.OK, """{"workflow_run_id":77,"run_url":"x","html_url":"https://github.com/run/77"}"""));
+
+        var started = await CreateService(db, github).StartBootstrapAsync(Bootstrap(), "222222222222", "anand");
+
+        started.RunId.Should().Be(77);
+        started.Mode.Should().Be(PressInfraRunService.BootstrapMode);
+        var inputs = JsonDocument.Parse(github.Requests.Single().Body!).RootElement.GetProperty("inputs");
+        inputs.GetProperty("account").GetString().Should().Be("222222222222");
+        inputs.GetProperty("domain").GetString().Should().Be("demo1");
+        inputs.GetProperty("environment").GetString().Should().Be("dev");
+        inputs.GetProperty("region").GetString().Should().Be("us-east-1");
+        inputs.GetProperty("owner").GetString().Should().Be("owner@clarivex.tech");
+        inputs.GetProperty("costCenter").GetString().Should().Be("CLV-DEMO");
+        inputs.GetProperty("requestId").GetString().Should().Be(started.RequestId);
+    }
+
+    [Theory]
+    [InlineData("12345", "dev", "owner@clarivex.tech", "accountId")]
+    [InlineData("222222222222", "qa", "owner@clarivex.tech", "environment")]
+    [InlineData("222222222222", "dev", "not-an-email", "owner")]
+    public async Task Start_bootstrap_rejects_bad_input_without_calling_GitHub(string account, string environment, string owner, string field)
+    {
+        await using var db = await CreateDbAsync();
+        var github = new FakeGitHub();
+
+        var act = () => CreateService(db, github).StartBootstrapAsync(Bootstrap(environment, owner), account, "anand");
+
+        (await act.Should().ThrowAsync<PressInfraRunValidationException>()).Which.Errors.Should().ContainKey(field);
+        github.Requests.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Get_bootstrap_reads_an_account_bootstrap_run()
+    {
+        await using var db = await CreateDbAsync();
+        var github = new FakeGitHub();
+        github.On(HttpMethod.Get, RunsPath + "77", _ => Json(HttpStatusCode.OK, $$"""
+            {"display_title":"Account bootstrap demo1-dev [{{RequestId}}]","path":".github/workflows/account-bootstrap.yml",
+             "status":"completed","conclusion":"success","html_url":"https://github.com/run/77"}
+            """));
+
+        var run = await CreateService(db, github).GetBootstrapAsync(77);
+
+        run!.State.Should().Be(PressInfraRunState.Completed);
+        run.Conclusion.Should().Be("success");
+        run.Mode.Should().Be(PressInfraRunService.BootstrapMode);
+        run.Environment.Should().Be("dev");
+        run.RequestId.Should().Be(RequestId);
+    }
+
+    [Fact]
+    public async Task Get_bootstrap_ignores_runs_of_other_workflows()
+    {
+        await using var db = await CreateDbAsync();
+        var github = new FakeGitHub();
+        github.On(HttpMethod.Get, RunsPath + "42", _ => Json(HttpStatusCode.OK, Run("completed", "success")));
+
+        var run = await CreateService(db, github).GetBootstrapAsync(42);
+
+        run.Should().BeNull();
+    }
+
     private static HttpResponseMessage Json(HttpStatusCode status, string body) =>
         new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 

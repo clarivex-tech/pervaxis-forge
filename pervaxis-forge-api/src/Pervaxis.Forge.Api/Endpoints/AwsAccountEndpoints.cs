@@ -44,7 +44,81 @@ internal static class AwsAccountEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .RequireAuthorization("forge.read");
+        group.MapPost("/{accountId}/bootstrap", StartBootstrap)
+            .WithName("StartAwsAccountBootstrap")
+            .WithSummary("Move a Forge-created account into the forge-verticals OU and start its one-time Press Infra setup")
+            .Produces<PressInfraRunStartedResponse>(StatusCodes.Status202Accepted)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+            .RequireAuthorization("forge.admin");
+        group.MapGet("/bootstrap-runs/{runId:long}", GetBootstrapRun)
+            .WithName("GetAwsAccountBootstrapRun")
+            .WithSummary("Read an account bootstrap run: its state and, once finished, GitHub's conclusion")
+            .Produces<PressInfraRunResponse>()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+            .RequireAuthorization("forge.read");
         return app;
+    }
+
+    private static async Task<IResult> StartBootstrap(
+        string accountId,
+        StartAccountBootstrapRequest request,
+        IAwsAccountService accounts,
+        IPressInfraRunService runs,
+        IHumanApprovalService approvalService,
+        HttpContext httpContext,
+        CancellationToken ct)
+    {
+        // The bootstrap gets admin in the account, so it is gated like creating the account.
+        if (!httpContext.User.IsInRole("forge-admin"))
+        {
+            var agentId = httpContext.User.Identity?.Name ?? string.Empty;
+            var slug = request.VerticalSlug?.Trim() ?? string.Empty;
+            if (!await approvalService.HasActiveApprovalAsync(agentId, ForgeGatedActions.CreateAccount, slug, ct))
+                return Results.Problem(
+                    statusCode: StatusCodes.Status403Forbidden,
+                    title: "Approval required",
+                    detail: $"A recorded human approval for action '{ForgeGatedActions.CreateAccount}' on vertical '{slug}' is required before setting up an AWS account.");
+        }
+        try
+        {
+            await accounts.PrepareForBootstrapAsync(accountId, request.VerticalSlug ?? string.Empty, ct);
+            var started = await runs.StartBootstrapAsync(request, accountId, GenerationEndpoints.ResolveGeneratedBy(httpContext), ct);
+            return Results.Accepted($"/api/v1/aws-accounts/bootstrap-runs/{started.RunId}", started);
+        }
+        catch (ValidationException ex)
+        {
+            return ValidationProblem(ex);
+        }
+        catch (PressInfraRunValidationException ex)
+        {
+            return Results.ValidationProblem(ex.Errors.ToDictionary(e => e.Key, e => e.Value));
+        }
+        catch (AwsAccountUnavailableException ex)
+        {
+            return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Account setup unavailable", detail: ex.Message);
+        }
+        catch (PressInfraRunUnavailableException ex)
+        {
+            return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Account setup unavailable", detail: ex.Message);
+        }
+    }
+
+    private static async Task<IResult> GetBootstrapRun(long runId, IPressInfraRunService runs, CancellationToken ct)
+    {
+        try
+        {
+            var run = await runs.GetBootstrapAsync(runId, ct);
+            return run is null
+                ? Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Run not found", detail: "No account bootstrap run with that ID.")
+                : Results.Ok(run);
+        }
+        catch (PressInfraRunUnavailableException ex)
+        {
+            return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Account setup unavailable", detail: ex.Message);
+        }
     }
 
     private static async Task<IResult> CreateAccount(

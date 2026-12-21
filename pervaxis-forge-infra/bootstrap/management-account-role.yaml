@@ -1,26 +1,49 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
-  Vertical Setup account creation (issue #393). Lets the Forge API create a vertical's AWS account in this
-  Organization and read its status. Deploy once, in the Organization's management account only, with
-  scripts/bootstrap-management-account.ps1. It cannot change, move, close or remove accounts.
-
+  Vertical Setup in the Organization's management account (issues #393, #395). Lets the Forge API create a vertical's
+  AWS account, read its status and move it into the forge-verticals OU, and lets the account-bootstrap workflow set up
+  accounts in that OU only. Deploy once with scripts/bootstrap-management-account.ps1. Nothing here can close or
+  remove accounts.
 Parameters:
   ForgeAccountId:
     Type: String
     AllowedPattern: '^\d{12}$'
-    Description: The Forge platform account. Only its API role may assume this role.
+    Description: The Forge platform account. Only its API role and its account-bootstrap role may use these roles.
   ForgeApiRoleName:
     Type: String
     Default: pervaxis-forge-api-role
     AllowedPattern: '^[\w+=,.@-]{1,64}$'
     Description: The Forge API Lambda's role in the Forge account.
-
+  ForgeBootstrapRoleName:
+    Type: String
+    Default: pervaxis-forge-account-bootstrap
+    AllowedPattern: '^[\w+=,.@-]{1,64}$'
+    Description: The role the account-bootstrap GitHub workflow signs in to in the Forge account.
+  OrganizationId:
+    Type: String
+    AllowedPattern: '^o-[a-z0-9]{10,32}$'
+    Description: This Organization's ID. The setup script reads it.
+  RootId:
+    Type: String
+    AllowedPattern: '^r-[a-z0-9]{4,32}$'
+    Description: The Organization root's ID. The setup script reads it.
 Resources:
+  # Every account Forge creates is moved here. The bootstrap role can reach accounts in this OU and nowhere else.
+  VerticalsOu:
+    Type: AWS::Organizations::OrganizationalUnit
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: forge-verticals
+      ParentId: !Ref RootId
+      Tags:
+        - Key: pervaxis:managed-by
+          Value: forge
   AccountCreatorRole:
     Type: AWS::IAM::Role
     Properties:
       RoleName: pervaxis-forge-account-creator
-      Description: Assumed by the Forge API to create vertical accounts. Create, read and tag only.
+      Description: Assumed by the Forge API to create vertical accounts and move them into the forge-verticals OU.
       MaxSessionDuration: 3600
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
@@ -46,21 +69,75 @@ Resources:
                   - organizations:DescribeCreateAccountStatus
                   - organizations:ListCreateAccountStatus
                 Resource: '*'
-              # Uniqueness checks (account name and email) before creating.
+              # Uniqueness checks (account name and email) before creating, and the current parent before a move.
               - Sid: ReadTheOrganization
                 Effect: Allow
                 Action:
                   - organizations:DescribeOrganization
                   - organizations:ListAccounts
                   - organizations:DescribeAccount
+                  - organizations:ListParents
                 Resource: '*'
               # Tag the new account with its vertical, so accounts can be traced back to Forge.
-              - Sid: TagAccounts
+              - Sid: TagAndReadAccountTags
                 Effect: Allow
-                Action: organizations:TagResource
-                Resource: !Sub arn:${AWS::Partition}:organizations::${AWS::AccountId}:account/*
-
+                Action:
+                  - organizations:TagResource
+                  - organizations:ListTagsForResource
+                Resource: !Sub arn:${AWS::Partition}:organizations::${AWS::AccountId}:account/${OrganizationId}/*
+              # Move only accounts Forge tagged, only from the root, only into the forge-verticals OU.
+              - Sid: MoveForgeAccounts
+                Effect: Allow
+                Action: organizations:MoveAccount
+                Resource: !Sub arn:${AWS::Partition}:organizations::${AWS::AccountId}:account/${OrganizationId}/*
+                Condition:
+                  StringEquals:
+                    aws:ResourceTag/pervaxis:managed-by: forge
+              - Sid: MoveFromRootToVerticalsOu
+                Effect: Allow
+                Action: organizations:MoveAccount
+                Resource:
+                  - !Sub arn:${AWS::Partition}:organizations::${AWS::AccountId}:root/${OrganizationId}/${RootId}
+                  - !GetAtt VerticalsOu.Arn
+  AccountBootstrapperRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: pervaxis-forge-account-bootstrapper
+      Description: >-
+        Assumed by the account-bootstrap workflow (through the Forge account) to set up new vertical accounts in the
+        forge-verticals OU.
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: ForgeBootstrapOnly
+            Effect: Allow
+            Principal:
+              AWS: !Sub arn:${AWS::Partition}:iam::${ForgeAccountId}:root
+            Action: sts:AssumeRole
+            Condition:
+              ArnEquals:
+                aws:PrincipalArn: !Sub arn:${AWS::Partition}:iam::${ForgeAccountId}:role/${ForgeBootstrapRoleName}
+      Policies:
+        - PolicyName: bootstrap-vertical-accounts
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              # OrganizationAccountAccessRole is admin in its account, so only accounts inside forge-verticals.
+              - Sid: AccessRoleInVerticalsOuOnly
+                Effect: Allow
+                Action: sts:AssumeRole
+                Resource: !Sub arn:${AWS::Partition}:iam::*:role/OrganizationAccountAccessRole
+                Condition:
+                  ForAnyValue:StringLike:
+                    aws:ResourceOrgPaths: !Sub ${OrganizationId}/${RootId}/${VerticalsOu.Id}/*
 Outputs:
   AccountCreatorRoleArn:
     Description: The role the Forge API assumes to create vertical accounts.
     Value: !GetAtt AccountCreatorRole.Arn
+  AccountBootstrapperRoleArn:
+    Description: The role the account-bootstrap workflow assumes to reach new accounts.
+    Value: !GetAtt AccountBootstrapperRole.Arn
+  VerticalsOuId:
+    Description: The OU every Forge-created account is moved into.
+    Value: !GetAtt VerticalsOu.Id

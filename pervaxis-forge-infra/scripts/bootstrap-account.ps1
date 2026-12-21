@@ -24,14 +24,16 @@ param(
     [Parameter(Mandatory = $true)][ValidatePattern('^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$')][string]$CostCenter,
     [ValidateNotNullOrEmpty()][string]$Region = 'us-east-1',
     [ValidateNotNullOrEmpty()][string]$GitHubOwner = 'clarivex-tech',
-    [ValidateNotNullOrEmpty()][string]$GitHubRepository = 'pervaxis-forge'
+    [ValidateNotNullOrEmpty()][string]$GitHubRepository = 'pervaxis-forge',
+    # For the account-bootstrap workflow (issue #395): BOOTSTRAP here replaces the typed confirmation.
+    [string]$Confirmation
 )
 
 $ErrorActionPreference = 'Stop'
 $stackName = 'PressInfra-Access'
 $providerHost = 'token.actions.githubusercontent.com'
 $projectRoot = Split-Path -Parent $PSScriptRoot
-$template = Join-Path $projectRoot 'bootstrap\github-deploy-role.yaml'
+$template = Join-Path (Join-Path $projectRoot 'bootstrap') 'github-deploy-role.yaml'
 $tags = @(
     "pervaxis:domain=$Domain", "pervaxis:environment=$Environment", "pervaxis:owner=$Owner",
     "pervaxis:cost-center=$CostCenter", 'pervaxis:managed-by=press-infra', 'pervaxis:stack=access',
@@ -85,9 +87,10 @@ try {
     Write-Host "  - GitHub sign-in provider ${providerHost}: $(if ($createProvider -eq 'true') { 'created by this setup' } else { 'already exists, reused' })."
     Write-Host "  - Role pervaxis-press-infra-deploy: usable only by $GitHubOwner/$GitHubRepository in GitHub environment press-infra-$Environment."
     Write-Host "  - Stack ${stackName}: $(if ($accessStackExists) { 'update' } else { 'create' }), with termination protection."
-    $confirmation = Read-Host "`nType BOOTSTRAP to make these changes (anything else cancels)"
+    $confirmation = if ($PSBoundParameters.ContainsKey('Confirmation')) { $Confirmation } else { Read-Host "`nType BOOTSTRAP to make these changes (anything else cancels)" }
     if ($confirmation -cne 'BOOTSTRAP') {
         Write-Host 'Cancelled. Nothing was changed.'
+        if ($PSBoundParameters.ContainsKey('Confirmation')) { throw 'The confirmation was not BOOTSTRAP. Nothing was changed.' }
         return
     }
 
@@ -99,7 +102,9 @@ try {
         }
         $tagArgs = $tags | ForEach-Object { @('--tags', $_) }
         # Run outside the project folder: inside it, cdk loads the Press Infra app, which needs domain inputs.
-        $cdk = Join-Path $projectRoot 'node_modules\.bin\cdk.cmd'
+        # The workflow runs this script on Linux, where the CLI has no .cmd wrapper.
+        $cdkFile = if ($IsLinux -or $IsMacOS) { 'cdk' } else { 'cdk.cmd' }
+        $cdk = Join-Path (Join-Path (Join-Path $projectRoot 'node_modules') '.bin') $cdkFile
         Push-Location ([IO.Path]::GetTempPath())
         try {
             & $cdk bootstrap "aws://$AccountId/$Region" --profile $Profile @tagArgs
