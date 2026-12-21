@@ -121,7 +121,7 @@ describe('CloudProviderStepComponent', () => {
 		const { component, cloudForm } = create();
 
 		component.createAccount();
-		jest.advanceTimersByTime(1);
+		jest.advanceTimersByTime(5000);
 
 		expect(api.createAccount).toHaveBeenCalledWith({ verticalSlug: 'demo1', accountName: 'dev' });
 		expect(bootstrapRequest).toEqual({
@@ -139,7 +139,7 @@ describe('CloudProviderStepComponent', () => {
 		const { component, cloudForm } = create();
 
 		component.createAccount();
-		jest.advanceTimersByTime(1);
+		jest.advanceTimersByTime(5000);
 
 		expect(component.setup().phase).toBe('failed');
 		expect(component.setup().error).toContain('quota');
@@ -152,15 +152,38 @@ describe('CloudProviderStepComponent', () => {
 		const { component } = create();
 
 		component.createAccount();
-		jest.advanceTimersByTime(1);
+		jest.advanceTimersByTime(5000);
 		expect(component.setup().phase).toBe('failed');
 
 		component.retry();
-		jest.advanceTimersByTime(1);
+		jest.advanceTimersByTime(5000);
 
 		expect(api.createAccount).toHaveBeenCalledTimes(1);
 		expect(api.startBootstrap).toHaveBeenCalledTimes(2);
 		expect(component.setup().phase).toBe('ready');
+	});
+
+	it('keeps polling when GitHub does not know the new run yet', () => {
+		api.getBootstrapRun
+			.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 404 })))
+			.mockReturnValue(of(finishedRun));
+		const { component } = create();
+
+		component.createAccount();
+		jest.advanceTimersByTime(15000);
+
+		expect(api.getBootstrapRun).toHaveBeenCalledTimes(2);
+		expect(component.setup().phase).toBe('ready');
+	});
+
+	it('fails when the run stays unknown', () => {
+		api.getBootstrapRun.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
+		const { component } = create();
+
+		component.createAccount();
+		jest.advanceTimersByTime(120000);
+
+		expect(component.setup().phase).toBe('failed');
 	});
 
 	it('reports a taken name', () => {
@@ -168,7 +191,7 @@ describe('CloudProviderStepComponent', () => {
 		const { component } = create();
 
 		component.createAccount();
-		jest.advanceTimersByTime(1);
+		jest.advanceTimersByTime(5000);
 
 		expect(component.setup().phase).toBe('failed');
 		expect(component.setup().error).toContain('already used');
