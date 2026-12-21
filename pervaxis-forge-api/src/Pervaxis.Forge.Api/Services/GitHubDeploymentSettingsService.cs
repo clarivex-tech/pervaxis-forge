@@ -30,7 +30,7 @@ public sealed class GitHubDeploymentSettingsService(
     IGitHubStudioTokenProvider tokenProvider,
     IOptions<ForgeGitHubOptions> options) : IGitHubDeploymentSettingsService
 {
-    public async Task ConfigureAsync(string repository, string environment, string accountId, string region, CancellationToken ct = default)
+    public async Task ConfigureAsync(string repository, string environment, string accountId, string region, bool deployFromMain, CancellationToken ct = default)
     {
         var org = options.Value.Organization;
         var root = $"/repos/{Uri.EscapeDataString(org)}/{Uri.EscapeDataString(repository)}";
@@ -43,6 +43,9 @@ public sealed class GitHubDeploymentSettingsService(
             await SendAsync(HttpMethod.Post, $"{environmentPath}/variables", new { name = "AWS_ACCOUNT_ID", value = accountId }, token, ct);
             await SendAsync(HttpMethod.Post, $"{environmentPath}/variables", new { name = "AWS_REGION", value = region }, token, ct);
             await SendAsync(HttpMethod.Post, $"{root}/actions/variables", new { name = "MAIN_ENVIRONMENT", value = environment }, token, ct);
+            // Last, so a print is never confirmed for deployment before its other settings exist.
+            if (deployFromMain)
+                await SendAsync(HttpMethod.Post, $"{root}/actions/variables", new { name = "DEPLOY_FROM_MAIN", value = "true" }, token, ct);
         }
         catch (Exception ex) when (ex is PrintRepositoryException or HttpRequestException or TimeoutRejectedException
             || (ex is OperationCanceledException && !ct.IsCancellationRequested))
