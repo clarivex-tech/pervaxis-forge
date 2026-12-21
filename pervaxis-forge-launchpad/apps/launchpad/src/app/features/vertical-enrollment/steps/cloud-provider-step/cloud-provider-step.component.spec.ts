@@ -134,6 +134,20 @@ describe('CloudProviderStepComponent', () => {
 		expect(cloudForm.valid).toBe(true);
 	});
 
+	it('fixes the provider and region, even for a draft saved with another region', () => {
+		const fb = new FormBuilder();
+		const cloudForm = fb.nonNullable.group({ provider: ['Azure'], awsAccountId: [''], iamRoleArn: [''], defaultRegion: ['ap-south-1'] });
+		const fixture = TestBed.createComponent(CloudProviderStepComponent);
+		fixture.componentRef.setInput('formGroup', cloudForm);
+		fixture.componentRef.setInput('identityForm', fb.nonNullable.group({ slug: ['demo1'] }));
+		fixture.detectChanges();
+
+		expect(cloudForm.getRawValue().provider).toBe('AWS');
+		expect(cloudForm.getRawValue().defaultRegion).toBe('us-east-1');
+		const inputs = Array.from(fixture.nativeElement.querySelectorAll('input')) as HTMLInputElement[];
+		expect(inputs.filter((input) => !input.readOnly)).toHaveLength(1);
+	});
+
 	it('shows the quota error when AWS refuses the account', () => {
 		api.getRequest.mockReturnValue(of({ ...created, state: 'FAILED' as const, failureReason: 'ACCOUNT_LIMIT_EXCEEDED' }));
 		const { component, cloudForm } = create();

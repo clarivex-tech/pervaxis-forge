@@ -30,6 +30,7 @@ import {
 } from '../../core/models/vertical.model';
 import { CloudProvider } from '../../core/models/cloud-provider.model';
 import { DEFAULT_GITHUB_SETTINGS } from '../../core/api/github-api.service';
+import { VERTICAL_REGION } from '../../core/models/aws-account.model';
 import {
 	DefaultDbEngine,
 	RepoVisibility,
@@ -129,7 +130,7 @@ export class VerticalEnrollmentComponent {
 			'',
 			[Validators.required, Validators.pattern(/^arn:aws:iam::\d{12}:role\/[\w+=,.@\-_/]+$/)],
 		],
-		defaultRegion: ['ap-south-1', Validators.required],
+		defaultRegion: [VERTICAL_REGION, Validators.required],
 	});
 
 	// Fixed values: every vertical uses the Forge organization and Forge's token (docs/FORGE_GITHUB_STUDIO_SPEC.md).
@@ -346,7 +347,7 @@ export class VerticalEnrollmentComponent {
 			provider: 'AWS',
 			awsAccountId: '',
 			iamRoleArn: '',
-			defaultRegion: 'ap-south-1',
+			defaultRegion: VERTICAL_REGION,
 		});
 		this.sourceControlForm.reset({
 			platform: 'GitHub',
