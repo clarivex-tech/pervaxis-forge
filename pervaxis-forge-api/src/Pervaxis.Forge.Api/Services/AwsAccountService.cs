@@ -78,9 +78,19 @@ public sealed partial class AwsAccountService(
         using var organizations = await CreateClientAsync(timeout.Token);
         try
         {
-            var (names, emails) = await ListAccountsAsync(organizations, timeout.Token);
-            if (names.Contains(fullName) || await IsBeingCreatedAsync(organizations, fullName, timeout.Token))
+            var accounts = await ListAccountsAsync(organizations, timeout.Token);
+            var existing = accounts.FirstOrDefault(a => string.Equals(a.Name, fullName, StringComparison.OrdinalIgnoreCase));
+            if (existing is not null)
+            {
+                var earlier = await FindForgeCreationAsync(organizations, existing, slug, timeout.Token)
+                    ?? throw new AwsAccountConflictException(fullName);
+                logger.LogInformation("AWS account for vertical {Slug} ({AccountName}) already created by Forge: request {RequestId}",
+                    slug, fullName, earlier.Id);
+                return Map(earlier, fullName) with { Email = existing.Email };
+            }
+            if (await IsBeingCreatedAsync(organizations, fullName, timeout.Token))
                 throw new AwsAccountConflictException(fullName);
+            var emails = accounts.Select(a => a.Email).Where(e => !string.IsNullOrEmpty(e)).ToList();
 
             var address = AccountEmailBuilder.Build(email, slug, accountName, emails);
             var created = await organizations.CreateAccountAsync(new CreateAccountRequest
@@ -150,19 +160,7 @@ public sealed partial class AwsAccountService(
         try
         {
             // Only accounts Forge created for this vertical: the OU grants admin to the bootstrap workflow.
-            var tags = new Dictionary<string, string>(StringComparer.Ordinal);
-            string? nextToken = null;
-            do
-            {
-                var page = await organizations.ListTagsForResourceAsync(
-                    new ListTagsForResourceRequest { ResourceId = accountId, NextToken = nextToken }, timeout.Token);
-                foreach (var tag in page.Tags ?? [])
-                    tags[tag.Key] = tag.Value;
-                nextToken = page.NextToken;
-            }
-            while (!string.IsNullOrEmpty(nextToken));
-            if (!tags.TryGetValue("pervaxis:managed-by", out var managedBy) || managedBy != "forge"
-                || !tags.TryGetValue("pervaxis:vertical", out var vertical) || vertical != verticalSlug)
+            if (!IsForgeAccountFor(await ReadTagsAsync(organizations, accountId, timeout.Token), verticalSlug))
             {
                 throw new ValidationException([new ValidationFailure(nameof(accountId),
                     "The account was not created by Forge for this vertical.")]);
@@ -221,24 +219,65 @@ public sealed partial class AwsAccountService(
         }
     }
 
-    private static async Task<(HashSet<string> Names, List<string> Emails)> ListAccountsAsync(
-        IAmazonOrganizations organizations, CancellationToken ct)
+    private static async Task<List<Account>> ListAccountsAsync(IAmazonOrganizations organizations, CancellationToken ct)
     {
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var emails = new List<string>();
+        var accounts = new List<Account>();
         string? nextToken = null;
         do
         {
             var page = await organizations.ListAccountsAsync(new ListAccountsRequest { NextToken = nextToken }, ct);
-            foreach (var account in page.Accounts ?? [])
-            {
-                if (!string.IsNullOrEmpty(account.Name)) names.Add(account.Name);
-                if (!string.IsNullOrEmpty(account.Email)) emails.Add(account.Email);
-            }
+            accounts.AddRange(page.Accounts ?? []);
             nextToken = page.NextToken;
         }
         while (!string.IsNullOrEmpty(nextToken));
-        return (names, emails);
+        return accounts;
+    }
+
+    private static async Task<Dictionary<string, string>> ReadTagsAsync(
+        IAmazonOrganizations organizations, string accountId, CancellationToken ct)
+    {
+        var tags = new Dictionary<string, string>(StringComparer.Ordinal);
+        string? nextToken = null;
+        do
+        {
+            var page = await organizations.ListTagsForResourceAsync(
+                new ListTagsForResourceRequest { ResourceId = accountId, NextToken = nextToken }, ct);
+            foreach (var tag in page.Tags ?? [])
+                tags[tag.Key] = tag.Value;
+            nextToken = page.NextToken;
+        }
+        while (!string.IsNullOrEmpty(nextToken));
+        return tags;
+    }
+
+    private static bool IsForgeAccountFor(IReadOnlyDictionary<string, string> tags, string verticalSlug) =>
+        tags.TryGetValue("pervaxis:managed-by", out var managedBy) && managedBy == "forge"
+        && tags.TryGetValue("pervaxis:vertical", out var vertical) && vertical == verticalSlug;
+
+    /// <summary>
+    /// The creation request of an account Forge already created for this vertical, so a wizard that lost its progress
+    /// can continue instead of being told the name is taken. Null for any other account.
+    /// </summary>
+    private static async Task<CreateAccountStatus?> FindForgeCreationAsync(
+        IAmazonOrganizations organizations, Account existing, string verticalSlug, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(existing.Id) || !IsForgeAccountFor(await ReadTagsAsync(organizations, existing.Id, ct), verticalSlug))
+            return null;
+        string? nextToken = null;
+        do
+        {
+            var page = await organizations.ListCreateAccountStatusAsync(new ListCreateAccountStatusRequest
+            {
+                States = [CreateAccountState.SUCCEEDED],
+                NextToken = nextToken,
+            }, ct);
+            var match = (page.CreateAccountStatuses ?? []).FirstOrDefault(s => s.AccountId == existing.Id);
+            if (match is not null)
+                return match;
+            nextToken = page.NextToken;
+        }
+        while (!string.IsNullOrEmpty(nextToken));
+        return null;
     }
 
     private static async Task<bool> IsBeingCreatedAsync(IAmazonOrganizations organizations, string accountName, CancellationToken ct)
