@@ -186,6 +186,7 @@ builder.Services.AddForgeAuthentication(builder.Configuration);
 builder.Services.Configure<ForgeOidcOptions>(builder.Configuration.GetSection(ForgeOidcOptions.SectionName));
 builder.Services.Configure<ForgeTenantOptions>(builder.Configuration.GetSection(ForgeTenantOptions.SectionName));
 builder.Services.Configure<ForgeOutboxOptions>(builder.Configuration.GetSection(ForgeOutboxOptions.SectionName));
+builder.Services.Configure<ForgeAccountEmailOptions>(builder.Configuration.GetSection(ForgeAccountEmailOptions.SectionName));
 builder.Services.AddSingleton<IForgeHashingService, ForgeHashingService>();
 builder.Services.AddSingleton<Func<string, IGitHubClient>>(
     _ => token => new GitHubClient(new ProductHeaderValue("pervaxis-forge"))
