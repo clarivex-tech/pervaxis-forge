@@ -60,10 +60,18 @@ test('API Lambda: outside a VPC, .NET 10, password from the RDS secret, never in
   assert.ok(connection.includes('SSL Mode=Require'), 'the connection must require TLS');
 });
 
-test('the API may assume only the Forge read role in other accounts', () => {
-  const statements = JSON.stringify(template('api').findResources('AWS::IAM::Policy'));
-  assert.ok(statements.includes('arn:aws:iam::*:role/pervaxis-forge-read'));
-  assert.ok(!statements.includes('"Resource":"*"'));
+test('the API may assume only the Forge read role and the account-creator role in other accounts', () => {
+  const policies = Object.values(template('api').findResources('AWS::IAM::Policy')) as Array<{
+    Properties: { PolicyDocument: { Statement: Array<{ Action: string | string[]; Resource: unknown }> } };
+  }>;
+  const assumable = policies.flatMap((policy) => policy.Properties.PolicyDocument.Statement)
+    .filter((statement) => [statement.Action].flat().includes('sts:AssumeRole'))
+    .flatMap((statement) => [statement.Resource].flat());
+  assert.deepEqual([...assumable].sort(), [
+    'arn:aws:iam::*:role/pervaxis-forge-account-creator',
+    'arn:aws:iam::*:role/pervaxis-forge-read',
+  ]);
+  assert.ok(!JSON.stringify(policies).includes('"Resource":"*"'));
 });
 
 test('UI bucket blocks public access; CloudFront reads it through origin access control', () => {

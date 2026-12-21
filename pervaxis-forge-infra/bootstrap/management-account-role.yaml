@@ -1,0 +1,66 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Vertical Setup account creation (issue #393). Lets the Forge API create a vertical's AWS account in this
+  Organization and read its status. Deploy once, in the Organization's management account only, with
+  scripts/bootstrap-management-account.ps1. It cannot change, move, close or remove accounts.
+
+Parameters:
+  ForgeAccountId:
+    Type: String
+    AllowedPattern: '^\d{12}$'
+    Description: The Forge platform account. Only its API role may assume this role.
+  ForgeApiRoleName:
+    Type: String
+    Default: pervaxis-forge-api-role
+    AllowedPattern: '^[\w+=,.@-]{1,64}$'
+    Description: The Forge API Lambda's role in the Forge account.
+
+Resources:
+  AccountCreatorRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: pervaxis-forge-account-creator
+      Description: Assumed by the Forge API to create vertical accounts. Create, read and tag only.
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: ForgeApiOnly
+            Effect: Allow
+            Principal:
+              AWS: !Sub arn:${AWS::Partition}:iam::${ForgeAccountId}:root
+            Action: sts:AssumeRole
+            Condition:
+              ArnEquals:
+                aws:PrincipalArn: !Sub arn:${AWS::Partition}:iam::${ForgeAccountId}:role/${ForgeApiRoleName}
+      Policies:
+        - PolicyName: create-vertical-accounts
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              # CreateAccount and the status calls do not support resource-level permissions.
+              - Sid: CreateAccountsAndReadStatus
+                Effect: Allow
+                Action:
+                  - organizations:CreateAccount
+                  - organizations:DescribeCreateAccountStatus
+                  - organizations:ListCreateAccountStatus
+                Resource: '*'
+              # Uniqueness checks (account name and email) before creating.
+              - Sid: ReadTheOrganization
+                Effect: Allow
+                Action:
+                  - organizations:DescribeOrganization
+                  - organizations:ListAccounts
+                  - organizations:DescribeAccount
+                Resource: '*'
+              # Tag the new account with its vertical, so accounts can be traced back to Forge.
+              - Sid: TagAccounts
+                Effect: Allow
+                Action: organizations:TagResource
+                Resource: !Sub arn:${AWS::Partition}:organizations::${AWS::AccountId}:account/*
+
+Outputs:
+  AccountCreatorRoleArn:
+    Description: The role the Forge API assumes to create vertical accounts.
+    Value: !GetAtt AccountCreatorRole.Arn
