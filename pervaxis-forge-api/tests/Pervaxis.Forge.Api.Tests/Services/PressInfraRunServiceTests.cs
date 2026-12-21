@@ -67,7 +67,42 @@ public sealed class PressInfraRunServiceTests
         inputs.GetProperty("localPort").GetString().Should().Be("4201");
         inputs.GetProperty("confirmation").GetString().Should().BeEmpty("a preview never carries a confirmation");
         inputs.GetProperty("requestId").GetString().Should().Be(started.RequestId);
+        inputs.GetProperty("database").GetString().Should().Be("true", "the hosted BFF needs its database, which dev includes by default");
         github.Requests.Single().Authorization.Should().Be("Bearer test-token");
+    }
+
+    [Theory]
+    [InlineData("dev", null, "true")]
+    [InlineData("dev", false, "false")]
+    [InlineData("stage", null, "false")]
+    [InlineData("prod", null, "false")]
+    public async Task Start_includes_the_database_in_dev_unless_turned_off(string environment, bool? includeDatabase, string expected)
+    {
+        await using var db = await CreateDbAsync();
+        var github = new FakeGitHub();
+        github.On(HttpMethod.Post, "/repos/clarivex-tech/pervaxis-forge/actions/workflows/press-infra-deploy.yml/dispatches",
+            _ => Json(HttpStatusCode.OK, """{"workflow_run_id":42,"run_url":"x","html_url":"https://github.com/run/42"}"""));
+        var request = new StartPressInfraRunRequest { Mode = "plan", Environment = environment, CostCenter = "CLV-PLATFORM", IncludeDatabase = includeDatabase };
+
+        await CreateService(db, github).StartAsync(Slug, request, "anand");
+
+        JsonDocument.Parse(github.Requests.Single().Body!).RootElement.GetProperty("inputs").GetProperty("database").GetString()
+            .Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("stage")]
+    [InlineData("prod")]
+    public async Task Start_rejects_a_database_outside_dev_without_calling_GitHub(string environment)
+    {
+        await using var db = await CreateDbAsync();
+        var github = new FakeGitHub();
+        var request = new StartPressInfraRunRequest { Mode = "plan", Environment = environment, CostCenter = "CLV-PLATFORM", IncludeDatabase = true };
+
+        var act = () => CreateService(db, github).StartAsync(Slug, request, "anand");
+
+        (await act.Should().ThrowAsync<PressInfraRunValidationException>()).Which.Errors.Should().ContainKey("includeDatabase");
+        github.Requests.Should().BeEmpty();
     }
 
     [Fact]

@@ -39,6 +39,21 @@ export function parseIntegrationsOptIn(value: unknown): boolean {
 
 export interface DatabaseOptions {
   readonly allowedSourceCidrs: readonly string[];
+  /**
+   * Accept TLS connections from any IPv4 address. The hosted BFF is a Lambda outside any VPC with no fixed address,
+   * so it cannot be allowed by CIDR (the same choice as the Forge platform database, issue #372).
+   */
+  readonly publicAccess?: boolean;
+}
+
+export function parseDatabasePublicAccess(value: unknown, database: boolean): boolean {
+  if (value !== undefined && value !== 'true' && value !== 'false') {
+    throw new InputValidationError(['databasePublicAccess must be true or false.']);
+  }
+  if (value === 'true' && !database) {
+    throw new InputValidationError(['databasePublicAccess requires database=true.']);
+  }
+  return value === 'true';
 }
 
 export function parseDatabaseCidrs(value: unknown): readonly string[] {
