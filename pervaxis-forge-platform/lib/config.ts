@@ -45,6 +45,12 @@ export const API = {
 /** The role every domain account creates for Forge (pervaxis-forge-infra/bootstrap). Forge may assume only this. */
 export const DOMAIN_READ_ROLE_NAME = `${PLATFORM.prefix}-read`;
 
+/**
+ * The role in the AWS Organization's management account that creates a vertical's account
+ * (pervaxis-forge-infra/bootstrap/management-account-role.yaml, issue #393). Forge may assume only this one there.
+ */
+export const ACCOUNT_CREATOR_ROLE_NAME = `${PLATFORM.prefix}-account-creator`;
+
 export const STACK_AREAS = ['data', 'ui', 'api', 'access'] as const;
 export type StackArea = (typeof STACK_AREAS)[number];
 

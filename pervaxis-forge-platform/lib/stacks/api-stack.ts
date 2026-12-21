@@ -8,7 +8,7 @@ import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
 import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
 import { NagSuppressions } from 'cdk-nag';
 import type { Construct } from 'constructs';
-import { API, DATABASE, DOMAIN_READ_ROLE_NAME, PLATFORM } from '../config';
+import { ACCOUNT_CREATOR_ROLE_NAME, API, DATABASE, DOMAIN_READ_ROLE_NAME, PLATFORM } from '../config';
 
 export interface ApiStackProps extends StackProps {
   readonly databaseHost: string;
@@ -77,6 +77,12 @@ export class ApiStack extends Stack {
     role.addToPolicy(new PolicyStatement({
       actions: ['sts:AssumeRole'],
       resources: [`arn:aws:iam::*:role/${DOMAIN_READ_ROLE_NAME}`],
+    }));
+    // Vertical Setup creates the vertical's AWS account (issue #393). The role's trust policy in the management account
+    // names this API role, so only Forge can use it; the account ID is not known to this repository.
+    role.addToPolicy(new PolicyStatement({
+      actions: ['sts:AssumeRole'],
+      resources: [`arn:aws:iam::*:role/${ACCOUNT_CREATOR_ROLE_NAME}`],
     }));
 
     this.function = new Function(this, 'Api', {
@@ -148,6 +154,11 @@ export class ApiStack extends Stack {
         id: 'AwsSolutions-IAM5',
         reason: `Forge reads domain accounts it does not know in advance; it may assume only the role named ${DOMAIN_READ_ROLE_NAME}.`,
         appliesTo: [`Resource::arn:aws:iam::*:role/${DOMAIN_READ_ROLE_NAME}`],
+      },
+      {
+        id: 'AwsSolutions-IAM5',
+        reason: `The management account ID is not stored in this public repository; Forge may assume only the role named ${ACCOUNT_CREATOR_ROLE_NAME}, whose trust policy names this API role.`,
+        appliesTo: [`Resource::arn:aws:iam::*:role/${ACCOUNT_CREATOR_ROLE_NAME}`],
       },
     ], true);
     NagSuppressions.addResourceSuppressions([apiKey, pressInfraToken, studioToken], [
