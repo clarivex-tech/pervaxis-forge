@@ -25,4 +25,8 @@ public interface IGitHubDeploymentSettingsService
     /// deploy-from-main (<c>DEPLOY_FROM_MAIN=true</c>), so merges to main deploy without a manual setting.
     /// </summary>
     Task ConfigureAsync(string repository, string environment, string accountId, string region, bool deployFromMain, CancellationToken ct = default);
+
+    /// <summary>Sets <c>DEPLOY_FROM_MAIN=true</c> on an existing print repository (creates or updates the variable).</summary>
+    /// <exception cref="PrintRepositoryException">GitHub refused.</exception>
+    Task EnableDeployFromMainAsync(string repository, CancellationToken ct = default);
 }

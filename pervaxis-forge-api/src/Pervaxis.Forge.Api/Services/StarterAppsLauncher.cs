@@ -33,6 +33,8 @@ public sealed class StarterAppsLauncher(
     IStarterAppsService statusService,
     IPressInfraRunService pressInfraRuns,
     IGenerationService generation,
+    IPrintRepositoryService repositories,
+    IGitHubDeploymentSettingsService deploymentSettings,
     ILogger<StarterAppsLauncher> logger) : IStarterAppsLauncher
 {
     /// <summary>The Launchpad screen with Press Infra preview and deploy, for steps that need a person.</summary>
@@ -68,13 +70,44 @@ public sealed class StarterAppsLauncher(
             return await GenerateAsync(vertical, print, status, startedBy, ct);
         }
 
-        // 3. Deployments run in each repository's CI on push; there is nothing to start.
-        var pending = status.Steps.FirstOrDefault(s => s.State != StarterAppsState.Done);
-        if (pending is null)
-            return Respond(StarterAppsAction.Complete, null, status, "The starter apps are deployed.", status.UiUrl);
-        return pending.State == StarterAppsState.Failed
-            ? Respond(StarterAppsAction.Failed, pending, status, pending.Message, FirstLink(pending))
-            : Respond(StarterAppsAction.Waiting, pending, status, pending.Message ?? "Waiting for the deployment.", FirstLink(pending));
+        // 3. Deployments: CI usually deploys on push; start the deploy workflow when it has not deployed.
+        foreach (var print in catalog.Prints)
+        {
+            var step = Step(status, $"deployment:{print.Key}");
+            switch (step.State)
+            {
+                case StarterAppsState.Done:
+                    continue;
+                case StarterAppsState.NotStarted:
+                    return await StartDeploymentAsync(vertical, print, step, status, ct);
+                case StarterAppsState.Failed:
+                    return Respond(StarterAppsAction.Failed, step, status, step.Message, FirstLink(step));
+                default:
+                    return Respond(StarterAppsAction.Waiting, step, status, step.Message ?? "Waiting for the deployment.", FirstLink(step));
+            }
+        }
+        return Respond(StarterAppsAction.Complete, null, status, "The starter apps are deployed.", status.UiUrl);
+    }
+
+    private async Task<StarterAppsNextResponse> StartDeploymentAsync(
+        Vertical vertical, StarterPrintDefinition print, StarterAppsStep step, StarterAppsStatusResponse status, CancellationToken ct)
+    {
+        // Only reached once Forge's own record says it pushed this repository, so it is Forge's to deploy.
+        var repository = print.RepositoryName(vertical.Slug);
+        try
+        {
+            if (print.BuildRequest(vertical).DeployFromMain)
+                await deploymentSettings.EnableDeployFromMainAsync(repository, ct);
+            await repositories.StartDeploymentAsync(repository, ct);
+        }
+        catch (PrintRepositoryException ex)
+        {
+            return Respond(StarterAppsAction.Failed, step, status, ex.Message, FirstLink(step));
+        }
+
+        logger.LogInformation("Launch Starter Apps for {Slug}: deployment of {Repository} started", vertical.Slug, repository);
+        var running = step with { State = StarterAppsState.InProgress, Message = "The deployment is starting." };
+        return Respond(StarterAppsAction.StartedDeployment, running, Replace(status, running), running.Message, FirstLink(step));
     }
 
     private async Task<StarterAppsNextResponse> StartInfrastructureAsync(

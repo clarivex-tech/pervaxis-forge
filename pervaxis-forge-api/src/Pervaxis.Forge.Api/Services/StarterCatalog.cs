@@ -36,6 +36,8 @@ public sealed class StarterCatalog
                 // Press Infra provisions the dev database; the BFF owns its schema and migrations.
                 Database = new GenerationDatabaseConfig { Engine = "PostgreSQL", Schema = vertical.Slug },
                 MultiTenancy = true,
+                // The BFF deploys only with this opt-in (the wizard's "Deploy from main"); launching is the opt-in.
+                DeployFromMain = true,
             }),
         new("ui", "UI (Angular)", "Monolithic", vertical => Common(vertical, "Monolithic", $"{vertical.Slug}-ui",
                 $"{vertical.DisplayName} App", $"Starter Angular UI for {vertical.DisplayName}.") with

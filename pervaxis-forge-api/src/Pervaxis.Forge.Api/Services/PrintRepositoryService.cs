@@ -49,9 +49,16 @@ public interface IPrintRepositoryService
     /// <exception cref="PrintRepositoryException">The name is invalid or taken, or GitHub failed.</exception>
     Task<PrintRepository> PublishAsync(string name, string description, byte[] printZip, CancellationToken ct = default);
 
-    /// <summary>The latest CI run started by a push to the repository's default branch, or null when there is none.</summary>
+    /// <summary>
+    /// The latest run of the print's deploy workflow (<see cref="PrintRepositoryService.DeployWorkflowFile"/> on main),
+    /// or null when there is none. <see cref="WorkflowRunSummary.SkippedJobs"/> tells whether it really deployed.
+    /// </summary>
     /// <exception cref="PrintRepositoryException">GitHub failed.</exception>
     Task<WorkflowRunSummary?> GetLatestDeploymentAsync(string name, CancellationToken ct = default);
+
+    /// <summary>Starts the print's deploy workflow on main. Only for repositories Forge created.</summary>
+    /// <exception cref="PrintRepositoryException">The name is invalid, or GitHub refused.</exception>
+    Task StartDeploymentAsync(string name, CancellationToken ct = default);
 }
 
 public sealed partial class PrintRepositoryService(
@@ -63,6 +70,9 @@ public sealed partial class PrintRepositoryService(
     public const string ProtectionApplied = "applied";
     public const string ProtectionNotAvailable = "not-available";
     public const string ProtectionFailed = "failed";
+
+    /// <summary>The workflow every print uses to deploy (pushes and merges to main, and manual starts).</summary>
+    public const string DeployWorkflowFile = "deploy.yml";
 
     private readonly ForgeGitHubOptions _options = options.Value;
 
@@ -173,8 +183,23 @@ public sealed partial class PrintRepositoryService(
             return null;
         var token = await tokenProvider.GetTokenAsync(ct);
         return await CallGitHubAsync(
-            () => gitHub.GetLatestPushRunAsync(token, _options.Organization, name, _options.DefaultBranch, ct),
+            () => gitHub.GetLatestWorkflowRunAsync(token, _options.Organization, name, DeployWorkflowFile, _options.MainBranch, ct),
             "read the deployment runs");
+    }
+
+    public async Task StartDeploymentAsync(string name, CancellationToken ct = default)
+    {
+        name = (name ?? string.Empty).Trim();
+        var problem = NameProblem(name);
+        if (problem is not null)
+            throw new PrintRepositoryException($"Repository name '{name}': {problem}");
+        var token = await tokenProvider.GetTokenAsync(ct);
+        await CallGitHubAsync(async () =>
+        {
+            await gitHub.DispatchWorkflowAsync(token, _options.Organization, name, DeployWorkflowFile, _options.MainBranch, ct);
+            return true;
+        }, "start the deployment");
+        logger.LogInformation("Deployment of {Org}/{Repository} started from {Branch}", _options.Organization, name, _options.MainBranch);
     }
 
     private string UrlFor(string name) => $"https://github.com/{_options.Organization}/{name}";

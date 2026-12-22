@@ -146,6 +146,21 @@ describe('StarterAppsPanelComponent', () => {
 		expect(api.runNext).toHaveBeenCalledTimes(4);
 	});
 
+	it('keeps polling after starting a deployment', () => {
+		api.runNext
+			.mockReturnValueOnce(of(next('startedDeployment', status(['done', 'done', 'inProgress', 'done', 'done']))))
+			.mockReturnValueOnce(of(next('complete', status(['done', 'done', 'done', 'done', 'done']))));
+		const { component } = create();
+
+		component.start();
+		jest.advanceTimersByTime(0);
+		expect(component.running()).toBe(true);
+		jest.advanceTimersByTime(STARTER_APPS_POLL_MS);
+
+		expect(api.runNext).toHaveBeenCalledTimes(2);
+		expect(component.status()?.state).toBe('done');
+	});
+
 	it('stops on data at risk and links to the Press Infra screen', () => {
 		api.runNext.mockReturnValue(of(next('blocked', status(['blocked']), '/verticals/demo1/generate')));
 		const { fixture, component, element } = create();

@@ -55,6 +55,31 @@ public sealed class GitHubDeploymentSettingsService(
         }
     }
 
+    public async Task EnableDeployFromMainAsync(string repository, CancellationToken ct = default)
+    {
+        var org = options.Value.Organization;
+        var variables = $"/repos/{Uri.EscapeDataString(org)}/{Uri.EscapeDataString(repository)}/actions/variables";
+        try
+        {
+            var token = await tokenProvider.GetTokenAsync(ct);
+            using var create = new HttpRequestMessage(HttpMethod.Post, variables);
+            create.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            create.Headers.UserAgent.ParseAdd("pervaxis-forge");
+            create.Content = JsonContent.Create(new { name = "DEPLOY_FROM_MAIN", value = "true" });
+            using var created = await httpClient.Client.SendAsync(create, ct);
+            // 409: the variable exists (for example set to false); update it instead.
+            if (created.StatusCode == System.Net.HttpStatusCode.Conflict)
+                await SendAsync(HttpMethod.Patch, $"{variables}/DEPLOY_FROM_MAIN", new { name = "DEPLOY_FROM_MAIN", value = "true" }, token, ct);
+            else
+                created.EnsureSuccessStatusCode();
+        }
+        catch (Exception ex) when (ex is PrintRepositoryException or HttpRequestException or TimeoutRejectedException
+            || (ex is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            throw new PrintRepositoryException($"Could not confirm deploy-from-main on {org}/{repository}. Check GitHub permissions.", ex);
+        }
+    }
+
     private async Task SendAsync(HttpMethod method, string path, object payload, string token, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(method, path);

@@ -66,7 +66,8 @@ public sealed class StarterAppsFlowTests : IAsyncDisposable
         var generation = new GenerationService(_db, verticals.Object, new PrintGenerator(), _repositories, _pressInfra, _deploymentSettings.Object);
         var catalog = new StarterCatalog();
         _status = new StarterAppsService(_db, catalog, _pressInfra, _pressInfra, _repositories);
-        _launcher = new StarterAppsLauncher(_db, catalog, _status, _pressInfra, generation, NullLogger<StarterAppsLauncher>.Instance);
+        _launcher = new StarterAppsLauncher(_db, catalog, _status, _pressInfra, generation, _repositories, _deploymentSettings.Object,
+            NullLogger<StarterAppsLauncher>.Instance);
     }
 
     public async ValueTask DisposeAsync() => await _db.DisposeAsync();
@@ -96,15 +97,24 @@ public sealed class StarterAppsFlowTests : IAsyncDisposable
         ui.Action.Should().Be(StarterAppsAction.Generated);
         ui.StepKey.Should().Be("print:ui");
         _repositories.Published.Should().Equal("demo1-bff", "demo1-ui");
-        _deploymentSettings.Verify(d => d.ConfigureAsync("demo1-bff", "dev", "111111111111", "us-east-1", false, It.IsAny<CancellationToken>()));
+        // The BFF opts in to deploy from main; the UI deploys without it.
+        _deploymentSettings.Verify(d => d.ConfigureAsync("demo1-bff", "dev", "111111111111", "us-east-1", true, It.IsAny<CancellationToken>()));
         _deploymentSettings.Verify(d => d.ConfigureAsync("demo1-ui", "dev", "111111111111", "us-east-1", false, It.IsAny<CancellationToken>()));
         var stored = await _db.GeneratedServices.AsNoTracking().Select(s => s.RepositoryName).ToListAsync();
         stored.Should().BeEquivalentTo(["demo1-bff", "demo1-ui"]);
 
-        // CI deploys on push; the flow waits, then completes with the URLs.
+        // CI runs on push; the flow waits for the runs to appear.
         (await NextAsync()).Action.Should().Be(StarterAppsAction.Waiting);
-        _repositories.Deployments["demo1-bff"] = new WorkflowRunSummary("Deploy", "completed", "success", "https://github.com/run/b");
-        _repositories.Deployments["demo1-ui"] = new WorkflowRunSummary("Deploy", "completed", "success", "https://github.com/run/u");
+        // As in the first live run: the BFF's push run skipped its deploy (settings arrived after the push), the UI deployed.
+        _repositories.Deployments["demo1-bff"] = new WorkflowRunSummary("Deploy to AWS", "completed", "success", "https://github.com/run/b", SkippedJobs: true);
+        _repositories.Deployments["demo1-ui"] = new WorkflowRunSummary("Deploy to AWS", "completed", "success", "https://github.com/run/u");
+        var deploy = await NextAsync();
+        deploy.Action.Should().Be(StarterAppsAction.StartedDeployment);
+        deploy.StepKey.Should().Be("deployment:bff");
+        _deploymentSettings.Verify(d => d.EnableDeployFromMainAsync("demo1-bff", It.IsAny<CancellationToken>()));
+        _repositories.Started.Should().Equal("demo1-bff");
+        (await NextAsync()).Action.Should().Be(StarterAppsAction.Waiting, "the started deployment is running");
+        _repositories.Deployments["demo1-bff"] = new WorkflowRunSummary("Deploy to AWS", "completed", "success", "https://github.com/run/b2");
         var done = await NextAsync();
         done.Action.Should().Be(StarterAppsAction.Complete);
         done.Status.State.Should().Be(StarterAppsState.Done);
@@ -115,6 +125,7 @@ public sealed class StarterAppsFlowTests : IAsyncDisposable
         (await NextAsync()).Action.Should().Be(StarterAppsAction.Complete);
         _pressInfra.Started.Should().HaveCount(2);
         _repositories.Published.Should().HaveCount(2);
+        _repositories.Started.Should().ContainSingle();
     }
 
     [Fact]
@@ -269,5 +280,15 @@ public sealed class StarterAppsFlowTests : IAsyncDisposable
 
         public Task<WorkflowRunSummary?> GetLatestDeploymentAsync(string name, CancellationToken ct = default) =>
             Task.FromResult(Deployments.TryGetValue(name, out var run) ? run : null);
+
+        public List<string> Started { get; } = [];
+
+        public Task StartDeploymentAsync(string name, CancellationToken ct = default)
+        {
+            Published.Should().Contain(name, "Forge only deploys repositories it created");
+            Started.Add(name);
+            Deployments[name] = new WorkflowRunSummary("Deploy to AWS", "queued", null, $"https://github.com/run/{name}");
+            return Task.CompletedTask;
+        }
     }
 }

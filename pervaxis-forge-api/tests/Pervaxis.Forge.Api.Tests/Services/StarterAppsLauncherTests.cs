@@ -32,6 +32,8 @@ public sealed class StarterAppsLauncherTests
     private readonly Mock<IStarterAppsService> _status = new();
     private readonly Mock<IPressInfraRunService> _runs = new();
     private readonly Mock<IGenerationService> _generation = new();
+    private readonly Mock<IPrintRepositoryService> _repositories = new();
+    private readonly Mock<IGitHubDeploymentSettingsService> _deploymentSettings = new();
     private readonly List<StartPressInfraRunRequest> _started = [];
     private readonly List<GenerationRequest> _generated = [];
 
@@ -94,7 +96,8 @@ public sealed class StarterAppsLauncherTests
             ComponentPrefix = "DMO", LocalPort = 4201, IsActive = true, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
         });
         await db.SaveChangesAsync();
-        return new StarterAppsLauncher(db, new StarterCatalog(), _status.Object, _runs.Object, _generation.Object, NullLogger<StarterAppsLauncher>.Instance);
+        return new StarterAppsLauncher(db, new StarterCatalog(), _status.Object, _runs.Object, _generation.Object,
+            _repositories.Object, _deploymentSettings.Object, NullLogger<StarterAppsLauncher>.Instance);
     }
 
     [Fact]
@@ -279,6 +282,46 @@ public sealed class StarterAppsLauncherTests
         done.Url.Should().Be("https://ui.example");
         _generation.VerifyNoOtherCalls();
         _runs.Verify(r => r.StartAsync(It.IsAny<string>(), It.IsAny<StartPressInfraRunRequest>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task A_BFF_that_did_not_deploy_gets_deploy_from_main_and_its_deploy_started()
+    {
+        StatusIs(Status(StarterAppsState.Done, StarterAppsState.Done, StarterAppsState.Done, StarterAppsState.NotStarted));
+
+        var result = await (await LauncherAsync()).RunNextAsync(Slug, "anand");
+
+        result!.Action.Should().Be(StarterAppsAction.StartedDeployment);
+        result.StepKey.Should().Be("deployment:bff");
+        result.Status.Steps.Single(s => s.Key == "deployment:bff").State.Should().Be(StarterAppsState.InProgress);
+        _deploymentSettings.Verify(d => d.EnableDeployFromMainAsync("demo1-bff", It.IsAny<CancellationToken>()));
+        _repositories.Verify(r => r.StartDeploymentAsync("demo1-bff", It.IsAny<CancellationToken>()));
+        _generation.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task A_UI_that_did_not_deploy_only_gets_its_deploy_started()
+    {
+        StatusIs(Status(StarterAppsState.Done, StarterAppsState.Done, StarterAppsState.Done, StarterAppsState.Done, StarterAppsState.NotStarted));
+
+        var result = await (await LauncherAsync()).RunNextAsync(Slug, "anand");
+
+        result!.Action.Should().Be(StarterAppsAction.StartedDeployment);
+        _deploymentSettings.Verify(d => d.EnableDeployFromMainAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _repositories.Verify(r => r.StartDeploymentAsync("demo1-ui", It.IsAny<CancellationToken>()));
+    }
+
+    [Fact]
+    public async Task A_refused_deployment_start_is_failed()
+    {
+        _repositories.Setup(r => r.StartDeploymentAsync("demo1-bff", It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new PrintRepositoryException("GitHub refused to start the deployment (403): Resource not accessible."));
+        StatusIs(Status(StarterAppsState.Done, StarterAppsState.Done, StarterAppsState.Done, StarterAppsState.NotStarted));
+
+        var result = await (await LauncherAsync()).RunNextAsync(Slug, "anand");
+
+        result!.Action.Should().Be(StarterAppsAction.Failed);
+        result.Message.Should().Contain("403");
     }
 
     [Fact]

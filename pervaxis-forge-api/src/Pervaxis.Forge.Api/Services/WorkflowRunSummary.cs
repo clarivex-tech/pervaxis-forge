@@ -17,4 +17,8 @@
  */
 namespace Pervaxis.Forge.Api.Services;
 /// <summary>A GitHub Actions run of a print repository. <c>Status</c> is <c>queued</c>, <c>in_progress</c> or <c>completed</c>.</summary>
-public sealed record WorkflowRunSummary(string Name, string Status, string? Conclusion, string HtmlUrl);
+/// <param name="SkippedJobs">
+/// True when the run completed with a skipped job. A deploy run whose deploy job was skipped (for example deploy from
+/// main was off) still concludes <c>success</c>, but nothing was deployed.
+/// </param>
+public sealed record WorkflowRunSummary(string Name, string Status, string? Conclusion, string HtmlUrl, bool SkippedJobs = false);

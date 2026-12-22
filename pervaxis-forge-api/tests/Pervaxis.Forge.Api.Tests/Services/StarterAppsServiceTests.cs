@@ -205,7 +205,7 @@ public sealed class StarterAppsServiceTests
     }
 
     [Fact]
-    public async Task A_failed_deployment_is_failed_and_a_missing_one_after_the_grace_period_too()
+    public async Task A_failed_deployment_is_failed_and_a_missing_one_after_the_grace_period_is_not_started()
     {
         Onboarded();
         Deployment("demo1-bff", "completed", "failure");
@@ -214,8 +214,26 @@ public sealed class StarterAppsServiceTests
         var status = await Service(db).GetStatusAsync(Slug);
 
         StateOf(status!, "deployment:bff").Should().Be(StarterAppsState.Failed);
-        // demo1-ui was pushed an hour ago and has no run at all.
-        StateOf(status!, "deployment:ui").Should().Be(StarterAppsState.Failed);
+        // demo1-ui was pushed an hour ago and has no deploy run at all: Launch starts it.
+        StateOf(status!, "deployment:ui").Should().Be(StarterAppsState.NotStarted);
+    }
+
+    [Fact]
+    public async Task A_deploy_run_that_skipped_its_deploy_job_is_not_deployed()
+    {
+        // The first live run (#412): "Deploy to AWS" succeeded with its deploy job skipped (deploy from main was off).
+        Onboarded();
+        _repositories.Setup(r => r.GetLatestDeploymentAsync("demo1-bff", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new WorkflowRunSummary("Deploy to AWS", "completed", "success", "https://github.com/run/1", SkippedJobs: true));
+        Deployment("demo1-ui", "completed", "success");
+        await using var db = await DbAsync("demo1-bff", "demo1-ui");
+
+        var status = await Service(db).GetStatusAsync(Slug);
+
+        StateOf(status!, "deployment:bff").Should().Be(StarterAppsState.NotStarted);
+        status!.Steps.Single(s => s.Key == "deployment:bff").Message.Should().Contain("skipped the deploy");
+        StateOf(status!, "deployment:ui").Should().Be(StarterAppsState.Done);
+        status.State.Should().NotBe(StarterAppsState.Done);
     }
 
     [Fact]

@@ -152,6 +152,7 @@ export class StarterAppsPanelComponent implements OnInit {
 							break;
 						case 'startedPlan':
 						case 'startedDeploy':
+						case 'startedDeployment':
 						case 'waiting':
 							this.step(STARTER_APPS_POLL_MS);
 							break;
