@@ -33,6 +33,9 @@ export class UiStack extends Stack {
 
     this.distribution = new Distribution(this, 'LaunchpadDistribution', {
       comment: `${PLATFORM.prefix}-launchpad`,
+      // Off during the API key incident (#439): the Launchpad has no sign-in yet. Turn it back on only when it signs
+      // users in with Cognito and calls the API with their token.
+      enabled: false,
       defaultRootObject: 'index.html',
       priceClass: PriceClass.PRICE_CLASS_100,
       httpVersion: HttpVersion.HTTP2_AND_3,

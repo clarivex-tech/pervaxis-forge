@@ -1,8 +1,9 @@
 name: Launchpad Deploy
 
-# Builds the Launchpad UI and uploads it to the Forge platform account 024711275595
-# (docs/FORGE_PLATFORM_ACCOUNT_PLAN.md). Signs in with OIDC, no stored keys. The API address and key are written into
-# environment.prod.ts at build time from the Forge stacks, so they are never committed.
+# Builds the Launchpad UI and uploads it to the Forge platform account (docs/FORGE_PLATFORM_ACCOUNT_PLAN.md). Signs in
+# with OIDC, no stored keys. The API address is written into environment.prod.ts at build time from the Forge stacks.
+# No API key goes into the bundle: the files are public, so a key there is readable by anyone (#439). API keys are
+# for trusted agents and automation only; the Launchpad will sign users in with Cognito instead.
 on:
   push:
     branches: [develop]
@@ -60,7 +61,6 @@ jobs:
           }
           {
             echo "API_URL=$(output PervaxisForge-Api ApiUrl)"
-            echo "API_KEY_SECRET_ARN=$(output PervaxisForge-Api ApiKeySecretArn)"
             echo "BUCKET=$(output PervaxisForge-Ui LaunchpadBucketName)"
             echo "DISTRIBUTION_ID=$(output PervaxisForge-Ui LaunchpadDistributionId)"
           } >> "$GITHUB_ENV"
@@ -69,14 +69,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          key="$(aws secretsmanager get-secret-value --secret-id "$API_KEY_SECRET_ARN" --query SecretString --output text \
-            | jq -r '."Forge:Authentication:ApiKey"')"
-          echo "::add-mask::$key"
           cat > apps/launchpad/src/environments/environment.prod.ts <<EOF
           export const environment = {
           	production: true,
           	apiBaseUrl: '${API_URL}',
-          	apiKey: '${key}',
+          	apiKey: '',
           	useMockApi: false,
           	enableHttpLogging: false,
           };
@@ -84,6 +81,16 @@ jobs:
 
       - name: Build (production)
         run: npx nx build launchpad --configuration=production
+
+      - name: No API key in the bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Prints file names only, never the matched text.
+          if grep -rlE "apiKey:[[:space:]]*[\"'\`][^\"'\`]+[\"'\`]" dist/apps/launchpad/browser; then
+            echo "::error::The Launchpad build contains an API key. Browser code must not hold API keys (#439)."
+            exit 1
+          fi
 
       - name: Upload to S3
         run: |
