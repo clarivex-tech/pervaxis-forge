@@ -40,8 +40,8 @@ public static class ForgeScopes
 
     /// <summary>
     /// Generate a service and push the result to a GitHub print repository.
-    /// Gates the main generate endpoint (which can optionally push) and quick-start
-    /// (which always pushes both BFF and UI prints).
+    /// Gates the main generate endpoint (which can optionally push) and Launch Starter Apps
+    /// (which pushes the starter prints).
     /// </summary>
     public const string Push = "push";
 

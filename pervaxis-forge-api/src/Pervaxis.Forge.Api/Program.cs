@@ -195,6 +195,7 @@ builder.Services.AddScoped<IAwsAccountService, AwsAccountService>();
 // Launch Starter Apps (issue #408).
 builder.Services.AddSingleton<StarterCatalog>();
 builder.Services.AddScoped<IStarterAppsService, StarterAppsService>();
+builder.Services.AddScoped<IStarterAppsLauncher, StarterAppsLauncher>();
 builder.Services.AddSingleton<IForgeHashingService, ForgeHashingService>();
 builder.Services.AddSingleton<Func<string, IGitHubClient>>(
     _ => token => new GitHubClient(new ProductHeaderValue("pervaxis-forge"))
