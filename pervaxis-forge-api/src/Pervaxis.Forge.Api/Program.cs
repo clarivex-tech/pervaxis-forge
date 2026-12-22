@@ -192,6 +192,9 @@ builder.Services.Configure<ForgeAccountCreationOptions>(builder.Configuration.Ge
 builder.Services.AddSingleton<OrganizationsClientFactory>(
     _ => credentials => new Amazon.Organizations.AmazonOrganizationsClient(credentials, Amazon.RegionEndpoint.USEast1));
 builder.Services.AddScoped<IAwsAccountService, AwsAccountService>();
+// Launch Starter Apps (issue #408).
+builder.Services.AddSingleton<StarterCatalog>();
+builder.Services.AddScoped<IStarterAppsService, StarterAppsService>();
 builder.Services.AddSingleton<IForgeHashingService, ForgeHashingService>();
 builder.Services.AddSingleton<Func<string, IGitHubClient>>(
     _ => token => new GitHubClient(new ProductHeaderValue("pervaxis-forge"))
@@ -356,6 +359,7 @@ app.MapGitHubEndpoints();
 app.MapAgentCredentialEndpoints();
 app.MapHumanApprovalEndpoints();
 app.MapAwsAccountEndpoints();
+app.MapStarterAppsEndpoints();
 
 app.Run();
 

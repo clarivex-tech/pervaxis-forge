@@ -306,6 +306,40 @@ public sealed class PressInfraRunServiceTests
         return buffer.ToArray();
     }
 
+    [Fact]
+    public async Task Find_latest_returns_the_newest_run_for_this_vertical_and_environment()
+    {
+        await using var db = await CreateDbAsync();
+        var github = new FakeGitHub();
+        github.On(HttpMethod.Get, "/repos/clarivex-tech/pervaxis-forge/actions/workflows/press-infra-deploy.yml/runs",
+            _ => Json(HttpStatusCode.OK, $$"""
+                {"workflow_runs":[
+                  {"id":50,"display_title":"Press Infra deploy other-dev [{{RequestId}}]"},
+                  {"id":49,"display_title":"Press Infra deploy {{Slug}}-stage [{{RequestId}}]"},
+                  {"id":42,"display_title":"Press Infra plan {{Slug}}-dev [{{RequestId}}]"},
+                  {"id":41,"display_title":"Press Infra deploy {{Slug}}-dev [{{RequestId}}]"}]}
+                """));
+        github.On(HttpMethod.Get, RunsPath + "42", _ => Json(HttpStatusCode.OK, Run("in_progress", null)));
+
+        var run = await CreateService(db, github).FindLatestAsync(Slug, "dev");
+
+        run!.RunId.Should().Be(42);
+        run.State.Should().Be(PressInfraRunState.InProgress);
+    }
+
+    [Fact]
+    public async Task Find_latest_returns_null_when_the_vertical_has_no_recent_run()
+    {
+        await using var db = await CreateDbAsync();
+        var github = new FakeGitHub();
+        github.On(HttpMethod.Get, "/repos/clarivex-tech/pervaxis-forge/actions/workflows/press-infra-deploy.yml/runs",
+            _ => Json(HttpStatusCode.OK, """{"workflow_runs":[{"id":50,"display_title":"Press Infra deploy other-dev [x1234567]"}]}"""));
+
+        var run = await CreateService(db, github).FindLatestAsync(Slug, "dev");
+
+        run.Should().BeNull();
+    }
+
     private const string BootstrapDispatchPath = "/repos/clarivex-tech/pervaxis-forge/actions/workflows/account-bootstrap.yml/dispatches";
 
     private static StartAccountBootstrapRequest Bootstrap(string environment = "dev", string owner = "owner@clarivex.tech") =>

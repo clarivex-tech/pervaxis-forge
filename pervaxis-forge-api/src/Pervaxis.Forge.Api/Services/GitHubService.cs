@@ -35,6 +35,23 @@ public sealed class GitHubService : IGitHubService
         this.gitHubClientFactory = gitHubClientFactory;
     }
 
+    public async Task<WorkflowRunSummary?> GetLatestPushRunAsync(string accessToken, string orgName, string repoName, string branch, CancellationToken ct = default)
+    {
+        try
+        {
+            var runs = await gitHubClientFactory(accessToken).Actions.Workflows.Runs.List(
+                orgName, repoName,
+                new WorkflowRunsRequest { Branch = branch, Event = "push" },
+                new ApiOptions { PageSize = 1, PageCount = 1, StartPage = 1 });
+            var run = runs.WorkflowRuns.FirstOrDefault();
+            return run is null ? null : new WorkflowRunSummary(run.Name, run.Status.StringValue, run.Conclusion?.StringValue, run.HtmlUrl);
+        }
+        catch (Octokit.NotFoundException)
+        {
+            return null;
+        }
+    }
+
     public async Task<bool> RepositoryExistsAsync(string accessToken, string orgName, string repoName, CancellationToken ct = default)
     {
         try
