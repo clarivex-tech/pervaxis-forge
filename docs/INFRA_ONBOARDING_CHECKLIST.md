@@ -69,6 +69,34 @@ Enroll → provision (wizard path) → generate and push the BFF and UI → merg
 PlatformAdmin signs in with Cognito → UI calls the BFF → the BFF reads the tenant from PostgreSQL. Each BFF accepts
 only its own UI origin and its own vertical's tokens.
 
+## Account creation (verified 2026-12-22, #391, on `fiat-punto-honda`)
+
+| Step | Who | Verified |
+|---|---|---|
+| Enter only the account name in the enrollment wizard (one word, lowercase letters and digits, 3 to 20 characters) | User | Yes (#396) |
+| Account `<vertical>-<name>` created in the Organization; root email `awsaccounts+<vertical>-<name>@clarivex.tech` (numeric suffix when used before) | Forge (`pervaxis-forge-account-creator`) | Yes (#393, #394) |
+| Account moved into the `forge-verticals` OU; only accounts there can be bootstrapped | Forge | Yes (#395) |
+| CDK bootstrap and `PressInfra-Access` (`pervaxis-forge-read`, `pervaxis-press-infra-deploy`) by the `account-bootstrap` workflow | GitHub Actions | Yes (#395) |
+| Account ID and Forge role ARN filled in, read-only; region fixed to `us-east-1` | Wizard | Yes (#396) |
+
+One-time setup, already done: `bootstrap-management-account.ps1` in the management account; SSM settings
+`/pervaxis-forge/account-creation/*` in the Forge account; GitHub environment `account-bootstrap` with the two role ARNs.
+A new account cannot be closed for 7 days.
+
+## Launch Starter Apps (verified 2026-12-22, #408, on `fiat-punto`)
+
+On the enrolled vertical's dashboard, **Launch starter apps** runs, one step per call and resuming after any failure:
+Press Infra preview, then deploy for dev with the database (stops for review when the preview reports data at risk) →
+BFF print generated with the Press Infra identity and pushed to a new `<vertical>-bff` → UI print to a new
+`<vertical>-ui` → each repository's deploy run (Forge starts it when the push run skipped it). A second launch starts
+nothing. Existing repositories Forge did not create are never pushed into.
+
+Verified after the run: Cognito sign-in in the hosted UI, `/api/v1/me`, tenants, workspace tasks list and create (201),
+exactly one `Access-Control-Allow-Origin` on preflight and responses, BFF `/health` 200.
+
+Fixed on the way: BFF deploy opt-in for starter prints (#416), CORS owned by the BFF only (#417), asynchronous request
+cleanup on Lambda for the workspace endpoints (#418; existing BFF repositories updated by PR).
+
 ## Not built
 
 - Network/VPC stack: not planned, the database is public with TLS (#328).
@@ -78,5 +106,6 @@ only its own UI origin and its own vertical's tokens.
 
 - The wizard cannot switch on the budget and Frappe stacks (#371).
 - Repositories created before #386 never run workflows on push; recreate them.
+- BFF repositories generated before #418 need its asynchronous cleanup change by PR, or workspace calls return 502.
 - Cleanup: the user pool, UI bucket, usage table and Frappe secret are kept when their stack is deleted, and the
   database needs deletion protection turned off first. A full cleanup removes these by hand until removal is built (T19).
