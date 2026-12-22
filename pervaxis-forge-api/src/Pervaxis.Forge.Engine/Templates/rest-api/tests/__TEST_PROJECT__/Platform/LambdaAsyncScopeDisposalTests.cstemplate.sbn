@@ -1,0 +1,127 @@
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+using {{ model.names.namespace }}.Platform.Infrastructure.Middleware;
+namespace {{ model.names.test_project_name }}.Platform;
+/// <summary>
+/// Replays how Amazon.Lambda.AspNetCoreServer ends a request: response-completed callbacks in registration order, then
+/// a synchronous scope.Dispose(). A scoped service that is only IAsyncDisposable (Core's TenantEfUnitOfWork) made that
+/// dispose throw, so the Lambda invocation failed and the Function URL answered 502.
+/// </summary>
+public sealed class LambdaAsyncScopeDisposalTests
+{
+    [Fact]
+    public async Task Without_the_middleware_the_adapter_dispose_throws()
+    {
+        var (scope, context, callbacks) = Request();
+        context.RequestServices.GetRequiredService<AsyncOnlyService>();
+
+        await callbacks.RunAsync();
+
+        Assert.Throws<InvalidOperationException>(() => scope.Dispose());
+    }
+
+    [Fact]
+    public async Task With_the_middleware_the_scope_is_disposed_asynchronously_after_every_other_callback()
+    {
+        var (scope, context, callbacks) = Request();
+        var order = new List<string>();
+        var middleware = new LambdaAsyncScopeDisposalMiddleware(httpContext =>
+        {
+            var service = httpContext.RequestServices.GetRequiredService<AsyncOnlyService>();
+            // A callback registered by the pipeline still sees live services.
+            httpContext.Response.OnCompleted(() =>
+            {
+                order.Add(service.Disposed ? "pipeline callback after dispose" : "pipeline callback");
+                return Task.CompletedTask;
+            });
+            return Task.CompletedTask;
+        });
+
+        await middleware.InvokeAsync(context);
+        await callbacks.RunAsync();
+
+        scope.Dispose();
+        Assert.Equal(["pipeline callback"], order);
+        Assert.True(callbacks.Services.Single().Disposed);
+    }
+
+    [Fact]
+    public async Task The_scope_is_disposed_even_when_the_pipeline_throws()
+    {
+        var (scope, context, callbacks) = Request();
+        var middleware = new LambdaAsyncScopeDisposalMiddleware(httpContext =>
+        {
+            httpContext.RequestServices.GetRequiredService<AsyncOnlyService>();
+            throw new InvalidOperationException("handler failed");
+        });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => middleware.InvokeAsync(context));
+        await callbacks.RunAsync();
+
+        scope.Dispose();
+        Assert.True(callbacks.Services.Single().Disposed);
+    }
+
+    private static (IServiceScope Scope, DefaultHttpContext Context, CompletedCallbacks Callbacks) Request()
+    {
+        var callbacks = new CompletedCallbacks();
+        var provider = new ServiceCollection()
+            .AddScoped(_ =>
+            {
+                var service = new AsyncOnlyService();
+                callbacks.Services.Add(service);
+                return service;
+            })
+            .BuildServiceProvider();
+        var scope = provider.CreateScope();
+        var features = new FeatureCollection();
+        features.Set<IHttpRequestFeature>(new HttpRequestFeature());
+        features.Set<IHttpResponseFeature>(callbacks);
+        features.Set<IHttpResponseBodyFeature>(new StreamResponseBodyFeature(new MemoryStream()));
+        var context = new DefaultHttpContext(features) { RequestServices = scope.ServiceProvider };
+        return (scope, context, callbacks);
+    }
+
+    /// <summary>Like Core's TenantEfUnitOfWork: async disposal only.</summary>
+    private sealed class AsyncOnlyService : IAsyncDisposable
+    {
+        public bool Disposed { get; private set; }
+        public ValueTask DisposeAsync()
+        {
+            Disposed = true;
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    /// <summary>The Lambda adapter's response feature: OnCompleted callbacks run in registration order.</summary>
+    private sealed class CompletedCallbacks : HttpResponseFeature
+    {
+        private readonly List<(Func<object, Task> Callback, object State)> _callbacks = [];
+        public List<AsyncOnlyService> Services { get; } = [];
+        public override void OnCompleted(Func<object, Task> callback, object state) => _callbacks.Add((callback, state));
+        public async Task RunAsync()
+        {
+            foreach (var (callback, state) in _callbacks)
+                await callback(state);
+        }
+    }
+}

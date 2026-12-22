@@ -345,6 +345,11 @@ public static class ForgeHost
 {{- end }}
 
         // -- Middleware pipeline (order is critical) ------------------------------------------
+        // 0. On Lambda, outermost: dispose request services asynchronously (see the middleware for why).
+        if (LambdaAsyncScopeDisposalMiddleware.IsRunningOnLambda)
+        {
+            app.UseMiddleware<LambdaAsyncScopeDisposalMiddleware>();
+        }
         // 1. Correlation ID first -- establishes request identity for all downstream
 {{ if model.manifest.observability == null || model.manifest.observability.correlation_id_enabled }}
         app.UseMiddleware<CorrelationIdMiddleware>();
