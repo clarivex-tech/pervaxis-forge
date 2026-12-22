@@ -28,6 +28,8 @@ const TAGGABLE: Readonly<Record<string, TagFormat>> = {
   'AWS::RDS::DBInstance': 'list',
   'AWS::RDS::DBSubnetGroup': 'list',
   'AWS::RDS::DBParameterGroup': 'list',
+  'AWS::SNS::Topic': 'list',
+  'AWS::CloudWatch::Alarm': 'list',
 };
 
 /**
@@ -47,6 +49,9 @@ const NOT_TAGGABLE: ReadonlySet<string> = new Set([
   'AWS::CloudFront::OriginAccessControl',
   'AWS::Lambda::Url',
   'AWS::EC2::SecurityGroupIngress',
+  'AWS::SNS::Subscription',
+  'AWS::SNS::TopicPolicy',
+  'AWS::Logs::QueryDefinition',
 ]);
 
 /** Data resources also carry a data classification (R3.5). The user pool holds users and their tenant assignments. */

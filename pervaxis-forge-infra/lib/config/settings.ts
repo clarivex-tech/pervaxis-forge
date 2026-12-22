@@ -39,6 +39,9 @@ export const HOSTING = {
   githubOrganizationId: '369545393',
   bffMemoryMb: 512,
   bffTimeoutSeconds: 30,
+  /** BFF alarms (issue #422): any failed invocation, and repeated 5xx responses, within 5 minutes. */
+  alarmErrorsPer5Minutes: 1,
+  alarm5xxPer5Minutes: 5,
   /**
    * The BFF's Lambda handler: the assembly name every REST print builds (issue #382). Press Infra owns it, so an
    * infrastructure update never resets it; the print's pipeline uploads only the code.

@@ -18,6 +18,7 @@ One AWS account holds exactly one domain and environment, for example `loanlytic
 | `PressInfra-<domain>-<env>-Hosting` | S3 bucket (private) and CloudFront distribution for the UI | generated bucket name | `/pervaxis/<domain>/<env>/hosting/ui-url`, `ui-bucket`, `ui-distribution-id` |
 | | Lambda function (.NET 10) with a Function URL for the BFF | `<domain>-<env>-bff` | `.../hosting/bff-url`, `bff-function-name` |
 | | GitHub OIDC deploy roles, one per repository (`clarivex-studio/<domain>-bff` and `-ui`, GitHub environment `<env>`) | `<domain>-<env>-bff-deploy`, `<domain>-<env>-ui-deploy` | `.../hosting/bff-deploy-role-arn`, `ui-deploy-role-arn` |
+| | BFF alarms (failed invocations; 5xx responses), emailed to the owner through an SNS topic (confirm the subscription email once), and saved Logs Insights queries for the BFF log group (by correlation ID, by user, failed requests, errors, slow requests) | `<domain>-<env>-bff-errors`, `-bff-5xx`, `-bff-alarms`; queries under `pervaxis/<domain>-<env>/bff/` | - |
 
 ## Inputs
 
@@ -114,6 +115,8 @@ aws ssm get-parameter --name /pervaxis/loanlytic/dev/chat/usage-table --profile 
 |---|---|
 | `AWS::CDK::Metadata` | CDK version reporting only |
 | `AWS::EC2::SecurityGroupIngress` | Rules inherit the security group's tags. |
+| `AWS::SNS::Subscription`, `AWS::SNS::TopicPolicy` | Belong to the alarm topic, which is tagged. |
+| `AWS::Logs::QueryDefinition` | Saved queries; the log group they read is tagged. |
 
 ## Tests
 
