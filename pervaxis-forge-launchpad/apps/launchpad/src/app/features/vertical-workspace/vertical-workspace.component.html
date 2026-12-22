@@ -51,15 +51,6 @@
 
 					<div class="header-actions">
 						<button
-							mat-raised-button
-							color="primary"
-							[routerLink]="['/verticals', slug(), 'generate']"
-							class="generate-btn"
-						>
-							<mat-icon>add_circle_outline</mat-icon>
-							Generate New Services
-						</button>
-						<button
 							mat-icon-button
 							[matTooltip]="'Vertical Settings'"
 							(click)="openSettings()"
@@ -93,6 +84,29 @@
 				</div>
 			</section>
 
+			<mat-divider class="section-divider"></mat-divider>
+			<!-- Two paths for an enrolled vertical (issue #408): one-click starter apps, and on-demand prints. -->
+			<div class="paths">
+				<forge-starter-apps-panel class="path-card" [slug]="slug()" />
+				<section class="path-card generate-section" aria-labelledby="generate-services-title">
+					<div class="generate-text">
+						<h2 id="generate-services-title">Generate Services</h2>
+						<p class="section-description">
+							Add a print on demand: UI, BFF, Integration and the other print types. It uses the infrastructure
+							that is already set up and never repeats onboarding.
+						</p>
+					</div>
+					<button
+						mat-raised-button
+						color="primary"
+						[routerLink]="['/verticals', slug(), 'generate']"
+						class="generate-btn"
+					>
+						<mat-icon>add_circle_outline</mat-icon>
+						Generate Services
+					</button>
+				</section>
+			</div>
 			<mat-divider class="section-divider"></mat-divider>
 
 			<!-- Generated Services Section -->

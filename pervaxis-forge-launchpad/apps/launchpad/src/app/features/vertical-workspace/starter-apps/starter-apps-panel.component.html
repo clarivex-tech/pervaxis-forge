@@ -1,0 +1,123 @@
+<!--
+ ******************************************************************************
+ * Copyright (C) 2026 Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ******************************************************************************
+-->
+<section class="starter-section" aria-labelledby="starter-apps-title">
+	<div class="section-header">
+		<div>
+			<h2 id="starter-apps-title">Launch Starter Apps</h2>
+			<p class="section-description">
+				One click sets up the {{ status()?.environment ?? 'dev' }} infrastructure, generates the starter BFF and UI,
+				creates their repositories and lets CI deploy them. Finished steps are skipped, so you can resume at any time.
+			</p>
+		</div>
+		@if (actionLabel(); as label) {
+			<button mat-raised-button color="primary" class="launch-btn" (click)="start()" [disabled]="running() || loading()">
+				@if (running()) {
+					<mat-spinner diameter="18" />
+					Working…
+				} @else {
+					<mat-icon>{{ label === 'Try again' ? 'refresh' : 'rocket_launch' }}</mat-icon>
+					{{ label }}
+				}
+			</button>
+		}
+	</div>
+
+	@if (loading()) {
+		<div class="loading-state">
+			<mat-spinner diameter="32" />
+			<p>Checking the starter apps…</p>
+		</div>
+	}
+
+	@if (error(); as message) {
+		<p class="notice notice-error" role="alert">
+			<mat-icon>error</mat-icon>
+			{{ message }}
+		</p>
+	}
+
+	@if (status(); as current) {
+		<ol class="steps">
+			@for (step of current.steps; track step.key) {
+				<li class="step" [class]="'step step-' + step.state">
+					<span class="step-icon">
+						@if (step.state === 'inProgress') {
+							<mat-spinner diameter="20" />
+						} @else {
+							<mat-icon>{{ stepIcon(step.state) }}</mat-icon>
+						}
+					</span>
+					<div class="step-body">
+						<span class="step-title">{{ step.title }}</span>
+						@if (step.message) {
+							<span class="step-message">{{ step.message }}</span>
+						}
+						@if (step.links.length > 0) {
+							<span class="step-links">
+								@for (link of step.links; track link.url) {
+									@if (isLaunchpadPath(link.url)) {
+										<a [routerLink]="link.url">{{ link.label }}</a>
+									} @else {
+										<a [href]="link.url" target="_blank" rel="noopener">{{ link.label }}</a>
+									}
+								}
+							</span>
+						}
+					</div>
+				</li>
+			}
+		</ol>
+
+		@if (pressInfraPath(); as path) {
+			<div class="notice notice-warning" role="alert">
+				<mat-icon>warning</mat-icon>
+				<span>The infrastructure preview needs your review before anything is deployed.</span>
+				<a mat-stroked-button [routerLink]="path">Open Press Infra</a>
+			</div>
+		} @else if (blockedStep(); as blocked) {
+			<p class="notice notice-warning" role="alert">
+				<mat-icon>warning</mat-icon>
+				{{ blocked.message }}
+			</p>
+		}
+
+		@if (current.uiUrl || current.bffUrl) {
+			<div class="urls">
+				@if (current.uiUrl) {
+					<a mat-stroked-button [href]="current.uiUrl" target="_blank" rel="noopener">
+						<mat-icon>open_in_new</mat-icon>
+						Open the UI
+					</a>
+				}
+				@if (current.bffUrl) {
+					<a mat-stroked-button [href]="bffHealthUrl(current.bffUrl)" target="_blank" rel="noopener">
+						<mat-icon>monitor_heart</mat-icon>
+						BFF health
+					</a>
+				}
+			</div>
+		}
+
+		@if (done()) {
+			<p class="notice notice-success">
+				<mat-icon>check_circle</mat-icon>
+				The starter apps are deployed.
+			</p>
+		}
+	}
+</section>
