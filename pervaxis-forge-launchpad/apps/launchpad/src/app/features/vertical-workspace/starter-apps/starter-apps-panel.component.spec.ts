@@ -81,7 +81,7 @@ describe('starter apps helpers', () => {
 		expect(isLaunchpadPath('/verticals/demo1/generate')).toBe(true);
 		expect(isLaunchpadPath('https://github.com/run/1')).toBe(false);
 		expect(isLaunchpadPath('//evil.example')).toBe(false);
-		expect(bffHealthUrl('https://bff.example/')).toBe('https://bff.example/healthz');
+		expect(bffHealthUrl('https://bff.example/')).toBe('https://bff.example/health');
 	});
 });
 
@@ -139,7 +139,7 @@ describe('StarterAppsPanelComponent', () => {
 		expect(component.running()).toBe(false);
 		fixture.detectChanges();
 		const links = Array.from(element.querySelectorAll('.urls a')).map((a) => a.getAttribute('href'));
-		expect(links).toEqual(['https://ui.example', 'https://bff.example/healthz']);
+		expect(links).toEqual(['https://ui.example', 'https://bff.example/health']);
 		expect(element.querySelector('.launch-btn')).toBeNull();
 		expect(element.querySelector('.notice-success')).not.toBeNull();
 		jest.advanceTimersByTime(STARTER_APPS_POLL_MS * 4);

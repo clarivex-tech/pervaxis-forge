@@ -76,16 +76,19 @@ test('BFF: .NET 10 on arm64, no VPC, own logs only, Function URL that allows onl
     Timeout: 30,
     VpcConfig: Match.absent(),
   });
+  // The BFF owns CORS. CORS on the URL as well adds a second Access-Control-Allow-Origin header (#412).
   template.hasResourceProperties('AWS::Lambda::Url', {
     AuthType: 'NONE',
-    Cors: Match.objectLike({ AllowOrigins: [Match.anyValue()] }),
+    Cors: Match.absent(),
   });
-  const url = Object.values(template.findResources('AWS::Lambda::Url'))[0] as {
-    Properties: { Cors: { AllowOrigins: unknown[] } };
+  const fn = Object.values(template.findResources('AWS::Lambda::Function'))
+    .find((resource) => (resource as { Properties: { FunctionName?: string } }).Properties.FunctionName === 'loanlytic-dev-bff') as {
+    Properties: { Environment: { Variables: Record<string, unknown> } };
   };
-  const origins = JSON.stringify(url.Properties.Cors.AllowOrigins);
+  const origins = JSON.stringify(fn.Properties.Environment.Variables['Forge__Cors__AllowedOrigins__0']);
   assert.ok(origins.includes('https://') && origins.includes('UiDistribution') && origins.includes('DomainName'), 'the allowed origin is the CloudFront address');
   assert.ok(!origins.includes('*'), 'no wildcard origin');
+  assert.equal(fn.Properties.Environment.Variables['Forge__Cors__AllowedOrigins__1'], undefined, 'exactly one allowed origin');
 });
 
 test('deploy roles: each trusts one repository and the GitHub environment named like the environment', () => {
