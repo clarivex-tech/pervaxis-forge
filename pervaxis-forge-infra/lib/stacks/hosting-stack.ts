@@ -17,7 +17,7 @@ import { NagSuppressions } from 'cdk-nag';
 import type { Construct } from 'constructs';
 import type { OnboardingInputs } from '../config/inputs';
 import { parameterPath, resourceName } from '../config/naming';
-import { ENVIRONMENT_SETTINGS, HOSTING } from '../config/settings';
+import { CHAT, ENVIRONMENT_SETTINGS, HOSTING } from '../config/settings';
 import { BffMonitoring } from '../constructs/bff-monitoring';
 import { PublishedParameter } from '../constructs/published-parameter';
 import type { DatabaseConnection } from './database-stack';
@@ -52,6 +52,7 @@ export function trustedSubjects(repository: string, environment: string): string
  * API-key sign-in and telemetry export are off: the hosted BFF signs users in with Cognito and has no collector.
  * The BFF's own CloudWatch sink is off: Lambda already sends its output to the function's log group, and the sink
  * would need extra log permissions and store every event twice (#412).
+ * Chat runs on the one model Press Infra grants (#428).
  */
 export function bffEnvironment(uiUrl: string, props: Pick<HostingStackProps, 'usageTable' | 'database'>): Record<string, string> {
   const environment: Record<string, string> = {
@@ -60,6 +61,7 @@ export function bffEnvironment(uiUrl: string, props: Pick<HostingStackProps, 'us
     Forge__Secrets__UseSecretsManager: 'false',
     OpenTelemetry__Enabled: 'false',
     Serilog__CloudWatch__Enabled: 'false',
+    Chat__ModelId: CHAT.modelId,
   };
   if (props.usageTable) {
     environment['Usage__TableName'] = props.usageTable.tableName;
@@ -145,10 +147,21 @@ export class HostingStack extends Stack {
     });
     const bffRole = new Role(this, 'BffRole', {
       assumedBy: new ServicePrincipal('lambda.amazonaws.com'),
-      description: 'The BFF function: its own logs, the usage table and the database credential.',
+      description: 'The BFF function: its own logs, the usage table, the database credential and the chat model.',
     });
     bffLogs.grantWrite(bffRole);
     props.usageTable?.grantReadWriteData(bffRole);
+    // Chat (#428): the inference profile, and the foundation model in each region it routes to, only through it.
+    const inferenceProfileArn = `arn:${this.partition}:bedrock:${this.region}:${this.account}:inference-profile/${CHAT.modelId}`;
+    bffRole.addToPolicy(new PolicyStatement({
+      actions: ['bedrock:InvokeModel'],
+      resources: [inferenceProfileArn],
+    }));
+    bffRole.addToPolicy(new PolicyStatement({
+      actions: ['bedrock:InvokeModel'],
+      resources: CHAT.modelRegions.map((region) => `arn:${this.partition}:bedrock:${region}::foundation-model/${CHAT.foundationModelId}`),
+      conditions: { StringEquals: { 'bedrock:InferenceProfileArn': inferenceProfileArn } },
+    }));
     if (props.database) {
       bffRole.addToPolicy(new PolicyStatement({
         actions: ['secretsmanager:GetSecretValue', 'secretsmanager:DescribeSecret'],

@@ -66,12 +66,15 @@ public sealed class ChatAssistantGenerationTests
 
         var appSettings = files.Single(file => file.Key.EndsWith("/appsettings.json", StringComparison.Ordinal)).Value;
         Assert.Contains("\"Chat\"", appSettings, StringComparison.Ordinal);
-        Assert.Contains("\"Enabled\": false", appSettings, StringComparison.Ordinal);
         Assert.Contains("\"DefaultMonthlyTokenLimit\": 100000", appSettings, StringComparison.Ordinal);
         Assert.Contains("\"MaxOutputTokens\": 512", appSettings, StringComparison.Ordinal);
         Assert.Contains("\"ReclamationIntervalSeconds\": 300", appSettings, StringComparison.Ordinal);
         using (var appSettingsDocument = System.Text.Json.JsonDocument.Parse(appSettings))
         {
+            // Chat is on by default; Press Infra grants the BFF this model (#428).
+            var chat = appSettingsDocument.RootElement.GetProperty("Chat");
+            Assert.True(chat.GetProperty("Enabled").GetBoolean());
+            Assert.Equal("us.amazon.nova-micro-v1:0", chat.GetProperty("ModelId").GetString());
             var usage = appSettingsDocument.RootElement.GetProperty("Usage");
             Assert.Equal("pervaxis-tenant-usage", usage.GetProperty("TableName").GetString());
             Assert.Equal(100000, usage.GetProperty("MonthlyLimits").GetProperty("ai.chat.tokens").GetInt32());
