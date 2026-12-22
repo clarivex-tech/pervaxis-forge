@@ -42,6 +42,11 @@ public interface IGitHubService
     Task<BranchProtectionOutcome> ConfigureBranchProtectionAsync(string accessToken, string orgName, string repoName, string branch, CancellationToken ct = default);
 
     Task DeleteRepositoryAsync(string accessToken, string orgName, string repoName, CancellationToken ct = default);
-    /// <summary>The latest run started by a push to <paramref name="branch"/>, or null when there is none or no repository.</summary>
-    Task<WorkflowRunSummary?> GetLatestPushRunAsync(string accessToken, string orgName, string repoName, string branch, CancellationToken ct = default);
+    /// <summary>
+    /// The latest run of <paramref name="workflowFile"/> on <paramref name="branch"/>, with whether a job was skipped,
+    /// or null when there is none, or no such repository or workflow.
+    /// </summary>
+    Task<WorkflowRunSummary?> GetLatestWorkflowRunAsync(string accessToken, string orgName, string repoName, string workflowFile, string branch, CancellationToken ct = default);
+    /// <summary>Starts <paramref name="workflowFile"/> on <paramref name="branch"/> (its <c>workflow_dispatch</c> trigger).</summary>
+    Task DispatchWorkflowAsync(string accessToken, string orgName, string repoName, string workflowFile, string branch, CancellationToken ct = default);
 }

@@ -50,6 +50,7 @@ export interface StarterAppsStatus {
 export type StarterAppsAction =
 	| 'startedPlan'
 	| 'startedDeploy'
+	| 'startedDeployment'
 	| 'generated'
 	| 'waiting'
 	| 'blocked'

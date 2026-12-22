@@ -25,6 +25,8 @@ public static class StarterAppsAction
     public const string StartedDeploy = "startedDeploy";
     /// <summary>A starter print was generated and pushed to a new repository.</summary>
     public const string Generated = "generated";
+    /// <summary>A starter print's deploy workflow was started (it had not deployed yet).</summary>
+    public const string StartedDeployment = "startedDeployment";
     /// <summary>A step is running (Press Infra or a deployment); nothing new was started.</summary>
     public const string Waiting = "waiting";
     /// <summary>A step needs a person (data at risk, or a repository Forge did not create); nothing was started.</summary>

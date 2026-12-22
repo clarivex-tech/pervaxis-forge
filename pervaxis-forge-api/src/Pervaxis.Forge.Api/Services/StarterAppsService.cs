@@ -183,13 +183,18 @@ public sealed class StarterAppsService(
         {
             var recent = record.PushedAt is { } pushed && clock.GetUtcNow() - pushed < FirstRunGrace;
             return recent
-                ? step with { State = StarterAppsState.InProgress, Message = "Waiting for the first deployment run." }
-                : step with { State = StarterAppsState.Failed, Message = "No deployment run was found. Open the repository's Actions tab." };
+                ? step with { State = StarterAppsState.InProgress, Message = "Waiting for the deployment run to start." }
+                : step with { Message = "Not deployed yet. Launch starts the deployment." };
         }
 
         step = step with { Links = [new StarterAppsLink("Deployment run", run.HtmlUrl)] };
         if (run.Status != "completed")
             return step with { State = StarterAppsState.InProgress, Message = $"{run.Name} is running." };
+        if (run.Conclusion == "success" && run.SkippedJobs)
+        {
+            // A deploy run with its deploy job skipped still succeeds, but nothing reached AWS.
+            return step with { State = StarterAppsState.NotStarted, Message = $"{run.Name} skipped the deploy. Launch starts the deployment." };
+        }
         return run.Conclusion == "success"
             ? step with { State = StarterAppsState.Done, Message = $"{run.Name} succeeded." }
             : step with { State = StarterAppsState.Failed, Message = $"{run.Name} ended with \"{run.Conclusion ?? "unknown"}\". Fix it in the repository and push again." };
