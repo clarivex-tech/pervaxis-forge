@@ -50,6 +50,7 @@ Use explicit business routes `api/v1/<feature>/<entities>` (kebab-case, plural).
 ## 5. Frappe (only if the spec says so)
 - Never call Frappe with your own `HttpClient`, keys or retries. Use the shared Genesis Frappe client.
 - State in the feature README which system is the source of truth. If the DB is, Frappe is updated by a separate idempotent sync, not inline.
+- If Frappe is the source of truth (CRUDA on a DocType), follow `skills/frappe-doctype-crud.md`.
 
 ## 6. Tests (same PR)
 - Service unit tests: happy path, not found, validation failure, **tenant isolation (other tenant's id → 404)**.
