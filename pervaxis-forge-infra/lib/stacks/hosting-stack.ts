@@ -49,6 +49,8 @@ export function trustedSubjects(repository: string, environment: string): string
  * The BFF's settings (issue #372). Production mode, CORS for the hosted UI, and, with a database, the connection
  * (no password: the BFF reads it from the RDS-managed secret) and startup migrations, which the BFF owns.
  * API-key sign-in and telemetry export are off: the hosted BFF signs users in with Cognito and has no collector.
+ * The BFF's own CloudWatch sink is off: Lambda already sends its output to the function's log group, and the sink
+ * would need extra log permissions and store every event twice (#412).
  */
 export function bffEnvironment(uiUrl: string, props: Pick<HostingStackProps, 'usageTable' | 'database'>): Record<string, string> {
   const environment: Record<string, string> = {
@@ -56,6 +58,7 @@ export function bffEnvironment(uiUrl: string, props: Pick<HostingStackProps, 'us
     Forge__Cors__AllowedOrigins__0: uiUrl,
     Forge__Secrets__UseSecretsManager: 'false',
     OpenTelemetry__Enabled: 'false',
+    Serilog__CloudWatch__Enabled: 'false',
   };
   if (props.usageTable) {
     environment['Usage__TableName'] = props.usageTable.tableName;

@@ -215,6 +215,8 @@ test('BFF Lambda: Press Infra owns the handler and settings; no database setting
   assert.equal(variables['ASPNETCORE_ENVIRONMENT'], 'Production');
   assert.equal(variables['Forge__Secrets__UseSecretsManager'], 'false');
   assert.equal(variables['OpenTelemetry__Enabled'], 'false');
+  // Lambda already ships stdout to the log group; the in-process sink failed on every request without extra rights.
+  assert.equal(variables['Serilog__CloudWatch__Enabled'], 'false');
   assert.ok(JSON.stringify(variables['Forge__Cors__AllowedOrigins__0']).includes('UiDistribution'), 'CORS is the hosted UI');
   assert.ok(variables['Usage__TableName'], 'usage table name');
   for (const key of ['ConnectionStrings__Default', 'Forge__Database__SecretId', 'Forge__Database__MigrateOnStartup']) {
