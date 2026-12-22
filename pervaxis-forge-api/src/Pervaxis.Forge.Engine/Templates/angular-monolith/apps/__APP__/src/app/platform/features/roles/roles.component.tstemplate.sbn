@@ -26,6 +26,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { TagModule } from 'primeng/tag';
 import { SettingsNavigationComponent } from '../settings/settings-navigation.component';
 import { AdministrationService, PlatformRole } from '../administration/administration.service';
+import { withFailureReference } from '../../core/http/failure-reference';
 
 /**
  * Platform roles. Creating a role creates its Cognito group and its Frappe Role together. A failed role can be retried.
@@ -92,9 +93,9 @@ export class RolesComponent implements OnInit {
     try {
       await action();
     } catch (failure) {
-      this.error.set(failure instanceof HttpErrorResponse
+      this.error.set(withFailureReference(failure instanceof HttpErrorResponse
         ? (failure.error?.detail ?? failure.error?.title ?? 'The role request failed. Try again.')
-        : 'The role request failed. Try again.');
+        : 'The role request failed. Try again.', failure));
     } finally {
       this.busy.set(false);
     }

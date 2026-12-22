@@ -1,0 +1,34 @@
+/**
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
+import { failureReference, withFailureReference } from './failure-reference';
+
+describe('failureReference', () => {
+  it('prefers the ProblemDetails correlation ID, then the header', () => {
+    const headers = new HttpHeaders({ 'X-Correlation-ID': 'from-header' });
+    expect(failureReference(new HttpErrorResponse({ status: 500, error: { correlationId: 'from-body' }, headers }))).toBe('from-body');
+    expect(failureReference(new HttpErrorResponse({ status: 502, headers }))).toBe('from-header');
+  });
+
+  it('adds the reference to the message only when there is one', () => {
+    const headers = new HttpHeaders({ 'x-correlation-id': 'abc-123' });
+    expect(withFailureReference('Save failed.', new HttpErrorResponse({ status: 0, headers }))).toBe('Save failed. Reference: abc-123');
+    expect(withFailureReference('Save failed.', new HttpErrorResponse({ status: 500 }))).toBe('Save failed.');
+    expect(withFailureReference('Save failed.', new Error('offline'))).toBe('Save failed.');
+  });
+});

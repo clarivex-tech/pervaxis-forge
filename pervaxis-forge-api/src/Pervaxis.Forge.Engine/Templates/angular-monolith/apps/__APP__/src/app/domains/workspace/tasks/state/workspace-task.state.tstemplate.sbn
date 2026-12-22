@@ -260,9 +260,9 @@ export class WorkspaceTaskState {
     } else if (status === 404) {
       this.setError('Workspace tasks are unavailable. Refresh to check again.', 'refresh');
     } else if (status === 0 || (status !== null && status >= 500)) {
-      this.setError('Tasks could not be loaded. Check your connection and retry.', 'retry', retry);
+      this.setError(withReference('Tasks could not be loaded. Check your connection and retry.', error), 'retry', retry);
     } else {
-      this.setError('Tasks could not be loaded. Refresh to try again.', 'refresh');
+      this.setError(withReference('Tasks could not be loaded. Refresh to try again.', error), 'refresh');
     }
   }
 
@@ -289,9 +289,9 @@ export class WorkspaceTaskState {
       const message = mutation.kind === 'create'
         ? 'Task creation could not be confirmed. A manual retry may create a duplicate.'
         : 'The change could not be confirmed. You can retry it explicitly.';
-      this.setError(message, 'retry', retry);
+      this.setError(withReference(message, error), 'retry', retry);
     } else {
-      this.setError('The task change failed. Refresh the list before trying again.', 'refresh');
+      this.setError(withReference('The task change failed. Refresh the list before trying again.', error), 'refresh');
     }
   }
 
@@ -336,6 +336,13 @@ export class WorkspaceTaskState {
   }
 }
 
+/** Adds the request ID support needs to find the failure in the API logs (header set by the API or the client). */
+function withReference(message: string, error: unknown): string {
+  const headers: unknown = typeof error === 'object' && error !== null ? Reflect.get(error, 'headers') : null;
+  const get: unknown = typeof headers === 'object' && headers !== null ? Reflect.get(headers, 'get') : null;
+  const id: unknown = typeof get === 'function' ? get.call(headers, 'X-Correlation-ID') : null;
+  return typeof id === 'string' && id.length > 0 ? `${message} Reference: ${id}` : message;
+}
 function httpStatus(error: unknown): number | null {
   if (typeof error !== 'object' || error === null) return null;
   const status = Reflect.get(error, 'status');

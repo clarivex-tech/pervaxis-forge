@@ -16,9 +16,10 @@
  ************************************************************************
  */
 
-import { HttpErrorResponse, HttpInterceptorFn, HttpRequest } from '@angular/common/http';
+import { HttpErrorResponse, HttpHeaders, HttpInterceptorFn, HttpRequest } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { catchError, throwError } from 'rxjs';
+import { CORRELATION_HEADER } from '../http/failure-reference';
 import { LoggerService } from '../services/logger.service';
 
 /** The ProblemDetails fields the API adds to its error responses. */
@@ -42,6 +43,20 @@ function diagnosticsOf(req: HttpRequest<unknown>, error: HttpErrorResponse) {
   };
 }
 
+/**
+ * Gives the caller the correlation ID also when the API never answered (network error, CORS, a 502 from the
+ * gateway), so screens can show it with withFailureReference().
+ */
+function withCorrelationHeader(error: HttpErrorResponse, correlationId: string): HttpErrorResponse {
+  if (correlationId === 'unknown' || error.headers?.has(CORRELATION_HEADER)) return error;
+  return new HttpErrorResponse({
+    error: error.error,
+    headers: (error.headers ?? new HttpHeaders()).set(CORRELATION_HEADER, correlationId),
+    status: error.status,
+    statusText: error.statusText,
+    url: error.url ?? undefined,
+  });
+}
 function asText(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
@@ -71,7 +86,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
           break;
       }
 
-      return throwError(() => error);
+      return throwError(() => withCorrelationHeader(error, diagnostics.correlationId));
     })
   );
 };

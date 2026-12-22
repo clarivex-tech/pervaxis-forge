@@ -31,6 +31,7 @@ import { SettingsNavigationComponent } from '../settings/settings-navigation.com
 import { HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { AdministrationService, ProvisionedUser, TenantSummary, UserLink } from './administration.service';
+import { withFailureReference } from '../../core/http/failure-reference';
 import { SessionStateRegistry } from '../../core/auth/session-state';
 
 @Component({
@@ -209,10 +210,10 @@ export class AdministrationComponent {
     this.busy.set(true); this.error.set(''); this.message.set('');
     try { await work(current); }
     catch (error: unknown) {
-      if (current()) this.error.set(error instanceof HttpErrorResponse
+      if (current()) this.error.set(withFailureReference(error instanceof HttpErrorResponse
         ? error.status === 403 ? 'Platform administrator access is required.'
           : error.error?.title ?? 'The operation failed. Refresh and retry; creation may have succeeded.'
-        : 'The operation failed. Check your connection and refresh before retrying.');
+        : 'The operation failed. Check your connection and refresh before retrying.', error));
     } finally { if (current()) this.busy.set(false); }
   }
 }
