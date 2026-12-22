@@ -99,15 +99,6 @@ internal static class VerticalEndpoints
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .RequireAuthorization("forge.read");
 
-        group.MapPost("/{slug}/quick-start", QuickStart)
-            .WithName("QuickStart")
-            .WithSummary("Generate the default BFF and UI prints and push both to clarivex-studio (idempotent)")
-            .Produces<QuickStartResult>()
-            .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status409Conflict)
-            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
-            .RequireAuthorization("forge.push");
-
         return app;
     }
 
@@ -285,30 +276,5 @@ internal static class VerticalEndpoints
         return result is null
             ? Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Vertical not found.")
             : Results.Ok(result);
-    }
-
-    private static async Task<IResult> QuickStart(
-        string slug,
-        QuickStartRequest request,
-        IGenerationService generationService,
-        HttpContext httpContext,
-        CancellationToken ct)
-    {
-        try
-        {
-            var generatedBy = GenerationEndpoints.ResolveGeneratedBy(httpContext);
-            var result = await generationService.QuickStartAsync(slug, request, generatedBy, ct);
-            return Results.Ok(result);
-        }
-        catch (KeyNotFoundException ex)
-        {
-            return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Vertical not found", detail: ex.Message);
-        }
-        catch (PrintRepositoryException ex)
-        {
-            return ex.Message.Contains("already exists", StringComparison.OrdinalIgnoreCase)
-                ? Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "Repository already exists", detail: ex.Message)
-                : Results.Problem(statusCode: StatusCodes.Status422UnprocessableEntity, title: "Could not push to GitHub", detail: ex.Message);
-        }
     }
 }
