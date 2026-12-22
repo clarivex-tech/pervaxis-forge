@@ -22,6 +22,15 @@ import { forgeAuthGuard } from './core/auth/auth.guard';
 
 export const appRoutes: Routes = [
 	{
+		path: 'login',
+		loadComponent: () => import('./features/auth/login.component').then((m) => m.LoginComponent),
+	},
+	{
+		path: 'auth/callback',
+		loadComponent: () =>
+			import('./features/auth/auth-callback.component').then((m) => m.AuthCallbackComponent),
+	},
+	{
 		path: '',
 		canActivate: [forgeAuthGuard],
 		children: [

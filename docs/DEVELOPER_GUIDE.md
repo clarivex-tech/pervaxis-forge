@@ -83,6 +83,10 @@ Windows with PowerShell is the main setup. Use `;` (not `&&`) to chain commands 
 **Running things locally**
 - **UI only (most UI stories):** set `useMockApi: true` in `pervaxis-forge-launchpad/apps/launchpad/src/environments/environment.ts`
   to use the mock services. **Do not commit that change.** Then `npx nx serve launchpad`.
+- **Launchpad with a real API:** the Launchpad signs in with Cognito and never sends an API key. Put the public
+  `HostedLoginUrl` and `LaunchpadClientId` outputs of `PervaxisForge-Identity` into `auth` in `environment.local.ts`
+  (the client allows `http://localhost:4200`), and run the API with `Forge:Authentication:Scheme` `Both` and the
+  `Forge:Oidc` Cognito settings. API keys are for agents and scripts only.
 - **API:** needs PostgreSQL. There is no in-memory mode. Set `ConnectionStrings:ForgeDb` in
   [.NET user secrets](https://learn.microsoft.com/aspnet/core/security/app-secrets) to a local PostgreSQL (for example in
   Docker). Real values live only in user secrets or `appsettings.Development.json`, which is git-ignored. Never commit them.

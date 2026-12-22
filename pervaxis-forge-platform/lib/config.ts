@@ -74,7 +74,23 @@ export const ACCOUNT_BOOTSTRAP = {
   managementRoleName: `${PLATFORM.prefix}-account-bootstrapper`,
 } as const;
 
-export const STACK_AREAS = ['data', 'ui', 'api', 'access'] as const;
+/**
+ * Launchpad sign-in (#441): the Forge user pool. The admin group may change Forge; other users may only read.
+ * Cognito reserves the words aws, amazon and cognito in the hosted login prefix.
+ */
+export const IDENTITY = {
+  userPoolName: `${PLATFORM.prefix}-users`,
+  launchpadClientName: `${PLATFORM.prefix}-launchpad`,
+  adminGroup: 'forge-admins',
+  hostedLoginPrefix: `${PLATFORM.prefix}-launchpad`,
+  /** `npx nx serve launchpad`: the only other address sign-in may return to. */
+  localLaunchpadOrigin: 'http://localhost:4200',
+  passwordMinLength: 14,
+  /** An admin tool: a working day, then sign in again. */
+  refreshTokenHours: 12,
+} as const;
+
+export const STACK_AREAS = ['data', 'ui', 'identity', 'api', 'access'] as const;
 export type StackArea = (typeof STACK_AREAS)[number];
 
 export function stackName(area: StackArea): string {

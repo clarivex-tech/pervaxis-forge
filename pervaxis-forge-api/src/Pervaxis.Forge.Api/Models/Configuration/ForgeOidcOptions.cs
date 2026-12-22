@@ -35,4 +35,9 @@ public sealed class ForgeOidcOptions
     /// Retained for Auth0 management API compatibility.
     /// </summary>
     public string? Domain { get; set; }
+
+    /// <summary>
+    /// Cognito only: members of this group are Forge administrators. Other signed-in users may only read (#441).
+    /// </summary>
+    public string AdminGroup { get; set; } = "forge-admins";
 }

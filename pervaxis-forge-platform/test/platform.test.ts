@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Match } from 'aws-cdk-lib/assertions';
-import { ACCOUNT_BOOTSTRAP, ACCOUNT_CREATION_PARAMETERS, DATABASE, PLATFORM, standardTags, TAG_KEYS, type StackArea } from '../lib/config';
+import { ACCOUNT_BOOTSTRAP, ACCOUNT_CREATION_PARAMETERS, DATABASE, IDENTITY, PLATFORM, standardTags, TAG_KEYS, type StackArea } from '../lib/config';
 import { build } from './support';
 
 function template(area: string) {
@@ -163,17 +163,17 @@ const TAG_LIST_TYPES: ReadonlySet<string> = new Set([
   'AWS::S3::Bucket', 'AWS::CloudFront::Distribution', 'AWS::SecretsManager::Secret', 'AWS::Logs::LogGroup',
   'AWS::IAM::Role', 'AWS::IAM::OIDCProvider', 'AWS::Lambda::Function',
 ]);
-const TAG_MAP_TYPES: ReadonlySet<string> = new Set(['AWS::ApiGatewayV2::Api', 'AWS::ApiGatewayV2::Stage']);
+const TAG_MAP_TYPES: ReadonlySet<string> = new Set(['AWS::ApiGatewayV2::Api', 'AWS::ApiGatewayV2::Stage', 'AWS::Cognito::UserPool']);
 
 test('every taggable resource carries the standard tags', () => {
   let checked = 0;
   for (const { name, template: t } of build().templates) {
     const area = name.replace('PervaxisForge-', '').toLowerCase() as StackArea;
-    const resources = t.toJSON()['Resources'] as Record<string, { Type: string; Properties?: { Tags?: unknown } }>;
+    const resources = t.toJSON()['Resources'] as Record<string, { Type: string; Properties?: { Tags?: unknown; UserPoolTags?: unknown } }>;
     for (const [id, resource] of Object.entries(resources)) {
       const isList = TAG_LIST_TYPES.has(resource.Type);
       if (!isList && !TAG_MAP_TYPES.has(resource.Type)) continue;
-      const raw = resource.Properties?.Tags;
+      const raw = resource.Properties?.Tags ?? resource.Properties?.UserPoolTags;
       const tags: Record<string, string> = isList
         ? Object.fromEntries(((raw ?? []) as Array<{ Key: string; Value: string }>).map((tag) => [tag.Key, tag.Value]))
         : ((raw ?? {}) as Record<string, string>);
@@ -187,4 +187,67 @@ test('every taggable resource carries the standard tags', () => {
     }
   }
   assert.ok(checked > 10, `expected to check many resources, checked ${checked}`);
+});
+
+test('identity: no self sign-up, MFA required with an authenticator app, strong passwords, retained, deletion protection (#441)', () => {
+  const identity = template('identity');
+  identity.resourceCountIs('AWS::Cognito::UserPool', 1);
+  identity.hasResource('AWS::Cognito::UserPool', {
+    DeletionPolicy: 'Retain',
+    UpdateReplacePolicy: 'Retain',
+    Properties: Match.objectLike({
+      UserPoolName: IDENTITY.userPoolName,
+      AdminCreateUserConfig: { AllowAdminCreateUserOnly: true },
+      MfaConfiguration: 'ON',
+      EnabledMfas: ['SOFTWARE_TOKEN_MFA'],
+      DeletionProtection: 'ACTIVE',
+      UserPoolTier: 'PLUS',
+      UserPoolAddOns: { AdvancedSecurityMode: 'ENFORCED' },
+      Policies: {
+        PasswordPolicy: Match.objectLike({
+          MinimumLength: IDENTITY.passwordMinLength,
+          RequireLowercase: true,
+          RequireUppercase: true,
+          RequireNumbers: true,
+          RequireSymbols: true,
+        }),
+      },
+    }),
+  });
+  identity.hasResourceProperties('AWS::Cognito::UserPoolGroup', { GroupName: IDENTITY.adminGroup });
+  identity.hasResourceProperties('AWS::Cognito::UserPoolDomain', { Domain: IDENTITY.hostedLoginPrefix, ManagedLoginVersion: 2 });
+  identity.resourceCountIs('AWS::Cognito::ManagedLoginBranding', 1);
+});
+
+test('identity: the Launchpad client is public, uses the code flow and returns only to the Launchpad or localhost (#441)', () => {
+  const identity = template('identity');
+  const clients = Object.values(identity.findResources('AWS::Cognito::UserPoolClient')) as Array<{ Properties: Record<string, unknown> }>;
+  assert.equal(clients.length, 1, 'one app client');
+  const client = clients[0]!.Properties;
+  assert.equal(client['GenerateSecret'], false, 'no client secret in a browser app');
+  assert.deepEqual(client['AllowedOAuthFlows'], ['code'], 'authorization code flow only (no implicit flow)');
+  assert.equal(client['AllowedOAuthFlowsUserPoolClient'], true);
+  assert.deepEqual(client['SupportedIdentityProviders'], ['COGNITO']);
+  assert.equal(client['EnableTokenRevocation'], true);
+  assert.equal(client['PreventUserExistenceErrors'], 'ENABLED');
+  for (const [key, suffix] of [['CallbackURLs', '/auth/callback'], ['LogoutURLs', '/login']] as const) {
+    const urls = client[key] as unknown[];
+    assert.equal(urls.length, 2, `${key}: the Launchpad and localhost only`);
+    assert.ok(JSON.stringify(urls[0]).includes('LaunchpadDistribution') && JSON.stringify(urls[0]).includes(suffix), `${key}: the Launchpad`);
+    assert.equal(urls[1], `${IDENTITY.localLaunchpadOrigin}${suffix}`, `${key}: localhost`);
+  }
+});
+
+test('API: people sign in with Cognito, automation keeps the API key (#441)', () => {
+  const fn = Object.values(template('api').findResources('AWS::Lambda::Function')).find(
+    (resource) => resource['Properties']['FunctionName'] === `${PLATFORM.prefix}-api`,
+  );
+  assert.ok(fn, 'API function');
+  const variables = fn['Properties']['Environment']['Variables'] as Record<string, unknown>;
+  assert.equal(variables['Forge__Authentication__Scheme'], 'Both');
+  assert.equal(variables['Forge__Oidc__Provider'], 'Cognito');
+  assert.equal(variables['Forge__Oidc__AdminGroup'], IDENTITY.adminGroup);
+  assert.ok(JSON.stringify(variables['Forge__Oidc__Authority']).includes('Identity'), 'issuer from the Identity stack');
+  assert.ok(JSON.stringify(variables['Forge__Oidc__Audience']).includes('Identity'), 'client ID from the Identity stack');
+  assert.equal(variables['Forge__Authentication__ApiKey'], '', 'no API key in settings');
 });

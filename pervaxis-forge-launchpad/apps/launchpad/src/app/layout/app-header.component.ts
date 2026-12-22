@@ -32,6 +32,7 @@ import {
 	inject,
 } from '@angular/core';
 import { filter, map } from 'rxjs';
+import { AuthService } from '@core/auth/auth.service';
 
 @Component({
 	selector: 'forge-app-header',
@@ -68,9 +69,12 @@ import { filter, map } from 'rxjs';
 
 			<span class="spacer"></span>
 
-			<button mat-icon-button aria-label="Open user menu" [matMenuTriggerFor]="userMenu">
-				<mat-icon>account_circle</mat-icon>
-			</button>
+			@if (auth.isAuthenticated()) {
+				<span class="user-name">{{ auth.username() }}</span>
+				<button mat-icon-button aria-label="Open user menu" [matMenuTriggerFor]="userMenu">
+					<mat-icon>account_circle</mat-icon>
+				</button>
+			}
 		</mat-toolbar>
 
 		<mat-menu #userMenu="matMenu">
@@ -83,9 +87,9 @@ import { filter, map } from 'rxjs';
 				<span>Settings</span>
 			</button>
 			<mat-divider></mat-divider>
-			<button mat-menu-item type="button">
+			<button mat-menu-item type="button" (click)="signOut()">
 				<mat-icon>logout</mat-icon>
-				<span>Logout</span>
+				<span>Sign out</span>
 			</button>
 		</mat-menu>
 	`,
@@ -133,6 +137,12 @@ import { filter, map } from 'rxjs';
 				flex: 1 1 auto;
 			}
 
+			.user-name {
+				margin-right: 0.5rem;
+				font-size: 0.875rem;
+				color: rgba(255, 255, 255, 0.9);
+			}
+
 			@media (max-width: 768px) {
 				.breadcrumb {
 					display: none;
@@ -151,6 +161,7 @@ export class AppHeaderComponent {
 
 	breadcrumbItems: string[] = [];
 
+	readonly auth = inject(AuthService);
 	private readonly router = inject(Router);
 	private readonly activatedRoute = inject(ActivatedRoute);
 
@@ -163,6 +174,10 @@ export class AppHeaderComponent {
 			.subscribe((breadcrumbs) => {
 				this.breadcrumbItems = breadcrumbs;
 			});
+	}
+
+	signOut(): void {
+		void this.auth.logout();
 	}
 
 	private buildBreadcrumb(route: ActivatedRoute, breadcrumbs: string[] = []): string[] {

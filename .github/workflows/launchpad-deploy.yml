@@ -3,7 +3,8 @@ name: Launchpad Deploy
 # Builds the Launchpad UI and uploads it to the Forge platform account (docs/FORGE_PLATFORM_ACCOUNT_PLAN.md). Signs in
 # with OIDC, no stored keys. The API address is written into environment.prod.ts at build time from the Forge stacks.
 # No API key goes into the bundle: the files are public, so a key there is readable by anyone (#439). API keys are
-# for trusted agents and automation only; the Launchpad will sign users in with Cognito instead.
+# for trusted agents and automation only. The Launchpad signs users in with Cognito (#441); the hosted login address
+# and the public app client ID come from the Identity stack.
 on:
   push:
     branches: [develop]
@@ -61,6 +62,9 @@ jobs:
           }
           {
             echo "API_URL=$(output PervaxisForge-Api ApiUrl)"
+            echo "COGNITO_DOMAIN=$(output PervaxisForge-Identity HostedLoginUrl)"
+            echo "COGNITO_CLIENT_ID=$(output PervaxisForge-Identity LaunchpadClientId)"
+            echo "ADMIN_GROUP=$(output PervaxisForge-Identity AdminGroupName)"
             echo "BUCKET=$(output PervaxisForge-Ui LaunchpadBucketName)"
             echo "DISTRIBUTION_ID=$(output PervaxisForge-Ui LaunchpadDistributionId)"
           } >> "$GITHUB_ENV"
@@ -69,11 +73,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          for value in "$API_URL" "$COGNITO_DOMAIN" "$COGNITO_CLIENT_ID" "$ADMIN_GROUP"; do
+            if [ -z "$value" ] || [ "$value" = "None" ]; then
+              echo "::error::A Forge stack output is missing. Deploy PervaxisForge-Identity and PervaxisForge-Api first."
+              exit 1
+            fi
+          done
           cat > apps/launchpad/src/environments/environment.prod.ts <<EOF
           export const environment = {
           	production: true,
           	apiBaseUrl: '${API_URL}',
-          	apiKey: '',
+          	auth: {
+          		cognitoDomain: '${COGNITO_DOMAIN}',
+          		clientId: '${COGNITO_CLIENT_ID}',
+          		adminGroup: '${ADMIN_GROUP}',
+          	},
           	useMockApi: false,
           	enableHttpLogging: false,
           };

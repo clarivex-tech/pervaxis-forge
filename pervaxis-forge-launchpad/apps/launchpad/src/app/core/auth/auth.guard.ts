@@ -15,22 +15,20 @@
  * Website:   https://clarivex.tech
  ************************************************************************
  */
-
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
-
 import { AuthService } from './auth.service';
 
-export const forgeAuthGuard: CanActivateFn = (_route, state) => {
-	const authService = inject(AuthService);
+/** Every Launchpad page needs a signed-in Forge administrator (#441). */
+export const forgeAuthGuard: CanActivateFn = async (_route, state) => {
+	const auth = inject(AuthService);
 	const router = inject(Router);
-
-	if (authService.isAuthenticated() && authService.hasRole('forge-admin')) {
-		return true;
+	if (!(await auth.ensureSession())) {
+		if (auth.status() === 'unavailable') {
+			return router.createUrlTree(['/login']);
+		}
+		await auth.login(state.url);
+		return false;
 	}
-
-	authService.login(state.url);
-	return router.createUrlTree(['/unauthorized'], {
-		queryParams: { returnUrl: state.url },
-	});
+	return auth.isAdmin() ? true : router.createUrlTree(['/unauthorized']);
 };

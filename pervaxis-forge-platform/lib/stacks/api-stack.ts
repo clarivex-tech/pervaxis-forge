@@ -9,13 +9,17 @@ import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
 import { NagSuppressions } from 'cdk-nag';
 import type { Construct } from 'constructs';
 import { StringParameter } from 'aws-cdk-lib/aws-ssm';
-import { ACCOUNT_CREATION_PARAMETERS, ACCOUNT_CREATOR_ROLE_NAME, API, DATABASE, DOMAIN_READ_ROLE_NAME, PLATFORM } from '../config';
+import { ACCOUNT_CREATION_PARAMETERS, ACCOUNT_CREATOR_ROLE_NAME, API, DATABASE, DOMAIN_READ_ROLE_NAME, IDENTITY, PLATFORM } from '../config';
 
 export interface ApiStackProps extends StackProps {
   readonly databaseHost: string;
   readonly databaseSecretArn: string;
   /** The Launchpad URL, allowed by CORS. */
   readonly launchpadOrigin: string;
+  /** Issuer of the Forge user pool's tokens (Identity stack). */
+  readonly issuer: string;
+  /** The Launchpad app client: access tokens must carry this client_id. */
+  readonly launchpadClientId: string;
 }
 
 /**
@@ -108,6 +112,12 @@ export class ApiStack extends Stack {
         Forge__Authentication__ApiKey: '',
         Forge__Secrets__UseSecretsManager: 'true',
         Forge__Secrets__SecretId: apiKey.secretArn,
+        // People sign in with Cognito and send their access token; agents and automation keep the API key (#441).
+        Forge__Authentication__Scheme: 'Both',
+        Forge__Oidc__Provider: 'Cognito',
+        Forge__Oidc__Authority: props.issuer,
+        Forge__Oidc__Audience: props.launchpadClientId,
+        Forge__Oidc__AdminGroup: IDENTITY.adminGroup,
         Forge__Cors__AllowedOrigins__0: props.launchpadOrigin,
         Forge__Cors__AllowedOrigins__1: 'http://localhost:4200',
         PressInfra__GitHub__TokenSecretId: pressInfraToken.secretArn,
@@ -168,10 +178,10 @@ export class ApiStack extends Stack {
       },
     ], true);
     NagSuppressions.addResourceSuppressions([apiKey, pressInfraToken, studioToken], [
-      { id: 'AwsSolutions-SMG4', reason: 'Rotated by hand: the API key is shared with the Launchpad build and the GitHub token is created in GitHub.' },
+      { id: 'AwsSolutions-SMG4', reason: 'Rotated by hand: the API key is for agents and automation only, and the GitHub tokens are created in GitHub.' },
     ]);
     NagSuppressions.addResourceSuppressions(api, [
-      { id: 'AwsSolutions-APIG4', reason: 'The Forge API checks the API key itself (ForgeApiKeyAuthenticationHandler).' },
+      { id: 'AwsSolutions-APIG4', reason: 'The Forge API authenticates every request itself: Cognito access tokens for people, API keys for automation.' },
     ], true);
   }
 }

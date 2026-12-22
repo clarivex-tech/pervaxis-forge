@@ -161,6 +161,17 @@ npx nx test launchpad --watch   # watch mode
 
 ---
 
+## Sign-in (#441)
+
+- The Launchpad signs people in with Cognito (authorization code with PKCE) in `core/auth/`. No API key in browser
+  code, ever (#439): `launchpad-deploy.yml` fails the deploy if a built file contains one.
+- `authInterceptor` adds `Authorization: Bearer <access token>` only to requests for the Forge API (`isApiRequest`).
+  Other HTTP goes out without a token.
+- Every route except `/login` and `/auth/callback` uses `forgeAuthGuard` (signed in and in the `forge-admins` group).
+  The API is the authority; the guard only keeps non-admins out of the UI.
+- Mock mode (`useMockApi: true`) runs as a signed-in administrator and sends no token.
+- Specs: jsdom has no `crypto.subtle`; provide `testCrypto()` from `src/testing/test-crypto.ts` as `AUTH_CRYPTO`.
+
 ## Mock API Toggle
 
 ```typescript
