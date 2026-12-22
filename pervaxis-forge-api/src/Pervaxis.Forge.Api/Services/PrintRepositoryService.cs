@@ -48,6 +48,10 @@ public interface IPrintRepositoryService
     /// </summary>
     /// <exception cref="PrintRepositoryException">The name is invalid or taken, or GitHub failed.</exception>
     Task<PrintRepository> PublishAsync(string name, string description, byte[] printZip, CancellationToken ct = default);
+
+    /// <summary>The latest CI run started by a push to the repository's default branch, or null when there is none.</summary>
+    /// <exception cref="PrintRepositoryException">GitHub failed.</exception>
+    Task<WorkflowRunSummary?> GetLatestDeploymentAsync(string name, CancellationToken ct = default);
 }
 
 public sealed partial class PrintRepositoryService(
@@ -160,6 +164,17 @@ public sealed partial class PrintRepositoryService(
 
         logger.LogInformation("Print pushed to {Org}/{Repository} (default branch {Branch}, protection {Protection})", org, name, _options.DefaultBranch, protection);
         return new PrintRepository(name, url, _options.DefaultBranch, branches, protection, warnings);
+    }
+
+    public async Task<WorkflowRunSummary?> GetLatestDeploymentAsync(string name, CancellationToken ct = default)
+    {
+        name = (name ?? string.Empty).Trim();
+        if (NameProblem(name) is not null)
+            return null;
+        var token = await tokenProvider.GetTokenAsync(ct);
+        return await CallGitHubAsync(
+            () => gitHub.GetLatestPushRunAsync(token, _options.Organization, name, _options.DefaultBranch, ct),
+            "read the deployment runs");
     }
 
     private string UrlFor(string name) => $"https://github.com/{_options.Organization}/{name}";

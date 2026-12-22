@@ -49,6 +49,10 @@ public interface IPressInfraRunService
     /// <exception cref="PressInfraRunUnavailableException">GitHub is not configured or could not be read.</exception>
     Task<PressInfraRunResponse?> GetAsync(string verticalSlug, long runId, CancellationToken ct = default);
 
+    /// <summary>The most recent Press Infra run (plan or deploy) for the vertical and environment, or null when there is none recently.</summary>
+    /// <exception cref="PressInfraRunUnavailableException">GitHub is not configured or could not be read.</exception>
+    Task<PressInfraRunResponse?> FindLatestAsync(string verticalSlug, string environment, CancellationToken ct = default);
+
     /// <summary>
     /// Starts the account-bootstrap workflow for an account Forge created (issue #395). The caller has already checked
     /// that the account belongs to the vertical and is in the forge-verticals OU.
@@ -94,6 +98,7 @@ public sealed partial class PressInfraRunService(
 
     private const string ApiVersion = "2022-11-28";
     private const long MaxArtifactBytes = 1024 * 1024;
+    private const int RecentRunsPage = 50;
     private static readonly TimeSpan TokenCacheDuration = TimeSpan.FromMinutes(5);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -262,6 +267,33 @@ public sealed partial class PressInfraRunService(
             RunUrl = run.HtmlUrl ?? $"https://github.com/{_options.Owner}/{_options.Repository}/actions/runs/{runId}",
             Result = result,
         };
+    }
+
+    public async Task<PressInfraRunResponse?> FindLatestAsync(string verticalSlug, string environment, CancellationToken ct = default)
+    {
+        var client = await CreateClientAsync(ct);
+        RunList? list;
+        try
+        {
+            // Newest first. Runs of all verticals share the workflow, so read a page and match the run name.
+            using var response = await client.GetAsync(
+                $"repos/{_options.Owner}/{_options.Repository}/actions/workflows/{_options.WorkflowFile}/runs?per_page={RecentRunsPage}", ct);
+            if (response.StatusCode == HttpStatusCode.NotFound)
+                return null;
+            if (!response.IsSuccessStatusCode)
+                throw new PressInfraRunUnavailableException($"Could not list the Press Infra runs (HTTP {(int)response.StatusCode}).");
+            list = await response.Content.ReadFromJsonAsync<RunList>(Json, ct);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            throw new PressInfraRunUnavailableException("Could not reach GitHub to list the Press Infra runs.", ex);
+        }
+
+        var latest = (list?.WorkflowRuns ?? []).FirstOrDefault(run =>
+            RunNamePattern().Match(run.DisplayTitle ?? string.Empty) is { Success: true } name
+            && name.Groups["domain"].Value == verticalSlug
+            && name.Groups["environment"].Value == environment);
+        return latest is null ? null : await GetAsync(verticalSlug, latest.Id, ct);
     }
 
     public async Task<PressInfraRunStartedResponse> StartBootstrapAsync(
@@ -525,6 +557,12 @@ public sealed partial class PressInfraRunService(
         [property: JsonPropertyName("status")] string? Status,
         [property: JsonPropertyName("conclusion")] string? Conclusion,
         [property: JsonPropertyName("html_url")] string? HtmlUrl);
+
+    private sealed record RunList([property: JsonPropertyName("workflow_runs")] IReadOnlyList<ListedRun>? WorkflowRuns);
+
+    private sealed record ListedRun(
+        [property: JsonPropertyName("id")] long Id,
+        [property: JsonPropertyName("display_title")] string? DisplayTitle);
 
     private sealed record ArtifactList([property: JsonPropertyName("artifacts")] IReadOnlyList<Artifact>? Artifacts);
 

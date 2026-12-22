@@ -42,4 +42,6 @@ public interface IGitHubService
     Task<BranchProtectionOutcome> ConfigureBranchProtectionAsync(string accessToken, string orgName, string repoName, string branch, CancellationToken ct = default);
 
     Task DeleteRepositoryAsync(string accessToken, string orgName, string repoName, CancellationToken ct = default);
+    /// <summary>The latest run started by a push to <paramref name="branch"/>, or null when there is none or no repository.</summary>
+    Task<WorkflowRunSummary?> GetLatestPushRunAsync(string accessToken, string orgName, string repoName, string branch, CancellationToken ct = default);
 }
