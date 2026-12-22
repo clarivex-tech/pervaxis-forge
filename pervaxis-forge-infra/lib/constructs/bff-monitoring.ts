@@ -3,8 +3,7 @@ import { Alarm, ComparisonOperator, Metric, TreatMissingData } from 'aws-cdk-lib
 import { SnsAction } from 'aws-cdk-lib/aws-cloudwatch-actions';
 import type { IFunction } from 'aws-cdk-lib/aws-lambda';
 import { type ILogGroup, QueryDefinition, QueryString } from 'aws-cdk-lib/aws-logs';
-import { Topic } from 'aws-cdk-lib/aws-sns';
-import { EmailSubscription } from 'aws-cdk-lib/aws-sns-subscriptions';
+import { Subscription, SubscriptionProtocol, Topic } from 'aws-cdk-lib/aws-sns';
 import { NagSuppressions } from 'cdk-nag';
 import { Construct } from 'constructs';
 import { HOSTING } from '../config/settings';
@@ -34,7 +33,13 @@ export class BffMonitoring extends Construct {
       displayName: `Pervaxis ${name} BFF alarms`,
       enforceSSL: true,
     });
-    this.topic.addSubscription(new EmailSubscription(props.ownerEmail));
+    // A fixed construct ID: topic.addSubscription(new EmailSubscription(...)) derives the ID from the email, which
+    // then appears in logical IDs and in Press Infra's plan artifacts in this public repository.
+    new Subscription(this, 'OwnerEmail', {
+      topic: this.topic,
+      protocol: SubscriptionProtocol.EMAIL,
+      endpoint: props.ownerEmail,
+    });
     NagSuppressions.addResourceSuppressions(this.topic, [
       {
         id: 'AwsSolutions-SNS2',

@@ -130,6 +130,17 @@ test('BFF monitoring: alarms on failed invocations and 5xx, emailed to the owner
   assert.ok(queries.some((q) => q.Properties.QueryString.includes('CorrelationId = ')), 'correlation ID query');
 });
 
+test('no logical ID in any stack contains the owner email (plan artifacts are public)', () => {
+  const { inputs, templates } = build('dev', { monthlyBudget: '50' }, true, true);
+  const compact = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const local = compact(inputs.owner.split('@')[0] ?? inputs.owner);
+  for (const { name, template } of templates) {
+    for (const logicalId of Object.keys(template.toJSON().Resources ?? {})) {
+      assert.ok(!compact(logicalId).includes(local), `${name}/${logicalId} contains the owner email`);
+    }
+  }
+});
+
 test('deploy roles: each trusts one repository and the GitHub environment named like the environment', () => {
   for (const environment of ENVIRONMENTS) {
     const { template, inputs } = hosting(environment);
