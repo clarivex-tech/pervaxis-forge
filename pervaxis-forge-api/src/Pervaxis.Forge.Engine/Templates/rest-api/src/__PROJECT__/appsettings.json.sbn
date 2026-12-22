@@ -8,7 +8,7 @@
   "AllowedHosts": "*",
   "Chat": {
     "ModelId": "us.amazon.nova-micro-v1:0",
-    "Enabled": false,
+    "Enabled": true,
     "ProductName": "{{ model.manifest.product }}",
     "MaxHistoryTurns": 10,
     "MaxToolCallsPerTurn": 5,

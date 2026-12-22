@@ -16,7 +16,7 @@ One AWS account holds exactly one domain and environment, for example `loanlytic
 | `PressInfra-<domain>-dev-Database` (opt-in) | Public PostgreSQL with an RDS-managed credential and no ingress by default | `<domain>-dev-db` | `/pervaxis/<domain>/dev/db/endpoint`, `port`, `name`, `secret-arn` |
 | `PressInfra-<domain>-<env>-Integrations` (opt-in) | Uninitialized Frappe credential secret | `<domain>-<env>-frappe` | `/pervaxis/<domain>/<env>/integrations/frappe/secret-arn`, `base-url` |
 | `PressInfra-<domain>-<env>-Hosting` | S3 bucket (private) and CloudFront distribution for the UI | generated bucket name | `/pervaxis/<domain>/<env>/hosting/ui-url`, `ui-bucket`, `ui-distribution-id` |
-| | Lambda function (.NET 10) with a Function URL for the BFF | `<domain>-<env>-bff` | `.../hosting/bff-url`, `bff-function-name` |
+| | Lambda function (.NET 10) with a Function URL for the BFF; its role may call only the chat model (`CHAT` in `lib/config/settings.ts`, set as `Chat__ModelId`) through its inference profile | `<domain>-<env>-bff` | `.../hosting/bff-url`, `bff-function-name` |
 | | GitHub OIDC deploy roles, one per repository (`clarivex-studio/<domain>-bff` and `-ui`, GitHub environment `<env>`) | `<domain>-<env>-bff-deploy`, `<domain>-<env>-ui-deploy` | `.../hosting/bff-deploy-role-arn`, `ui-deploy-role-arn` |
 | | BFF alarms (failed invocations; 5xx responses), emailed to the owner through an SNS topic (confirm the subscription email once), and saved Logs Insights queries for the BFF log group (by correlation ID, by user, failed requests, errors, slow requests) | `<domain>-<env>-bff-errors`, `-bff-5xx`, `-bff-alarms`; queries under `pervaxis/<domain>-<env>/bff/` | - |
 

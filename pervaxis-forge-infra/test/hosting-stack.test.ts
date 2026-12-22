@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { App } from 'aws-cdk-lib';
 import { Annotations, Match, Template } from 'aws-cdk-lib/assertions';
 import { parameterPath } from '../lib/config/naming';
+import { CHAT } from '../lib/config/settings';
 import { buildPressInfra } from '../lib/press-infra';
 import { printRepositories, trustedSubjects } from '../lib/stacks/hosting-stack';
 import { build, ENVIRONMENTS, sampleInputs } from './support';
@@ -269,6 +270,7 @@ test('BFF Lambda: Press Infra owns the handler and settings; no database setting
   assert.equal(variables['Serilog__CloudWatch__Enabled'], 'false');
   assert.ok(JSON.stringify(variables['Forge__Cors__AllowedOrigins__0']).includes('UiDistribution'), 'CORS is the hosted UI');
   assert.ok(variables['Usage__TableName'], 'usage table name');
+  assert.equal(variables['Chat__ModelId'], CHAT.modelId, 'the BFF calls the model it is allowed to call');
   for (const key of ['ConnectionStrings__Default', 'Forge__Database__SecretId', 'Forge__Database__MigrateOnStartup']) {
     assert.equal(variables[key], undefined, `${key} only with a database`);
   }
@@ -296,4 +298,44 @@ test('BFF Lambda with the dev database: connection without a password, its secre
     ...Annotations.fromStack(stacks.hosting).findWarning('*', Match.stringLikeRegexp('AwsSolutions-.*')),
   ];
   assert.deepEqual(findings, []);
+});
+
+test('BFF role: invokes only the chat model, through its inference profile, with no wildcards', () => {
+  const { template } = hosting();
+  const policies = Object.values(template.findResources('AWS::IAM::Policy')) as Array<{
+    Properties: {
+      Roles: Array<{ Ref: string }>;
+      PolicyDocument: { Statement: Array<{ Action: string | string[]; Resource: unknown; Condition?: Record<string, Record<string, unknown>> }> };
+    };
+  }>;
+  const bff = policies.filter((p) => p.Properties.Roles.some((r) => r.Ref.startsWith('BffRole')));
+  assert.equal(bff.length, 1, 'the BFF role has one policy');
+  const bedrock = bff[0]!.Properties.PolicyDocument.Statement.filter((s) =>
+    (Array.isArray(s.Action) ? s.Action : [s.Action]).some((a) => a.startsWith('bedrock:')));
+  assert.equal(bedrock.length, 2, 'profile statement and foundation-model statement');
+  for (const statement of bedrock) {
+    assert.equal(statement.Action, 'bedrock:InvokeModel', 'only InvokeModel (Converse)');
+  }
+
+  const resources = (statement: { Resource: unknown }) => {
+    const list = Array.isArray(statement.Resource) ? statement.Resource : [statement.Resource];
+    return list.map((r) => JSON.stringify(r));
+  };
+  const [profile, models] = bedrock[0]!.Condition ? [bedrock[1]!, bedrock[0]!] : [bedrock[0]!, bedrock[1]!];
+  const profileArn = resources(profile);
+  assert.equal(profileArn.length, 1, 'one inference profile');
+  assert.ok(profileArn[0]!.includes(`:inference-profile/${CHAT.modelId}`), 'the configured profile');
+
+  const modelArns = resources(models);
+  assert.deepEqual(
+    modelArns.map((arn) => /bedrock:([a-z0-9-]+)::foundation-model\/(.+?)"/.exec(arn)?.slice(1).join(' ')).sort(),
+    CHAT.modelRegions.map((region) => `${region} ${CHAT.foundationModelId}`).sort(),
+    'the foundation model in each region the profile routes to',
+  );
+  const condition = JSON.stringify(models.Condition?.['StringEquals']?.['bedrock:InferenceProfileArn']);
+  assert.ok(condition.includes(`:inference-profile/${CHAT.modelId}`), 'foundation models only through the profile');
+
+  for (const arn of [...profileArn, ...modelArns]) {
+    assert.ok(!arn.replace(/"Ref":"AWS::[A-Za-z]+"/g, '').includes('*'), `no wildcard in ${arn}`);
+  }
 });

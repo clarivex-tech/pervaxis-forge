@@ -48,3 +48,15 @@ export const HOSTING = {
    */
   bffHandler: 'Pervaxis.Bff',
 } as const;
+
+/**
+ * The chat model the BFF calls (issue #428). Press Infra sets it on the BFF and grants exactly this model, so the
+ * model called and the model allowed cannot drift apart. It is a cross-region inference profile: Bedrock may serve a
+ * call from any of the regions below, and each needs the foundation model allowed. Read them with
+ * `aws bedrock get-inference-profile --inference-profile-identifier <modelId>` when the model changes.
+ */
+export const CHAT = {
+  modelId: 'us.amazon.nova-micro-v1:0',
+  foundationModelId: 'amazon.nova-micro-v1:0',
+  modelRegions: ['us-east-1', 'us-east-2', 'us-west-2'],
+} as const;
