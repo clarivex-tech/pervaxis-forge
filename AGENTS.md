@@ -14,6 +14,7 @@ here. The full human guide is [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md)
 
 The mandatory step-by-step process (understand, plan, approval gate, branch, implement, verify, PR, handover) is
 [docs/DEVELOPER_PROTOCOL.md](docs/DEVELOPER_PROTOCOL.md). If it conflicts with this file, stop and ask the owner.
+Short prompts and their skills (create a ticket, implement a ticket) are listed in [agent/INDEX.md](agent/INDEX.md).
 
 ## Repository map
 - `pervaxis-forge-api/` .NET 10 API and generation Engine (PostgreSQL). `pervaxis-forge-launchpad/` Angular 21 wizard

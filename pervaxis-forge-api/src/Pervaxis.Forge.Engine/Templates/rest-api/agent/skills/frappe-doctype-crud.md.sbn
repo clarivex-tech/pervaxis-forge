@@ -1,4 +1,7 @@
 # Skill: CRUDA for a Frappe DocType (BFF)
+How to ask: `Build BFF CRUDA for the Frappe DocType <DocType>. Contract: <link or paste>.`
+Example: `Build BFF CRUDA for the Frappe DocType Sales Invoice. Contract: docs/contracts/sales-invoice.md.`
+
 
 Use this when the feature's source of truth is a Frappe DocType: Frappe stores the records and this BFF reads and
 writes them for the UI. It extends `PLAYBOOK.md`; everything there still applies unless this skill says otherwise.

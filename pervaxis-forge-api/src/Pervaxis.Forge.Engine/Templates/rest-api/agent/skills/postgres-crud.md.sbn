@@ -1,0 +1,14 @@
+# Skill: CRUDA for a Postgres-backed entity (BFF)
+How to ask: `Build BFF CRUDA for <Entity>, stored in Postgres. Contract: <link or paste>.`
+Example: `Build BFF CRUDA for LoanApplication, stored in Postgres. Contract: docs/contracts/loan-application.md.`
+
+This skill is an entry point. The rules live in `PLAYBOOK.md`; do not copy them here.
+1. Read `PLAYBOOK.md` end to end, then `skills/verify-and-baseline.md` and record the baseline.
+2. Copy `src/{{ model.names.namespace }}/Domains/Workspace/Tasks/` as the reference module. Rename everything.
+3. New or changed tables: follow `skills/add-migration.md`.
+4. Tenant data: follow `../guides/TENANCY_RULES.md`.
+5. Assessment first: post the routes, DTOs, table, policies and tests you plan, and wait for approval before code.
+6. Finish with `PLAYBOOK.md` section 7 (definition of done) and `skills/verify-and-baseline.md`.
+
+If the data lives in a Frappe DocType instead, use `skills/frappe-doctype-crud.md`. The UI half is
+`agent/skills/bff-crud.md` in the UI print (default repository `{{ model.manifest.vertical_slug }}-ui`).

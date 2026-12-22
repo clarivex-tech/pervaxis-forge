@@ -1,0 +1,17 @@
+# Skill: CRUDA screens for BFF endpoints (UI)
+How to ask: `Build UI CRUDA screens for the <Entity> BFF endpoints. Contract: <link or paste>.`
+Example: `Build UI CRUDA screens for the LoanApplication BFF endpoints. Contract: docs/contracts/loan-application.md.`
+
+This skill is an entry point. The rules live in `PLAYBOOK.md`; do not copy them here.
+1. Read `PLAYBOOK.md` end to end, then `skills/verify-and-baseline.md` and record the baseline.
+2. Copy `apps/{{ model.manifest.service_name }}/src/app/domains/workspace/tasks` for the live API pattern and
+   `domains/workspace/workspaces` for the grid, drawer and delete dialog UX. Rename everything.
+3. `domain.json`: follow `skills/domain-prepare-rules.md`.
+4. Use only the routes, fields and status codes in the BFF contract. If the contract is missing something, stop and
+   report it; do not invent endpoints.
+5. Assessment first: post the screens, routes, state and tests you plan, and wait for approval before code.
+6. Finish with `PLAYBOOK.md` section 7 (definition of done) and `skills/verify-and-baseline.md`.
+
+If the BFF reads a Frappe DocType, also follow `skills/frappe-doctype-crud.md`. The BFF half is
+`agent/skills/postgres-crud.md` or `agent/skills/frappe-doctype-crud.md` in the BFF print (default repository
+`{{ model.manifest.vertical_slug }}-bff`).

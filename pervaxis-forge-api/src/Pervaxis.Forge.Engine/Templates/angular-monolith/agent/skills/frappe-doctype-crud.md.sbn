@@ -1,4 +1,7 @@
 # Skill: CRUDA screens for a Frappe DocType (UI)
+How to ask: `Build UI CRUDA screens for the Frappe DocType <DocType> BFF endpoints. Contract: <link or paste>.`
+Example: `Build UI CRUDA screens for the Frappe DocType Sales Invoice BFF endpoints. Contract: docs/contracts/sales-invoice.md.`
+
 
 Use this when the domain shows a Frappe DocType through the BFF. It extends `PLAYBOOK.md`; everything there still
 applies unless this skill says otherwise. The BFF half is `agent/skills/frappe-doctype-crud.md` in the BFF print

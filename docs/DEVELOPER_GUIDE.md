@@ -225,6 +225,10 @@ Post the status comments the protocol requires and keep the board card's Status 
 `develop` when green, or move the card to **Blocked** with a question for you. To work through the whole **Ready**
 column unattended, run `.\scripts\run-next-ticket.ps1 -Tool claude` (protocol section 12).
 
+**Short prompts.** [agent/INDEX.md](../agent/INDEX.md) lists the skills and their prompts, for example
+`Implement ticket #<number>.` or `Create a GitHub ticket for this requirement: <requirement>.` Generated prints list
+their CRUDA skills in their own `agent/INDEX.md`.
+
 **Rules of thumb**
 - **Plan first, then code.** Ask for a plan and read it before the assistant edits files.
 - **Verify, don't trust.** Run the build and tests yourself. If the assistant says "this works", check it.

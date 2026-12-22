@@ -2,14 +2,15 @@
 
 This folder is for AI agents. Read only what the task needs. Do not read `legacy_documents/DeveloperReference/` or other human docs unless the playbook points you there.
 
-| Read this | When |
-|---|---|
-| `PLAYBOOK.md` | Always, before adding or changing a domain feature (CRUDA). |
-| `skills/verify-and-baseline.md` | Before your first change and before you finish. |
-| `skills/add-migration.md` | The feature adds or changes tables. |
-| `skills/frappe-doctype-crud.md` | The feature's data lives in a Frappe DocType (Frappe is the source of truth). |
-| `../.claude/CLAUDE.md` | Always. Print rules, license header, tenancy rules. |
-| `../guides/TENANCY_RULES.md` | The feature touches tenant data. |
-| `../Domains/Workspace/Tasks/` (source) | Reference module to copy. Rename everything. |
+| Read this | When | How to ask |
+|---|---|---|
+| `PLAYBOOK.md` | Always, before adding or changing a domain feature (CRUDA). | |
+| `skills/verify-and-baseline.md` | Before your first change and before you finish. | |
+| `skills/add-migration.md` | The feature adds or changes tables. | |
+| `skills/postgres-crud.md` | The feature's data lives in this print's Postgres database. | `Build BFF CRUDA for <Entity>, stored in Postgres. Contract: <link or paste>.` |
+| `skills/frappe-doctype-crud.md` | The feature's data lives in a Frappe DocType (Frappe is the source of truth). | `Build BFF CRUDA for the Frappe DocType <DocType>. Contract: <link or paste>.` |
+| `../.claude/CLAUDE.md` | Always. Print rules, license header, tenancy rules. | |
+| `../guides/TENANCY_RULES.md` | The feature touches tenant data. | |
+| `../Domains/Workspace/Tasks/` (source) | Reference module to copy. Rename everything. | |
 
 Never edit `Platform/`. Work only under `Domains/<Feature>/`, the matching test folder, and a new migration.
