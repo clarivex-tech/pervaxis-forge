@@ -91,6 +91,45 @@ test('BFF: .NET 10 on arm64, no VPC, own logs only, Function URL that allows onl
   assert.equal(fn.Properties.Environment.Variables['Forge__Cors__AllowedOrigins__1'], undefined, 'exactly one allowed origin');
 });
 
+test('BFF monitoring: alarms on failed invocations and 5xx, emailed to the owner; saved queries on the BFF log group', () => {
+  const { template, inputs } = hosting();
+  template.hasResourceProperties('AWS::SNS::Topic', { TopicName: 'loanlytic-dev-bff-alarms' });
+  template.hasResourceProperties('AWS::SNS::Subscription', { Protocol: 'email', Endpoint: inputs.owner });
+  template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+    AlarmName: 'loanlytic-dev-bff-errors',
+    MetricName: 'Errors',
+    Namespace: 'AWS/Lambda',
+    Threshold: 1,
+    Period: 300,
+    TreatMissingData: 'notBreaching',
+    AlarmActions: [Match.anyValue()],
+    OKActions: [Match.anyValue()],
+  });
+  template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+    AlarmName: 'loanlytic-dev-bff-5xx',
+    MetricName: 'Url5xxCount',
+    Namespace: 'AWS/Lambda',
+    // The only dimension Lambda publishes Function URL metrics with on their own.
+    Dimensions: [{ Name: 'FunctionName', Value: Match.anyValue() }],
+    Threshold: 5,
+    AlarmActions: [Match.anyValue()],
+  });
+  const queries = Object.values(template.findResources('AWS::Logs::QueryDefinition')) as Array<{
+    Properties: { Name: string; QueryString: string; LogGroupNames: unknown[] };
+  }>;
+  assert.deepEqual(queries.map((q) => q.Properties.Name).sort(), [
+    'pervaxis/loanlytic-dev/bff/by-correlation-id',
+    'pervaxis/loanlytic-dev/bff/by-user',
+    'pervaxis/loanlytic-dev/bff/errors-and-exceptions',
+    'pervaxis/loanlytic-dev/bff/failed-requests',
+    'pervaxis/loanlytic-dev/bff/slow-requests',
+  ]);
+  for (const query of queries) {
+    assert.equal(query.Properties.LogGroupNames.length, 1, `${query.Properties.Name} reads only the BFF log group`);
+  }
+  assert.ok(queries.some((q) => q.Properties.QueryString.includes('CorrelationId = ')), 'correlation ID query');
+});
+
 test('deploy roles: each trusts one repository and the GitHub environment named like the environment', () => {
   for (const environment of ENVIRONMENTS) {
     const { template, inputs } = hosting(environment);

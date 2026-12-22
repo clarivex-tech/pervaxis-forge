@@ -18,6 +18,7 @@ import type { Construct } from 'constructs';
 import type { OnboardingInputs } from '../config/inputs';
 import { parameterPath, resourceName } from '../config/naming';
 import { ENVIRONMENT_SETTINGS, HOSTING } from '../config/settings';
+import { BffMonitoring } from '../constructs/bff-monitoring';
 import { PublishedParameter } from '../constructs/published-parameter';
 import type { DatabaseConnection } from './database-stack';
 
@@ -174,6 +175,12 @@ export class HostingStack extends Stack {
       authType: FunctionUrlAuthType.NONE,
     });
     this.bffUrl = url.url;
+    new BffMonitoring(this, 'BffMonitoring', {
+      name: `${inputs.domain}-${inputs.environment}`,
+      bffFunction: this.bffFunction,
+      bffLogs,
+      ownerEmail: inputs.owner,
+    });
 
     // Deploy roles (GitHub OIDC). The provider is created once per account by the account bootstrap.
     const provider = OpenIdConnectProvider.fromOpenIdConnectProviderArn(
