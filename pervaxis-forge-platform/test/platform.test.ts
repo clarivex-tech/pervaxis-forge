@@ -105,9 +105,9 @@ test('UI bucket blocks public access; CloudFront reads it through origin access 
   ui.resourceCountIs('AWS::CloudFront::OriginAccessControl', 1);
 });
 
-test('Launchpad distribution stays off until the Launchpad signs users in (#439)', () => {
+test('Launchpad distribution is on: it signs users in with Cognito and holds no API key (#439, #441)', () => {
   template('ui').hasResourceProperties('AWS::CloudFront::Distribution', {
-    DistributionConfig: Match.objectLike({ Enabled: false }),
+    DistributionConfig: Match.objectLike({ Enabled: true }),
   });
 });
 
