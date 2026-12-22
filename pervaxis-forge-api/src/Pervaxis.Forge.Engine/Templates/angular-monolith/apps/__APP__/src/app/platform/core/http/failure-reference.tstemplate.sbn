@@ -1,0 +1,38 @@
+/**
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+import { HttpErrorResponse } from '@angular/common/http';
+
+/** The header the API returns its request ID in; the error interceptor adds it when the API never answered. */
+export const CORRELATION_HEADER = 'X-Correlation-ID';
+
+/**
+ * The ID support uses to find a failed request in the API logs (CloudWatch): the API's ProblemDetails
+ * `correlationId`, else the `X-Correlation-ID` header. Null for errors that are not HTTP failures.
+ */
+export function failureReference(error: unknown): string | null {
+  if (!(error instanceof HttpErrorResponse)) return null;
+  const body = error.error as { correlationId?: unknown } | null;
+  if (typeof body?.correlationId === 'string' && body.correlationId.length > 0) return body.correlationId;
+  return error.headers?.get(CORRELATION_HEADER) ?? null;
+}
+
+/** Appends "Reference: <id>" to a message shown to the user, when the failure has one. */
+export function withFailureReference(message: string, error: unknown): string {
+  const reference = failureReference(error);
+  return reference ? `${message} Reference: ${reference}` : message;
+}

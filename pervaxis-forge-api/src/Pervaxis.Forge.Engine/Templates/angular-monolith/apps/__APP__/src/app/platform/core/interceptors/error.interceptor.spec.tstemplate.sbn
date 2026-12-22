@@ -76,6 +76,15 @@ describe('errorInterceptor', () => {
     );
   });
 
+  it('gives the caller the correlation ID when the API never answered', () => {
+    let reference: string | null = null;
+    http.get('/api/v1/orders').subscribe({ error: (error) => (reference = error.headers.get('X-Correlation-ID')) });
+    const sent = backend.expectOne('/api/v1/orders');
+    const correlationId = sent.request.headers.get('X-Correlation-Id');
+    sent.error(new ProgressEvent('error'));
+    expect(reference).not.toBeNull();
+    expect(reference as string | null).toBe(correlationId);
+  });
   it('still passes the error to the caller', () => {
     let status = 0;
     http.get('/api/v1/orders').subscribe({ error: (error) => (status = error.status) });
