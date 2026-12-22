@@ -39,6 +39,7 @@ import { VERTICAL_API_SERVICE } from '@core/api/vertical-api.service';
 import { GENERATION_API_SERVICE } from '@core/api/generation-api.service';
 import { VerticalResponse } from '@core/models/vertical.model';
 import { GenerationAuditEntry, GeneratedServiceRecord } from '@core/models/generation.model';
+import { StarterAppsPanelComponent } from './starter-apps/starter-apps-panel.component';
 import { VerticalSettingsPanelComponent } from './vertical-settings/vertical-settings-panel.component';
 
 @Component({
@@ -56,6 +57,7 @@ import { VerticalSettingsPanelComponent } from './vertical-settings/vertical-set
 		MatBadgeModule,
 		MatDividerModule,
 		VerticalSettingsPanelComponent,
+		StarterAppsPanelComponent,
 	],
 	templateUrl: './vertical-workspace.component.html',
 	styleUrls: ['./vertical-workspace.component.scss'],
