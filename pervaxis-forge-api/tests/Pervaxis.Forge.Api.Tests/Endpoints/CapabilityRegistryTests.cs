@@ -75,6 +75,16 @@ public sealed class CapabilityRegistryTests
         foreach (var section in new[] { "service_types", "hard_rules", "rest_api_capabilities", "genesis_modules", "canvas_modules", "known_issues", "unverified_areas", "roadmap" })
             registry.GetProperty(section).ValueKind.Should().Be(JsonValueKind.Array);
         registry.GetProperty("infrastructure").GetProperty("press_infra").GetProperty("built").ValueKind.Should().Be(JsonValueKind.Array);
+        // Agents read this to learn what Press Infra provisions; keep it in step with pervaxis-forge-infra (#373).
+        var pressInfra = registry.GetProperty("infrastructure").GetProperty("press_infra");
+        string[] Strings(string name) => pressInfra.GetProperty(name).EnumerateArray().Select(item => item.GetString()!).ToArray();
+        Strings("built").Should().Contain(new[] { "HostingStack", "IdentityStack", "ChatStack", "FoundationStack", "DatabaseStack", "IntegrationsStack" });
+        Strings("not_built").Should().NotContain(new[] { "foundation/budget", "RDS data stack", "frappe secret", "observability", "network/VPC" });
+        Strings("not_built").Should().Contain("bedrock knowledge base");
+        Strings("not_planned").Should().Equal("network/VPC");
+        Strings("wizard_selectable").Should().ContainSingle().Which.Should().StartWith("DatabaseStack");
+        Strings("cdk_flag_only").Should().HaveCount(2).And.Contain(item => item.StartsWith("FoundationStack")).And.Contain(item => item.StartsWith("IntegrationsStack"));
+        pressInfra.GetProperty("observability").GetString().Should().StartWith("basic:").And.Contain("alarms").And.Contain("saved Logs Insights queries");
         registry.GetProperty("forge_api").GetProperty("endpoints").ValueKind.Should().Be(JsonValueKind.Array);
         registry.GetProperty("genesis_note").ValueKind.Should().Be(JsonValueKind.String);
 

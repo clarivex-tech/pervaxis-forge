@@ -111,7 +111,7 @@ internal static class CapabilityRegistry
         },
         infrastructure = new
         {
-            press_infra = new { status = "partially-built", location = "pervaxis-forge-infra", one_account_per = "domain+environment", built = new[] { "HostingStack", "IdentityStack", "ChatStack" }, not_built = new[] { "foundation/budget", "network/VPC", "RDS data stack", "bedrock knowledge base", "frappe secret", "observability", "ecs networking", "offboarding" }, runs_via = "GitHub Actions workflow started by the Forge API" },
+            press_infra = new { status = "partially-built", location = "pervaxis-forge-infra", one_account_per = "domain+environment", built = new[] { "HostingStack", "IdentityStack", "ChatStack", "FoundationStack", "DatabaseStack", "IntegrationsStack" }, opt_in = new[] { "FoundationStack (monthly budget alerts)", "DatabaseStack (dev PostgreSQL)", "IntegrationsStack (Frappe secret)" }, wizard_selectable = new[] { "DatabaseStack (dev only)" }, cdk_flag_only = new[] { "FoundationStack (-c foundation=true)", "IntegrationsStack (-c integrations=true)" }, observability = "basic: BFF alarms (failed invocations, 5xx) and saved Logs Insights queries in HostingStack", not_built = new[] { "bedrock knowledge base", "ecs networking", "offboarding" }, not_planned = new[] { "network/VPC" }, runs_via = "GitHub Actions workflow started by the Forge API" },
             deploy_now = new { status = "stub", note = "AwsDeploymentService is a TODO." },
             forge_platform = new { location = "pervaxis-forge-platform", note = "Forge platform stacks." },
             github = new { status = "live", note = "Creates private print repositories in the configured organization." },
