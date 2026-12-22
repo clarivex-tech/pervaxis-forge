@@ -105,6 +105,12 @@ test('UI bucket blocks public access; CloudFront reads it through origin access 
   ui.resourceCountIs('AWS::CloudFront::OriginAccessControl', 1);
 });
 
+test('Launchpad distribution stays off until the Launchpad signs users in (#439)', () => {
+  template('ui').hasResourceProperties('AWS::CloudFront::Distribution', {
+    DistributionConfig: Match.objectLike({ Enabled: false }),
+  });
+});
+
 test('deploy role: only this repository in the forge-platform GitHub environment', () => {
   template('access').hasResourceProperties('AWS::IAM::Role', {
     RoleName: 'pervaxis-forge-deploy',
