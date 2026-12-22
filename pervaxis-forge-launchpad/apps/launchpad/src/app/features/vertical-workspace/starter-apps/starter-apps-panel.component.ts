@@ -57,9 +57,9 @@ export function starterActionLabel(status: StarterAppsStatus | null): string | n
 	return status.steps.some((step) => step.state !== 'notStarted') ? 'Resume' : 'Launch starter apps';
 }
 
-/** The BFF print's anonymous health endpoint. */
+/** The REST BFF print's anonymous health endpoint (MapHealthChecks("/health") in its ForgeHost). */
 export function bffHealthUrl(bffUrl: string): string {
-	return `${bffUrl.replace(/\/+$/, '')}/healthz`;
+	return `${bffUrl.replace(/\/+$/, '')}/health`;
 }
 
 /** Launchpad paths (for example the Press Infra screen) open in the app; everything else is an external link. */

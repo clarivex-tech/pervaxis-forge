@@ -9,7 +9,7 @@ import {
 } from 'aws-cdk-lib/aws-cloudfront';
 import { S3BucketOrigin } from 'aws-cdk-lib/aws-cloudfront-origins';
 import { OpenIdConnectProvider, PolicyStatement, Role, ServicePrincipal, WebIdentityPrincipal } from 'aws-cdk-lib/aws-iam';
-import { Architecture, Code, Function, FunctionUrlAuthType, HttpMethod, Runtime } from 'aws-cdk-lib/aws-lambda';
+import { Architecture, Code, Function, FunctionUrlAuthType, Runtime } from 'aws-cdk-lib/aws-lambda';
 import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
 import { BlockPublicAccess, Bucket, BucketEncryption, type IBucket } from 'aws-cdk-lib/aws-s3';
 import type { ITable } from 'aws-cdk-lib/aws-dynamodb';
@@ -164,15 +164,11 @@ export class HostingStack extends Stack {
       role: bffRole,
       logGroup: bffLogs,
     });
-    // Public address: the BFF validates the Cognito token itself. The browser may only call it from the UI address.
+    // Public address: the BFF validates the Cognito token itself. The BFF also owns CORS (Forge__Cors__AllowedOrigins__0,
+    // the UI address) and answers preflights; CORS here too would add a second Access-Control-Allow-Origin header,
+    // which browsers reject.
     const url = this.bffFunction.addFunctionUrl({
       authType: FunctionUrlAuthType.NONE,
-      cors: {
-        allowedOrigins: [this.uiUrl],
-        allowedMethods: [HttpMethod.ALL],
-        allowedHeaders: ['*'],
-        maxAge: Duration.hours(1),
-      },
     });
     this.bffUrl = url.url;
 
