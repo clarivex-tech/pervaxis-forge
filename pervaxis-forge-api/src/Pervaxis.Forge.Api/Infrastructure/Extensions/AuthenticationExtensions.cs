@@ -16,6 +16,7 @@
  ************************************************************************
  */
 
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -71,16 +72,56 @@ public static class AuthenticationExtensions
         // Register JwtBearer when needed
         if (scheme is "Bearer" or "Both")
         {
+            var cognito = string.Equals(oidcOptions.Provider, "Cognito", StringComparison.OrdinalIgnoreCase);
             authBuilder.AddJwtBearer(options =>
             {
                 options.Authority = oidcOptions.Authority;
                 options.Audience = oidcOptions.Audience;
+                if (!cognito)
+                {
+                    options.TokenValidationParameters = new TokenValidationParameters
+                    {
+                        ValidateIssuer = true,
+                        ValidateAudience = true,
+                        ValidateLifetime = true,
+                        ValidateIssuerSigningKey = true,
+                    };
+                    return;
+                }
+
+                // Cognito access tokens have no aud claim; OnTokenValidated checks client_id and token_use instead.
+                // Claim names are kept as issued (cognito:groups, client_id) so they are not remapped.
+                options.MapInboundClaims = false;
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
                     ValidateIssuer = true,
-                    ValidateAudience = true,
+                    ValidIssuer = oidcOptions.Authority,
+                    ValidateAudience = false,
                     ValidateLifetime = true,
                     ValidateIssuerSigningKey = true,
+                    RequireSignedTokens = true,
+                    RequireExpirationTime = true,
+                    ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
+                    ClockSkew = TimeSpan.FromMinutes(1),
+                    NameClaimType = "username",
+                    RoleClaimType = ClaimTypes.Role,
+                };
+                options.Events = new JwtBearerEvents
+                {
+                    OnTokenValidated = context =>
+                    {
+                        var problem = context.Principal is null
+                            ? "The token has no claims."
+                            : CognitoAccessToken.Problem(context.Principal, oidcOptions.Audience!);
+                        if (problem is not null)
+                        {
+                            context.Fail(problem);
+                            return Task.CompletedTask;
+                        }
+
+                        CognitoAccessToken.ApplyPermissions((ClaimsIdentity)context.Principal!.Identity!, oidcOptions.AdminGroup);
+                        return Task.CompletedTask;
+                    },
                 };
             });
         }

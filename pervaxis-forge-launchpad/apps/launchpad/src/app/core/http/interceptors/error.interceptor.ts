@@ -21,11 +21,13 @@ import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
 
+import { AuthService } from '@core/auth/auth.service';
 import { NotificationService } from '@core/notifications/notification.service';
 
 export const errorInterceptor: HttpInterceptorFn = (request, next) => {
 	const router = inject(Router);
 	const notifications = inject(NotificationService);
+	const auth = inject(AuthService);
 
 	return next(request).pipe(
 		catchError((error: unknown) => {
@@ -34,7 +36,15 @@ export const errorInterceptor: HttpInterceptorFn = (request, next) => {
 				return throwError(() => error);
 			}
 
-			if (error.status === 401 || error.status === 403) {
+			if (error.status === 401) {
+				notifications.showError('Your session has ended. Sign in again.');
+				void router.navigate(['/login'], {
+					queryParams: { reason: 'session_ended', returnUrl: router.url },
+				});
+				void auth.logout().catch(() => undefined);
+				return throwError(() => error);
+			}
+			if (error.status === 403) {
 				notifications.showError('Your session does not allow this action.');
 				void router.navigate(['/unauthorized'], {
 					queryParams: { returnUrl: router.url },

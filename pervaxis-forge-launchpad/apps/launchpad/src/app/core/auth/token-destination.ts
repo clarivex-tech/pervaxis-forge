@@ -16,19 +16,23 @@
  ************************************************************************
  */
 
-import { HttpInterceptorFn } from '@angular/common/http';
-
-import { environment } from '@env/environment';
-
-export const apiKeyInterceptor: HttpInterceptorFn = (request, next) => {
-	if (environment.apiKey && request.url.startsWith(environment.apiBaseUrl)) {
-		const cloned = request.clone({
-			setHeaders: {
-				'X-Api-Key': environment.apiKey,
-			},
-		});
-		return next(cloned);
+/**
+ * True only when a request goes to the Forge API: same origin and under its path. URLs are parsed, never compared
+ * as string prefixes, so look-alike hosts (api.example.com.evil.test), other schemes, embedded credentials and
+ * sibling paths (/api/v10 for /api/v1) do not match.
+ */
+export function isApiRequest(requestUrl: string, apiBaseUrl: string, baseUri: string): boolean {
+	let api: URL;
+	let url: URL;
+	try {
+		api = new URL(apiBaseUrl, baseUri);
+		url = new URL(requestUrl, baseUri);
+	} catch {
+		return false;
 	}
-
-	return next(request);
-};
+	if (url.username || url.password || url.origin !== api.origin) {
+		return false;
+	}
+	const prefix = api.pathname.replace(/\/+$/, '');
+	return prefix === '' || url.pathname === prefix || url.pathname.startsWith(`${prefix}/`);
+}

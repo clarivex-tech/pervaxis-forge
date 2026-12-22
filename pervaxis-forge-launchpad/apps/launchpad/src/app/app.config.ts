@@ -16,7 +16,7 @@
  ************************************************************************
  */
 
-import { ApplicationConfig } from '@angular/core';
+import { ApplicationConfig, inject, provideAppInitializer } from '@angular/core';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
 import { provideAnimations } from '@angular/platform-browser/animations';
@@ -24,7 +24,8 @@ import { importProvidersFrom } from '@angular/core';
 import { MatSnackBarModule } from '@angular/material/snack-bar';
 
 import { environment } from '@env/environment';
-import { apiKeyInterceptor } from '@core/http/interceptors/api-key.interceptor';
+import { AuthService } from '@core/auth/auth.service';
+import { authInterceptor } from '@core/http/interceptors/auth.interceptor';
 import { errorInterceptor } from '@core/http/interceptors/error.interceptor';
 import { loadingInterceptor } from '@core/http/interceptors/loading.interceptor';
 import { requestLoggingInterceptor } from '@core/http/interceptors/request-logging.interceptor';
@@ -44,9 +45,10 @@ import { MockStarterAppsApiService } from '@core/api/mock-starter-apps-api.servi
 
 export const appConfig: ApplicationConfig = {
 	providers: [
+		provideAppInitializer(() => inject(AuthService).initialize()),
 		provideRouter(appRoutes),
 		provideHttpClient(
-			withInterceptors([apiKeyInterceptor, requestLoggingInterceptor, loadingInterceptor, errorInterceptor])
+			withInterceptors([authInterceptor, requestLoggingInterceptor, loadingInterceptor, errorInterceptor])
 		),
 		provideAnimations(),
 		importProvidersFrom(MatSnackBarModule),
