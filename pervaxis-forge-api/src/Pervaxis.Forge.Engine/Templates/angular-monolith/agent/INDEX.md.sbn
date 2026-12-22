@@ -7,6 +7,7 @@ This folder is for AI agents. Read only what the task needs. Do not read `legacy
 | `PLAYBOOK.md` | Always, before adding or changing a domain (CRUDA). |
 | `skills/verify-and-baseline.md` | Before your first change and before you finish. |
 | `skills/domain-prepare-rules.md` | Creating or changing `domain.json`, or a build fails in `domains:prepare`. |
+| `skills/frappe-doctype-crud.md` | The domain shows a Frappe DocType through the BFF. |
 | `../DeveloperReference/DomainPortability.md` | The authoritative domain contract, when the playbook is not enough. |
 | `apps/<app>/src/app/domains/workspace/tasks` (source) | Live-API reference to copy. Rename everything. |
 

@@ -1,0 +1,43 @@
+# Skill: CRUDA screens for a Frappe DocType (UI)
+
+Use this when the domain shows a Frappe DocType through the BFF. It extends `PLAYBOOK.md`; everything there still
+applies unless this skill says otherwise. The BFF half is `agent/skills/frappe-doctype-crud.md` in the BFF print
+(default repository `{{ model.manifest.vertical_slug }}-bff`). This UI never talks to Frappe directly.
+
+## 0. Preconditions (stop and report if one fails)
+
+- [ ] The BFF agent's handoff exists: the route/DTO table, the opaque ETag rule, the docstatus values if the DocType
+      is submittable, and which Cognito groups may use each action.
+- [ ] The print is a web admin layout with Cognito (see `PLAYBOOK.md` section 0).
+
+## 1. Assessment first (no code before approval)
+
+Read `PLAYBOOK.md`, `skills/domain-prepare-rules.md` and `DeveloperReference/DomainPortability.md`. Copy
+`apps/{{ model.manifest.service_name }}/src/app/domains/workspace/tasks` for the live API pattern and
+`domains/workspace/workspaces` for the grid, drawer and delete dialog UX (not its mock data). Deliver a plan
+(domain id, `domain.json`, routes, pages, components, state, API service, tests) and wait for the owner's OK.
+
+## 2. Rules for Frappe-backed screens
+
+- Only `api/` calls the BFF, through the facade's typed HTTP and relative paths. Never call Frappe, never send a
+  Company or tenant id: the BFF sets them.
+- ETag: send back exactly the value the BFF returned in `If-Match`. It is opaque, not a UUID; do not validate or
+  rebuild it. On 412 keep the draft and require an explicit reload; never auto-retry a mutation.
+- Lists: server paging with `page`, `pageSize` and `hasMore`; offer only the filters and sort the BFF documents.
+- Fields: show read-only fields as read-only, mark required ones, and keep the BFF's field errors next to the field.
+- Submittable DocTypes: show the status (draft, submitted, cancelled), allow edit and delete only for drafts, and do
+  not show submit or cancel until the BFF offers them.
+- Permissions: whole-domain gates in `domain.json` `permissions` (Cognito group names, all required). For per-action
+  rules leave `permissions: []` and hide controls with `DOMAIN_IDENTITY.roles` plus a `domain.config.json` option;
+  the BFF stays authoritative.
+- Errors: four states on every page (`PLAYBOOK.md` section 3) with a reference code: ProblemDetails `correlationId`,
+  else `errorId`, else `traceId`, else the `X-Correlation-ID` header. A 503 means Frappe is unavailable: say so and
+  offer a manual retry.
+
+## 3. Tests and done
+
+API service spec (paths, `If-Match` passed through unchanged, paging), state spec (loading, error, empty, 412 keeps
+the draft, reset on tenant change), a spec per page for the four states and the docstatus rules, route registration.
+Run the five commands in `PLAYBOOK.md` section 5. Definition of done: `PLAYBOOK.md` section 7, plus a domain README
+naming the DocType, the BFF routes and the permissions. Report what was verified against the deployed BFF and what was
+not.

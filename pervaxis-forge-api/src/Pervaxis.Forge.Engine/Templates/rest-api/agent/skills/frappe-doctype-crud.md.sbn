@@ -1,0 +1,106 @@
+# Skill: CRUDA for a Frappe DocType (BFF)
+
+Use this when the feature's source of truth is a Frappe DocType: Frappe stores the records and this BFF reads and
+writes them for the UI. It extends `PLAYBOOK.md`; everything there still applies unless this skill says otherwise.
+The UI half of the same feature is `agent/skills/frappe-doctype-crud.md` in the UI print
+(default repository `{{ model.manifest.vertical_slug }}-ui`).
+{{ if model.manifest.frappe == null }}
+
+## Stop: this print has no Frappe client
+
+This BFF was generated without Frappe, so `IFrappeClient` is not registered and there are no Frappe settings.
+Do not add your own Frappe HTTP client. Report this to the owner: the print must be regenerated with Frappe, or the
+Genesis Frappe package and its settings added on purpose (a framework change), and the vertical needs the Press Infra
+Integrations stack for the environment (Frappe address and secret in `/pervaxis/<domain>/<env>/integrations/frappe/`).
+{{ else }}
+
+## 0. Preconditions (stop and report if one fails)
+
+- [ ] `IFrappeClient` (`Pervaxis.Genesis.Integrations.Frappe.Contracts`) is registered (search `Platform/` for it; do
+      not edit `Platform/`).
+- [ ] The Press Infra Integrations stack is deployed for the environment (dev, stage or prod), so the Frappe address
+      and secret exist.
+- [ ] The DocType has a Company field (Link to Company). Tenant isolation depends on it. Many ERPNext DocTypes have
+      none (for example Customer and Item): then stop and agree an isolation rule with the owner first.
+- [ ] The spec gives: DocType, fields to expose, Link fields and child tables, submittable or not, and per action
+      the allowed groups (PlatformAdmin, TenantAdmin, TenantUser).
+
+## 1. Assessment first (no code before approval)
+
+Read `PLAYBOOK.md`, `../.claude/CLAUDE.md`, `../.claude/guides/TENANCY_RULES.md`, and the reference
+`src/{{ model.names.namespace }}/Domains/Workspace/Tasks/`. Workspace Tasks is database-backed: copy its HTTP shape
+(routes, status codes, ETag/If-Match, paging, validators, tests), not its data layer.
+
+Deliver a plan and wait for the owner's OK: files, routes, request/response DTOs, the Frappe field mapping (with
+types, required, read-only, defaults), Company resolution, the policy per route, tests, and gaps.
+
+## 2. Frappe access
+
+- Inject `IFrappeClient`; it is the only way to reach Frappe. No `HttpClient`, keys, retries or second client.
+- It offers `GetDocumentAsync`, `ListDocumentsAsync` (`FrappeListQuery`: `Fields`, `Filters` as AND-ed
+  `FrappeFilter(field, operator, value)`, `OrderBy`, `PageSize` 1-500, `Offset`), `CreateDocumentAsync`,
+  `UpdateDocumentAsync` and `DeleteDocumentAsync`. Nothing else.
+- There is no metadata call. Read fields from the spec, or from the `DocType` (and `Custom Field`) documents through
+  `GetDocumentAsync`; say in the plan which one you used and that it is unverified until run against a site.
+- No EF entity, `DbContext` change or migration for Frappe records. Frappe is the system of record; do not cache or
+  copy its records into the database.
+- Errors: `GetDocumentAsync` returns null for a missing document (→ 404). `FrappeUnavailableException` (unreachable,
+  timeouts, retries used up) → 503. `FrappeApiException` has `StatusCode` and `ExceptionType`: `TimestampMismatchError`
+  (417) → 412, `ValidationError` and other 400s → 400, 404 → 404, 401/403 → 503 (the BFF's own Frappe credential is
+  wrong; log it). Return the platform envelope (`errorId`, `correlationId`, `traceId`); the client never includes
+  Frappe's body, and you must not add it.
+
+## 3. Tenant isolation (non-negotiable)
+
+- The tenant comes only from the token. Read its Company name from the tenant's `TenantCompanyLink` (status
+  `active`); no link, or not active → 409 with a clear message, never a call without a Company.
+- Every list adds `FrappeFilter("company", "=", <company>)`. Every read, update and delete first reads the document
+  and returns **404** when its Company differs. Every create sets `company` itself.
+- Never accept `company` (or a tenant id) from the client: strip it from requests and reject it in validators.
+- The BFF calls Frappe with one service token, so Frappe's per-user User Permissions do not apply to these calls.
+  Your Company filter is the only guard.
+
+## 4. Routes, paging and concurrency
+
+Use `PLAYBOOK.md` section 2 (`api/v1/<feature>/<entities>`, 404 never 403, unknown query keys → 400).
+
+- Id: the Frappe document `name`, URL-encoded. Never accept a Frappe filter, field list or order expression from the
+  client.
+- List: `page`/`pageSize` → `Offset`/`PageSize`. Ask for `pageSize + 1` rows and return `hasMore` (the client
+  gives no total count), as Workspace does. Filters and one sort only on fields the spec allow-lists.
+- ETag: an opaque strong ETag derived from the document's `modified` (for example its base64url, quoted). It is not
+  a UUID; do not reuse the Workspace ETag validator. Keep the rules: `If-Match` required on PUT and DELETE, missing →
+  428, malformed or weak → 400, stale → 412, other Company → 404 before comparing.
+- Update: send `modified` with the changed fields so Frappe itself rejects a stale save (`TimestampMismatchError`,
+  417 → 412); confirm this against a site, and keep your own comparison as well. Delete has no Frappe-side version
+  check: compare first, and say in the README that a race is possible.
+
+## 5. Submittable DocTypes (docstatus 0 draft, 1 submitted, 2 cancelled)
+
+- `IFrappeClient` has no submit or cancel. Do not call Frappe's methods by hand: offer draft create, update and delete
+  only, refuse changes to documents with docstatus 1 or 2 (409), and report submit and cancel as a framework gap.
+- Never delete a submitted document.
+
+## 6. Authorization
+
+- Class-level `[Authorize]`; writes `[Authorize(Policy = "AdminOnly")]` (string literal; the Platform constant is
+  off-limits), as `PLAYBOOK.md` says.
+- This print defines `AdminOnly` and `PlatformAdmin` only. If the spec needs TenantAdmin or TenantUser rules, write
+  that in the plan: adding those policies is a Platform change for the owner, not something to do in the feature.
+
+## 7. Tests (same PR)
+
+Fake `IFrappeClient` in unit tests; never call a real site in `dotnet test`. Cover: list (paging, `hasMore`,
+Company filter always present, allow-listed filters and sort, unknown key 400), read (found, other Company 404,
+missing 404), create (Company set server-side, client Company rejected), update (If-Match missing 428, stale 412,
+other Company 404, `modified` sent), delete, docstatus guards, missing or inactive Company link, Frappe unavailable
+503, Frappe error mapping, policies.
+
+## 8. Handoff and done
+
+- Hand the UI agent the route/DTO table (`PLAYBOOK.md` section 7), plus: the ETag is opaque (send it back
+  unchanged), the docstatus values, and which actions each group may use.
+- Definition of done: `PLAYBOOK.md` section 7, plus a feature README stating Frappe as the source of truth, the
+  DocType, the field mapping, the Company rule and the known gaps. Report what was verified against a live Frappe
+  site and what was not.
+{{ end }}
