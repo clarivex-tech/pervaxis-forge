@@ -1,0 +1,59 @@
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+namespace {{ model.names.namespace }}.Platform.Infrastructure.Middleware;
+/// <summary>
+/// On AWS Lambda, disposes the request's services asynchronously before the Lambda adapter disposes them.
+/// </summary>
+/// <remarks>
+/// Amazon.Lambda.AspNetCoreServer ends every request with a synchronous <c>scope.Dispose()</c>. A scoped service that
+/// only implements <see cref="IAsyncDisposable"/> (Core's <c>TenantEfUnitOfWork</c>) then throws after the response
+/// is built, the invocation fails, and the Function URL answers 502 without the app's headers (no CORS header, so
+/// the browser reports CORS). The adapter runs response-completed callbacks asynchronously, in registration order,
+/// before that dispose. This middleware is outermost and registers its callback after the rest of the pipeline, so it
+/// runs last; the adapter's later dispose then finds the scope already disposed and does nothing. Kestrel already
+/// disposes request services asynchronously, so outside Lambda this middleware is not added.
+/// </remarks>
+public sealed class LambdaAsyncScopeDisposalMiddleware
+{
+    private readonly RequestDelegate _next;
+    public LambdaAsyncScopeDisposalMiddleware(RequestDelegate next)
+    {
+        _next = next;
+    }
+    /// <summary>The same check Amazon.Lambda.AspNetCoreServer.Hosting uses to switch to Lambda hosting.</summary>
+    public static bool IsRunningOnLambda =>
+        !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("AWS_LAMBDA_FUNCTION_NAME"));
+    public async Task InvokeAsync(HttpContext context)
+    {
+        try
+        {
+            await _next(context);
+        }
+        finally
+        {
+            var services = context.RequestServices;
+            context.Response.OnCompleted(async () =>
+            {
+                if (services is IAsyncDisposable disposable)
+                {
+                    await disposable.DisposeAsync();
+                }
+            });
+        }
+    }
+}

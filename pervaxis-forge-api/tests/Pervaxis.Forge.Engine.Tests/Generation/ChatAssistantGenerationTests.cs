@@ -131,7 +131,49 @@ public sealed class ChatAssistantGenerationTests
         }
     }
 
-    private static async Task Run(string directory, params string[] arguments)
+    [Fact]
+    public async Task RestPrint_LambdaRequestScopeIsDisposedAsynchronously()
+    {
+        // Live 502 on /api/v1/workspace/tasks (#412): the Lambda adapter's synchronous scope.Dispose() threw on
+        // Core's IAsyncDisposable-only TenantEfUnitOfWork. Builds the real tenant-ready BFF and runs its own tests.
+        var manifest = new ForgeManifest
+        {
+            Product = "loans",
+            VerticalSlug = "lending",
+            ServiceName = "loan-api-service",
+            ServiceType = ServiceType.RestApi,
+            ComponentPrefix = "loan",
+            CloudProvider = "AWS",
+            MultiTenancy = true,
+            InitialTenantId = TestTenancy.InitialTenantId,
+            Cognito = TestTenancy.Cognito,
+            Database = new DatabaseConfig { Engine = "PostgreSQL", Name = "loans" },
+        };
+
+        var root = Path.Combine(Path.GetTempPath(), "forge-scope-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(root);
+        try
+        {
+            using var zip = new ZipArchive(new MemoryStream(await new PrintGenerator().GenerateAsync(manifest, "AWS")));
+            zip.ExtractToDirectory(root);
+            var host = File.ReadAllText(Directory.GetFiles(root, "ForgeHost.cs", SearchOption.AllDirectories).Single());
+            var lambda = host.IndexOf("UseMiddleware<LambdaAsyncScopeDisposalMiddleware>", StringComparison.Ordinal);
+            Assert.True(lambda > 0, "the middleware is registered");
+            Assert.True(lambda < host.IndexOf("UseMiddleware<CorrelationIdMiddleware>", StringComparison.Ordinal), "it is the outermost middleware");
+            await Run(root, "build", "--verbosity", "minimal");
+            var testProject = Directory.GetFiles(root, "*.csproj", SearchOption.AllDirectories)
+                .Single(path => Path.GetFileNameWithoutExtension(path).EndsWith(".Tests", StringComparison.Ordinal));
+            var result = await Run(root, "test", testProject, "--no-restore", "--filter", "FullyQualifiedName~LambdaAsyncScopeDisposalTests", "--verbosity", "minimal");
+            // A filter that matches nothing also exits 0, so check the three tests really ran.
+            Assert.Matches(@"Failed:\s+0, Passed:\s+3,", result);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static async Task<string> Run(string directory, params string[] arguments)
     {
         var start = new ProcessStartInfo("dotnet")
         {
@@ -158,5 +200,6 @@ public sealed class ChatAssistantGenerationTests
             throw;
         }
         Assert.True(process.ExitCode == 0, await output + "\n" + await error);
+        return await output;
     }
 }
