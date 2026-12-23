@@ -1,0 +1,66 @@
+{
+  "version": "1.0",
+  "repository": {
+    "owner": "{{ model.names.repository_owner }}",
+    "name": "{{ model.names.repository_name }}",
+    "url": "https://github.com/{{ model.names.repository_owner }}/{{ model.names.repository_name }}",
+    "isForgeRepo": false,
+    "printType": "api",
+    "product": "{{ model.manifest.product }}",
+    "service": "{{ model.manifest.service_name }}"
+  },
+  "github": {
+    "organization": "{{ model.names.repository_owner }}",
+    "projectBoardNumber": null,
+    "projectBoardUrl": null,
+    "issueTemplatesDir": ".github/ISSUE_TEMPLATE",
+    "issueTemplates": {
+      "story": ".github/ISSUE_TEMPLATE/story.yml",
+      "bug": ".github/ISSUE_TEMPLATE/bug.yml"
+    }
+  },
+  "build": {
+    "commands": {
+      "api": {
+        "build": "dotnet build {{ model.names.solution_file }}",
+        "test": "dotnet test tests/{{ model.names.test_project }} --filter \"Category!=Integration\"",
+        "lint": "dotnet build {{ model.names.solution_file }} /p:TreatWarningsAsErrors=true"
+      }
+    },
+    "affectedFolders": {
+      "api": [
+        "src/**",
+        "tests/**",
+        "*.sln",
+        "*.csproj",
+        "Directory.Build.props",
+        "global.json"
+      ]
+    }
+  },
+  "defaults": {
+    "assignee": "{{ model.names.default_assignee }}",
+    "labels": [],
+    "type": "Story",
+    "status": "Open",
+    "size": "M",
+    "estimate": 3
+  },
+  "approval": {
+    "checkpointFieldName": "needs-owner-approval",
+    "checkpointTopics": [
+      "AWS (deploys, Press Infra runs, accounts, IAM)",
+      "Authentication, tokens or secrets",
+      "Database migration",
+      "GitHub workflows",
+      "New or upgraded dependency",
+      "Deleting data, resources, branches or files"
+    ]
+  },
+  "protocol": {
+    "developerProtocol": "docs/DEVELOPER_PROTOCOL.md",
+    "agentRules": "AGENTS.md",
+    "developerGuide": "docs/DEVELOPER_GUIDE.md",
+    "printSpecificGuide": ".claude/CLAUDE.md"
+  }
+}

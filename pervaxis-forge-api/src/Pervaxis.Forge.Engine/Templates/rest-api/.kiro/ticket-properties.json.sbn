@@ -1,0 +1,128 @@
+{
+  "version": "1.0",
+  "repository": {
+    "name": "{{ model.names.repository_name }}",
+    "owner": "{{ model.names.repository_owner }}",
+    "description": "{{ model.manifest.product }} – Backend Service ({{ model.manifest.service_name }})"
+  },
+  "properties": {
+    "assignee": {
+      "type": "string",
+      "description": "GitHub user to assign the ticket to",
+      "default": "{{ model.names.default_assignee }}",
+      "required": false,
+      "examples": [
+        "{{ model.names.default_assignee }}"
+      ],
+      "validation": "must be a valid GitHub username or email in the organization"
+    },
+    "labels": {
+      "type": "array",
+      "elementType": "string",
+      "description": "GitHub labels for categorization and workflow",
+      "default": [],
+      "required": false,
+      "examples": [
+        "bug",
+        "feature",
+        "api",
+        "enhancement",
+        "documentation"
+      ],
+      "allowedValues": [
+        "bug",
+        "feature",
+        "api",
+        "enhancement",
+        "documentation",
+        "help wanted",
+        "question"
+      ],
+      "validation": "each label must exist in the repository"
+    },
+    "type": {
+      "type": "enum",
+      "description": "Ticket type – determines issue template and workflow",
+      "default": "Story",
+      "required": true,
+      "allowedValues": [
+        "Story",
+        "Bug"
+      ],
+      "validation": "must be one of the allowed values"
+    },
+    "status": {
+      "type": "enum",
+      "description": "Development status (GitHub issues only, no project board)",
+      "default": "Open",
+      "required": false,
+      "allowedValues": [
+        "Open",
+        "In Progress",
+        "In Review",
+        "Done"
+      ],
+      "validation": "matches issue state",
+      "note": "Print repos use standard GitHub issue state; more complex board setup can be added later"
+    },
+    "size": {
+      "type": "enum",
+      "description": "Complexity size estimate",
+      "default": "M",
+      "required": false,
+      "allowedValues": [
+        "XS",
+        "S",
+        "M",
+        "L",
+        "XL"
+      ],
+      "validation": "must be one of the allowed values",
+      "note": "Tracked in issue labels; can be added to project board later"
+    },
+    "estimate": {
+      "type": "number",
+      "description": "Story points (Fibonacci scale)",
+      "default": 3,
+      "required": false,
+      "examples": [
+        1,
+        2,
+        3,
+        5,
+        8,
+        13
+      ],
+      "validation": "must be a valid Fibonacci number",
+      "note": "Tracked in issue body or labels; can be added to project board later"
+    }
+  },
+  "conventions": {
+    "branchNaming": "feature/<ISSUE>",
+    "commitFormat": "type(scope): summary",
+    "prTitleFormat": "#<ISSUE> - Short description",
+    "prDescriptionMustInclude": "Closes #<ISSUE>"
+  },
+  "examples": {
+    "story": {
+      "assignee": "{{ model.names.default_assignee }}",
+      "labels": [
+        "feature",
+        "api"
+      ],
+      "type": "Story",
+      "size": "M",
+      "estimate": 5
+    },
+    "bug": {
+      "assignee": "{{ model.names.default_assignee }}",
+      "labels": [
+        "bug",
+        "api"
+      ],
+      "type": "Bug",
+      "size": "S",
+      "estimate": 2
+    }
+  }
+}
