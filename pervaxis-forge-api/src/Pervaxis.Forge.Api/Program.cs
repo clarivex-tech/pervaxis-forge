@@ -364,6 +364,7 @@ app.MapAgentCredentialEndpoints();
 app.MapHumanApprovalEndpoints();
 app.MapAwsAccountEndpoints();
 app.MapStarterAppsEndpoints();
+app.MapFrappeEndpoints();
 
 app.Run();
 
