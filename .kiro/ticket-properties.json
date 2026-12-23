@@ -1,0 +1,224 @@
+{
+  "version": "1.0",
+  "repository": {
+    "name": "pervaxis-forge",
+    "owner": "clarivex-tech",
+    "description": "Pervaxis Forge – internal platform for vertical onboarding and print generation"
+  },
+  "properties": {
+    "assignee": {
+      "type": "string",
+      "description": "GitHub user to assign the ticket to",
+      "default": "anand-clarivex",
+      "required": false,
+      "examples": [
+        "anand-clarivex",
+        "alice-clarivex",
+        "user@clarivex.tech"
+      ],
+      "validation": "must be a valid GitHub username or email in the organization"
+    },
+    "labels": {
+      "type": "array",
+      "elementType": "string",
+      "description": "GitHub labels for categorization and workflow",
+      "default": [],
+      "required": false,
+      "examples": [
+        "bug",
+        "feature",
+        "api",
+        "ui",
+        "infra",
+        "enhancement",
+        "documentation"
+      ],
+      "allowedValues": [
+        "bug",
+        "enhancement",
+        "documentation",
+        "api",
+        "ui",
+        "infra",
+        "apex-compat",
+        "good first issue",
+        "help wanted",
+        "question",
+        "needs-owner-approval"
+      ],
+      "validation": "each label must exist in the repository"
+    },
+    "type": {
+      "type": "enum",
+      "description": "Ticket type – determines issue template and workflow",
+      "default": "Story",
+      "required": true,
+      "allowedValues": [
+        "Story",
+        "Bug"
+      ],
+      "validation": "must be one of the allowed values"
+    },
+    "status": {
+      "type": "enum",
+      "description": "Board status (Kanban column)",
+      "default": "Backlog",
+      "required": false,
+      "allowedValues": [
+        "Backlog",
+        "Ready",
+        "In progress",
+        "Blocked",
+        "In review",
+        "Done"
+      ],
+      "validation": "must match board column configuration",
+      "note": "Updated via agent-board.ps1; determines project board column"
+    },
+    "size": {
+      "type": "enum",
+      "description": "Complexity size estimate",
+      "default": "M",
+      "required": false,
+      "allowedValues": [
+        "XS",
+        "S",
+        "M",
+        "L",
+        "XL"
+      ],
+      "validation": "must be one of the allowed values",
+      "note": "Board field; set via agent-board.ps1"
+    },
+    "estimate": {
+      "type": "number",
+      "description": "Story points (Fibonacci scale)",
+      "default": 3,
+      "required": false,
+      "examples": [
+        1,
+        2,
+        3,
+        5,
+        8,
+        13
+      ],
+      "validation": "must be a valid Fibonacci number",
+      "note": "Board field; set via agent-board.ps1"
+    },
+    "priority": {
+      "type": "enum",
+      "description": "Issue priority (organization-level field)",
+      "default": null,
+      "required": false,
+      "allowedValues": [
+        "Urgent",
+        "High",
+        "Medium",
+        "Low"
+      ],
+      "validation": "set only if the issue has no priority yet",
+      "note": "Organization field, not board-specific; set via agent-board.ps1"
+    },
+    "linkedPullRequest": {
+      "type": "string",
+      "description": "Link to pull request implementing this ticket",
+      "default": null,
+      "required": false,
+      "examples": [
+        "https://github.com/clarivex-tech/pervaxis-forge/pull/42",
+        "#42"
+      ],
+      "validation": "PR URL or issue number",
+      "note": "Auto-linked via issue number in branch name and PR body; manually managed by ticket-implement skill"
+    }
+  },
+  "templates": {
+    "story": {
+      "file": ".github/ISSUE_TEMPLATE/story.yml",
+      "fields": [
+        "why",
+        "what",
+        "done",
+        "links",
+        "touches"
+      ]
+    },
+    "bug": {
+      "file": ".github/ISSUE_TEMPLATE/bug.yml",
+      "fields": [
+        "expected",
+        "actual",
+        "steps",
+        "where",
+        "notes"
+      ]
+    }
+  },
+  "board": {
+    "projectNumber": 6,
+    "organization": "clarivex-tech",
+    "fields": {
+      "status": {
+        "id": "PVTF4567890",
+        "name": "Status",
+        "type": "single_select",
+        "options": [
+          "Backlog",
+          "Ready",
+          "In progress",
+          "Blocked",
+          "In review",
+          "Done"
+        ]
+      },
+      "size": {
+        "id": "PVTF1234567",
+        "name": "Size",
+        "type": "single_select",
+        "options": [
+          "XS",
+          "S",
+          "M",
+          "L",
+          "XL"
+        ]
+      },
+      "estimate": {
+        "id": "PVTF2345678",
+        "name": "Estimate",
+        "type": "number"
+      }
+    }
+  },
+  "conventions": {
+    "branchNaming": "feature/<ISSUE>",
+    "commitFormat": "type(scope): summary",
+    "prTitleFormat": "#<ISSUE> - Short description",
+    "prDescriptionMustInclude": "Closes #<ISSUE>"
+  },
+  "examples": {
+    "story": {
+      "assignee": "alice-clarivex",
+      "labels": [
+        "enhancement",
+        "ui"
+      ],
+      "type": "Story",
+      "status": "Backlog",
+      "size": "M",
+      "estimate": 5
+    },
+    "bug": {
+      "assignee": "anand-clarivex",
+      "labels": [
+        "bug",
+        "api"
+      ],
+      "type": "Bug",
+      "status": "Backlog",
+      "size": "S",
+      "estimate": 2
+    }
+  }
+}
