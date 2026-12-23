@@ -1,0 +1,107 @@
+{
+  "version": "1.0",
+  "repository": {
+    "owner": "clarivex-tech",
+    "name": "pervaxis-forge",
+    "url": "https://github.com/clarivex-tech/pervaxis-forge",
+    "isForgeRepo": true
+  },
+  "github": {
+    "organization": "clarivex-tech",
+    "projectBoardNumber": 6,
+    "projectBoardUrl": "https://github.com/orgs/clarivex-tech/projects/6",
+    "issueTemplatesDir": ".github/ISSUE_TEMPLATE",
+    "issueTemplates": {
+      "story": ".github/ISSUE_TEMPLATE/story.yml",
+      "bug": ".github/ISSUE_TEMPLATE/bug.yml"
+    }
+  },
+  "build": {
+    "commands": {
+      "api": {
+        "build": "cd pervaxis-forge-api; dotnet build Pervaxis.Forge.slnx",
+        "test": "cd pervaxis-forge-api; dotnet test tests/Pervaxis.Forge.Api.Tests/Pervaxis.Forge.Api.Tests.csproj --filter \"Category!=Integration\"",
+        "lint": "cd pervaxis-forge-api; dotnet build Pervaxis.Forge.slnx /p:TreatWarningsAsErrors=true"
+      },
+      "launchpad": {
+        "build": "cd pervaxis-forge-launchpad; npm ci; npx nx build launchpad",
+        "test": "cd pervaxis-forge-launchpad; npx nx test launchpad",
+        "lint": "cd pervaxis-forge-launchpad; npx nx lint launchpad"
+      },
+      "infra": {
+        "build": "cd pervaxis-forge-infra; npm ci",
+        "test": "cd pervaxis-forge-infra; npm test",
+        "lint": "cd pervaxis-forge-infra; npm ci; npx cdk synth"
+      },
+      "platform": {
+        "build": "cd pervaxis-forge-platform; npm ci",
+        "test": "cd pervaxis-forge-platform; npm test",
+        "lint": "cd pervaxis-forge-platform; npm ci; npx cdk synth"
+      },
+      "token": {
+        "build": "echo 'Token handler is Python; no build needed'",
+        "test": "python pervaxis-cognito-token-generation/validate-print.py",
+        "lint": "echo 'Token handler uses Python standard tooling'"
+      }
+    },
+    "affectedFolders": {
+      "api": [
+        "pervaxis-forge-api/**",
+        "Directory.Build.props",
+        "global.json"
+      ],
+      "launchpad": [
+        "pervaxis-forge-launchpad/**",
+        "package.json",
+        "package-lock.json"
+      ],
+      "infra": [
+        "pervaxis-forge-infra/**"
+      ],
+      "platform": [
+        "pervaxis-forge-platform/**"
+      ],
+      "token": [
+        "pervaxis-cognito-token-generation/**"
+      ],
+      "docs": [
+        "docs/**",
+        "README.md",
+        "AGENTS.md"
+      ]
+    }
+  },
+  "defaults": {
+    "assignee": "anand-clarivex",
+    "labels": [],
+    "type": "Story",
+    "status": "Backlog",
+    "size": "M",
+    "estimate": 3
+  },
+  "approval": {
+    "checkpointFieldName": "needs-owner-approval",
+    "checkpointTopics": [
+      "AWS (deploys, Press Infra runs, accounts, IAM)",
+      "Authentication, tokens or secrets",
+      "Database migration",
+      "GitHub workflows",
+      "New or upgraded dependency",
+      "Deleting data, resources, branches or files"
+    ]
+  },
+  "protocol": {
+    "developerProtocol": "docs/DEVELOPER_PROTOCOL.md",
+    "agentRules": "AGENTS.md",
+    "developerGuide": "docs/DEVELOPER_GUIDE.md",
+    "printSpecificGuides": {
+      "api": "pervaxis-forge-api/CLAUDE.md",
+      "launchpad": "pervaxis-forge-launchpad/CLAUDE.md",
+      "infra": "pervaxis-forge-infra/README.md"
+    }
+  },
+  "agents": {
+    "boardScript": "scripts/agent-board.ps1",
+    "runNextTicketScript": "scripts/run-next-ticket.ps1"
+  }
+}
