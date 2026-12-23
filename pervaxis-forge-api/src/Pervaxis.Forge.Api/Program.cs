@@ -129,6 +129,7 @@ builder.Services.AddResponseCompression(options =>
 builder.Services.AddScoped<IVerticalService, VerticalService>();
 builder.Services.AddScoped<IAgentCredentialService, AgentCredentialService>();
 builder.Services.AddScoped<IHumanApprovalService, HumanApprovalService>();
+builder.Services.AddScoped<IFrappeSecretService, FrappeSecretService>();
 
 builder.Services.AddHttpClient<Pervaxis.Forge.Engine.NuGet.NuGetVersionResolver>(client =>
 {
