@@ -90,7 +90,15 @@ export const IDENTITY = {
   refreshTokenHours: 12,
 } as const;
 
-export const STACK_AREAS = ['data', 'ui', 'identity', 'api', 'access'] as const;
+/** The public domain (#445), registered at Namecheap and delegated to the Route 53 zone in the Dns stack. */
+export const DOMAIN = {
+  apex: 'pervaxis.io',
+  www: 'www.pervaxis.io',
+  /** The Forge wizard (Launchpad). */
+  forge: 'forge.pervaxis.io',
+} as const;
+
+export const STACK_AREAS = ['data', 'dns', 'ui', 'site', 'identity', 'api', 'access'] as const;
 export type StackArea = (typeof STACK_AREAS)[number];
 
 export function stackName(area: StackArea): string {

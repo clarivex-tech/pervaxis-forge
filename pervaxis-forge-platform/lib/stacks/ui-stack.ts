@@ -5,20 +5,29 @@ import {
   HttpVersion,
   PriceClass,
   ResponseHeadersPolicy,
+  SecurityPolicyProtocol,
   ViewerProtocolPolicy,
 } from 'aws-cdk-lib/aws-cloudfront';
+import type { ICertificate } from 'aws-cdk-lib/aws-certificatemanager';
 import { S3BucketOrigin } from 'aws-cdk-lib/aws-cloudfront-origins';
+import { AaaaRecord, ARecord, type IHostedZone, RecordTarget } from 'aws-cdk-lib/aws-route53';
+import { CloudFrontTarget } from 'aws-cdk-lib/aws-route53-targets';
 import { BlockPublicAccess, Bucket, BucketEncryption, ObjectOwnership } from 'aws-cdk-lib/aws-s3';
 import { NagSuppressions } from 'cdk-nag';
 import type { Construct } from 'constructs';
-import { PLATFORM } from '../config';
+import { DOMAIN, PLATFORM } from '../config';
+
+export interface UiStackProps extends StackProps {
+  readonly zone: IHostedZone;
+  readonly certificate: ICertificate;
+}
 
 /** Launchpad UI: a private bucket served only through CloudFront. The deploy workflow uploads the built app. */
 export class UiStack extends Stack {
   readonly bucket: Bucket;
   readonly distribution: Distribution;
 
-  constructor(scope: Construct, id: string, props: StackProps) {
+  constructor(scope: Construct, id: string, props: UiStackProps) {
     super(scope, id, props);
 
     this.bucket = new Bucket(this, 'LaunchpadBucket', {
@@ -33,6 +42,10 @@ export class UiStack extends Stack {
 
     this.distribution = new Distribution(this, 'LaunchpadDistribution', {
       comment: `${PLATFORM.prefix}-launchpad`,
+      // forge.pervaxis.io (#445). The cloudfront.net address keeps working until it is removed in a follow-up.
+      domainNames: [DOMAIN.forge],
+      certificate: props.certificate,
+      minimumProtocolVersion: SecurityPolicyProtocol.TLS_V1_2_2021,
       // Back on after the API key incident (#439): the Launchpad signs users in with Cognito and holds no API key (#441).
       enabled: true,
       defaultRootObject: 'index.html',
@@ -53,7 +66,12 @@ export class UiStack extends Stack {
       })),
     });
 
+    const target = RecordTarget.fromAlias(new CloudFrontTarget(this.distribution));
+    new ARecord(this, 'ForgeA', { zone: props.zone, recordName: DOMAIN.forge, target });
+    new AaaaRecord(this, 'ForgeAaaa', { zone: props.zone, recordName: DOMAIN.forge, target });
+
     new CfnOutput(this, 'LaunchpadUrl', { value: `https://${this.distribution.distributionDomainName}` });
+    new CfnOutput(this, 'LaunchpadCustomUrl', { value: `https://${DOMAIN.forge}` });
     new CfnOutput(this, 'LaunchpadBucketName', { value: this.bucket.bucketName });
     new CfnOutput(this, 'LaunchpadDistributionId', { value: this.distribution.distributionId });
 
@@ -64,7 +82,7 @@ export class UiStack extends Stack {
       { id: 'AwsSolutions-CFR1', reason: 'No geo restriction: the UI is used from anywhere.' },
       { id: 'AwsSolutions-CFR2', reason: 'AWS WAF costs at least ~$6/month; left off to keep cost at the minimum.' },
       { id: 'AwsSolutions-CFR3', reason: 'Access logs are left off to keep cost at the minimum.' },
-      { id: 'AwsSolutions-CFR4', reason: 'The default CloudFront domain is used, so the TLS policy cannot be set without a custom certificate.' },
+
     ]);
   }
 }

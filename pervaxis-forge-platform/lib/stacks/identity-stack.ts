@@ -18,8 +18,8 @@ import type { Construct } from 'constructs';
 import { IDENTITY } from '../config';
 
 export interface IdentityStackProps extends StackProps {
-  /** The Launchpad address (https, no trailing slash): where sign-in returns to. */
-  readonly launchpadOrigin: string;
+  /** The Launchpad addresses (https, no trailing slash): where sign-in may return to. */
+  readonly launchpadOrigins: readonly string[];
 }
 
 /**
@@ -77,7 +77,7 @@ export class IdentityStack extends Stack {
       managedLoginVersion: ManagedLoginVersion.NEWER_MANAGED_LOGIN,
     });
 
-    const returnAddresses = [props.launchpadOrigin, IDENTITY.localLaunchpadOrigin];
+    const returnAddresses = [...props.launchpadOrigins, IDENTITY.localLaunchpadOrigin];
     this.launchpadClient = this.userPool.addClient('LaunchpadClient', {
       userPoolClientName: IDENTITY.launchpadClientName,
       // A browser app cannot keep a secret: public client, PKCE.
