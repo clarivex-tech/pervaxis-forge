@@ -2,6 +2,10 @@ import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from 'aws-
 import {
   AllowedMethods,
   Distribution,
+  FunctionCode,
+  FunctionEventType,
+  FunctionRuntime,
+  Function as CloudFrontFunction,
   HttpVersion,
   PriceClass,
   ResponseHeadersPolicy,
@@ -16,6 +20,24 @@ import { BlockPublicAccess, Bucket, BucketEncryption, ObjectOwnership } from 'aw
 import { NagSuppressions } from 'cdk-nag';
 import type { Construct } from 'constructs';
 import { DOMAIN, PLATFORM } from '../config';
+
+/**
+ * Viewer-request function (#447): requests for any other host (the distribution's cloudfront.net address) get a
+ * permanent redirect to forge.pervaxis.io with the same path. The query string is dropped: sign-in callbacks only
+ * return to forge.pervaxis.io, and the target host is fixed, so this cannot redirect anywhere else.
+ */
+export const LAUNCHPAD_HOST_REDIRECT = `function handler(event) {
+  var request = event.request;
+  var host = request.headers.host ? request.headers.host.value : '';
+  if (host === '${DOMAIN.forge}') {
+    return request;
+  }
+  return {
+    statusCode: 301,
+    statusDescription: 'Moved Permanently',
+    headers: { location: { value: 'https://${DOMAIN.forge}' + request.uri } },
+  };
+}`;
 
 export interface UiStackProps extends StackProps {
   readonly zone: IHostedZone;
@@ -40,9 +62,15 @@ export class UiStack extends Stack {
       removalPolicy: RemovalPolicy.RETAIN,
     });
 
+    const hostRedirect = new CloudFrontFunction(this, 'LaunchpadHostRedirect', {
+      functionName: `${PLATFORM.prefix}-launchpad-host-redirect`,
+      comment: `Redirects the cloudfront.net address to ${DOMAIN.forge}.`,
+      runtime: FunctionRuntime.JS_2_0,
+      code: FunctionCode.fromInline(LAUNCHPAD_HOST_REDIRECT),
+    });
     this.distribution = new Distribution(this, 'LaunchpadDistribution', {
       comment: `${PLATFORM.prefix}-launchpad`,
-      // forge.pervaxis.io (#445). The cloudfront.net address keeps working until it is removed in a follow-up.
+      // forge.pervaxis.io (#445) is the only address; the cloudfront.net address redirects to it (#447).
       domainNames: [DOMAIN.forge],
       certificate: props.certificate,
       minimumProtocolVersion: SecurityPolicyProtocol.TLS_V1_2_2021,
@@ -56,6 +84,7 @@ export class UiStack extends Stack {
         viewerProtocolPolicy: ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
         allowedMethods: AllowedMethods.ALLOW_GET_HEAD,
         responseHeadersPolicy: ResponseHeadersPolicy.SECURITY_HEADERS,
+        functionAssociations: [{ function: hostRedirect, eventType: FunctionEventType.VIEWER_REQUEST }],
       },
       // Angular routes are client-side: unknown paths serve the app.
       errorResponses: [403, 404].map((httpStatus) => ({
@@ -70,8 +99,7 @@ export class UiStack extends Stack {
     new ARecord(this, 'ForgeA', { zone: props.zone, recordName: DOMAIN.forge, target });
     new AaaaRecord(this, 'ForgeAaaa', { zone: props.zone, recordName: DOMAIN.forge, target });
 
-    new CfnOutput(this, 'LaunchpadUrl', { value: `https://${this.distribution.distributionDomainName}` });
-    new CfnOutput(this, 'LaunchpadCustomUrl', { value: `https://${DOMAIN.forge}` });
+    new CfnOutput(this, 'LaunchpadUrl', { value: `https://${DOMAIN.forge}` });
     new CfnOutput(this, 'LaunchpadBucketName', { value: this.bucket.bucketName });
     new CfnOutput(this, 'LaunchpadDistributionId', { value: this.distribution.distributionId });
 

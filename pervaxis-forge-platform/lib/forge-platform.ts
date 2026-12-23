@@ -49,14 +49,14 @@ export function buildForgePlatform(app: App): ForgePlatformStacks {
     zone: dns.zone,
     certificate: dns.certificate,
   });
-  const launchpadOrigin = `https://${ui.distribution.distributionDomainName}`;
-  const launchpadCustomOrigin = `https://${DOMAIN.forge}`;
+  // The only Launchpad address (#447); the cloudfront.net address redirects here.
+  const launchpadOrigin = `https://${DOMAIN.forge}`;
   const identity = new IdentityStack(app, stackName('identity'), {
     env,
     stackName: stackName('identity'),
     description: 'Forge platform: Launchpad sign-in (Cognito)',
     terminationProtection: true,
-    launchpadOrigins: [launchpadOrigin, launchpadCustomOrigin],
+    launchpadOrigins: [launchpadOrigin],
   });
   const api = new ApiStack(app, stackName('api'), {
     env,
@@ -65,7 +65,6 @@ export function buildForgePlatform(app: App): ForgePlatformStacks {
     databaseHost: data.databaseHost,
     databaseSecretArn: data.databaseSecretArn,
     launchpadOrigin,
-    launchpadCustomOrigin,
     issuer: identity.issuer,
     launchpadClientId: identity.launchpadClient.userPoolClientId,
   });
