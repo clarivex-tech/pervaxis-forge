@@ -139,6 +139,8 @@ builder.Services.AddSingleton<Pervaxis.Forge.Engine.NuGet.INuGetVersionResolver,
 
 builder.Services.AddScoped<PrintGenerator>();
 builder.Services.AddScoped<IGitHubService, GitHubService>();
+// Frappe Cloud API client for site creation and integration.
+builder.Services.AddHttpClient<IFrappeCloudClient, FrappeCloudClient>();
 // Print repositories in the Forge GitHub organization (docs/FORGE_GITHUB_STUDIO_SPEC.md).
 builder.Services.AddOptions<ForgeGitHubOptions>().BindConfiguration(ForgeGitHubOptions.SectionName);
 builder.Services.AddSingleton<IGitHubStudioTokenProvider, GitHubStudioTokenProvider>();
