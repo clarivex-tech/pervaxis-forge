@@ -6,6 +6,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import type { Template } from 'aws-cdk-lib/assertions';
 import { SITE_CONTENT_SECURITY_POLICY, SITE_DIR } from '../lib/stacks/site-stack';
+import { LAUNCHPAD_HOST_REDIRECT } from '../lib/stacks/ui-stack';
+import * as vm from 'node:vm';
 import { build } from './support';
 
 function template(area: string) {
@@ -224,7 +226,7 @@ test('identity: no self sign-up, MFA required with an authenticator app, strong 
   identity.resourceCountIs('AWS::Cognito::ManagedLoginBranding', 1);
 });
 
-test('identity: the Launchpad client is public, uses the code flow and returns only to the Launchpad addresses or localhost (#441, #445)', () => {
+test('identity: the Launchpad client is public, uses the code flow and returns only to forge.pervaxis.io or localhost (#441, #447)', () => {
   const identity = template('identity');
   const clients = Object.values(identity.findResources('AWS::Cognito::UserPoolClient')) as Array<{ Properties: Record<string, unknown> }>;
   assert.equal(clients.length, 1, 'one app client');
@@ -237,10 +239,7 @@ test('identity: the Launchpad client is public, uses the code flow and returns o
   assert.equal(client['PreventUserExistenceErrors'], 'ENABLED');
   for (const [key, suffix] of [['CallbackURLs', '/auth/callback'], ['LogoutURLs', '/login']] as const) {
     const urls = client[key] as unknown[];
-    assert.equal(urls.length, 3, `${key}: the two Launchpad addresses and localhost only`);
-    assert.ok(JSON.stringify(urls[0]).includes('LaunchpadDistribution') && JSON.stringify(urls[0]).includes(suffix), `${key}: the cloudfront.net address`);
-    assert.equal(urls[1], `https://${DOMAIN.forge}${suffix}`, `${key}: forge.pervaxis.io`);
-    assert.equal(urls[2], `${IDENTITY.localLaunchpadOrigin}${suffix}`, `${key}: localhost`);
+    assert.deepEqual(urls, [`https://${DOMAIN.forge}${suffix}`, `${IDENTITY.localLaunchpadOrigin}${suffix}`], `${key}: forge.pervaxis.io and localhost only`);
   }
 });
 
@@ -256,7 +255,8 @@ test('API: people sign in with Cognito, automation keeps the API key (#441)', ()
   assert.ok(JSON.stringify(variables['Forge__Oidc__Authority']).includes('Identity'), 'issuer from the Identity stack');
   assert.ok(JSON.stringify(variables['Forge__Oidc__Audience']).includes('Identity'), 'client ID from the Identity stack');
   assert.equal(variables['Forge__Authentication__ApiKey'], '', 'no API key in settings');
-  assert.equal(variables['Forge__Cors__AllowedOrigins__2'], `https://${DOMAIN.forge}`, 'CORS for forge.pervaxis.io (#445)');
+  const origins = Object.entries(variables).filter(([name]) => name.startsWith('Forge__Cors__AllowedOrigins__')).map(([, value]) => value);
+  assert.deepEqual(origins, [`https://${DOMAIN.forge}`, IDENTITY.localLaunchpadOrigin], 'CORS: forge.pervaxis.io and localhost only (#447)');
 });
 
 test('dns: the pervaxis.io zone is kept, only Amazon may issue its certificates, and it sends no mail (#445)', () => {
@@ -349,4 +349,36 @@ test('landing page files: no scripts, the CSP allows only same-origin styles, an
   assert.ok(html.includes(`href="https://${DOMAIN.forge}"`), 'sign-in button');
   assert.ok(existsSync(path.join(SITE_DIR, 'styles.css')), 'the stylesheet');
   assert.ok(SITE_CONTENT_SECURITY_POLICY.startsWith("default-src 'none'"));
+});
+
+test('Launchpad: the cloudfront.net address redirects to forge.pervaxis.io; forge.pervaxis.io is served (#447)', () => {
+  const ui = template('ui');
+  ui.hasResourceProperties('AWS::CloudFront::Function', {
+    FunctionCode: LAUNCHPAD_HOST_REDIRECT,
+    FunctionConfig: Match.objectLike({ Runtime: 'cloudfront-js-2.0' }),
+  });
+  ui.hasResourceProperties('AWS::CloudFront::Distribution', {
+    DistributionConfig: Match.objectLike({
+      DefaultCacheBehavior: Match.objectLike({
+        FunctionAssociations: [Match.objectLike({ EventType: 'viewer-request' })],
+      }),
+    }),
+  });
+  assert.equal(ui.toJSON()['Outputs']['LaunchpadUrl']['Value'], `https://${DOMAIN.forge}`);
+
+  // Runs the function as CloudFront would.
+  const run = (host: string | null, uri: string) =>
+    vm.runInNewContext(`${LAUNCHPAD_HOST_REDIRECT}\nhandler(event);`, {
+      event: { request: { uri, headers: host ? { host: { value: host } } : {}, querystring: {} } },
+    }) as { statusCode?: number; headers?: { location: { value: string } }; uri?: string };
+
+  const passed = run(DOMAIN.forge, '/verticals/acme');
+  assert.equal(passed.statusCode, undefined, 'forge.pervaxis.io is served');
+  assert.equal(passed.uri, '/verticals/acme');
+  for (const host of ['d3jzygeabspw8d.cloudfront.net', 'forge.pervaxis.io.evil.test', null]) {
+    const redirected = run(host, '/verticals/acme');
+    assert.equal(redirected.statusCode, 301, `${host}: redirected`);
+    assert.equal(redirected.headers?.location.value, `https://${DOMAIN.forge}/verticals/acme`, `${host}: same path on forge.pervaxis.io`);
+  }
+  assert.equal(run('x.cloudfront.net', '//evil.test/x').headers?.location.value, `https://${DOMAIN.forge}//evil.test/x`, 'the target host never changes');
 });
