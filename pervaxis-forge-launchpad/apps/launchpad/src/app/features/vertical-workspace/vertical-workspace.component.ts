@@ -34,6 +34,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatBadgeModule } from '@angular/material/badge';
 import { MatDividerModule } from '@angular/material/divider';
+import { MatTabsModule } from '@angular/material/tabs';
 
 import { VERTICAL_API_SERVICE } from '@core/api/vertical-api.service';
 import { GENERATION_API_SERVICE } from '@core/api/generation-api.service';
@@ -41,6 +42,7 @@ import { VerticalResponse } from '@core/models/vertical.model';
 import { GenerationAuditEntry, GeneratedServiceRecord } from '@core/models/generation.model';
 import { StarterAppsPanelComponent } from './starter-apps/starter-apps-panel.component';
 import { VerticalSettingsPanelComponent } from './vertical-settings/vertical-settings-panel.component';
+import { IntegrationsComponent } from './integrations/integrations.component';
 
 @Component({
 	selector: 'forge-vertical-workspace',
@@ -56,8 +58,10 @@ import { VerticalSettingsPanelComponent } from './vertical-settings/vertical-set
 		MatTooltipModule,
 		MatBadgeModule,
 		MatDividerModule,
+		MatTabsModule,
 		VerticalSettingsPanelComponent,
 		StarterAppsPanelComponent,
+		IntegrationsComponent,
 	],
 	templateUrl: './vertical-workspace.component.html',
 	styleUrls: ['./vertical-workspace.component.scss'],
