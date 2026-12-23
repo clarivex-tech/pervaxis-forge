@@ -16,6 +16,8 @@ export interface ApiStackProps extends StackProps {
   readonly databaseSecretArn: string;
   /** The Launchpad URL, allowed by CORS. */
   readonly launchpadOrigin: string;
+  /** The Launchpad's own domain (https://forge.pervaxis.io), allowed by CORS too. */
+  readonly launchpadCustomOrigin: string;
   /** Issuer of the Forge user pool's tokens (Identity stack). */
   readonly issuer: string;
   /** The Launchpad app client: access tokens must carry this client_id. */
@@ -120,6 +122,7 @@ export class ApiStack extends Stack {
         Forge__Oidc__AdminGroup: IDENTITY.adminGroup,
         Forge__Cors__AllowedOrigins__0: props.launchpadOrigin,
         Forge__Cors__AllowedOrigins__1: 'http://localhost:4200',
+        Forge__Cors__AllowedOrigins__2: props.launchpadCustomOrigin,
         PressInfra__GitHub__TokenSecretId: pressInfraToken.secretArn,
         PressInfra__GitHub__Ref: API.pressInfraRef,
         // Print repositories (docs/FORGE_GITHUB_STUDIO_SPEC.md).
