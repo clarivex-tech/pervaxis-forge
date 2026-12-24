@@ -6,7 +6,7 @@
 
 ## Phase 1: Foundation (Weeks 1–2)
 
-**Goal:** Public skills installed; Perpaxis skill skeleton created; team can load skills in Kiro.
+**Goal:** Public skills installed; Pervaxis skill skeleton created; team can load skills in Kiro.
 
 ### Week 1
 
@@ -16,8 +16,8 @@
   - [ ] Verify symlinks work in Kiro IDE
   - [ ] Test loading 1 skill from each: `/frappe-syntax-controllers`, `/erpnext-accounting`
 
-- [ ] **Create Perpaxis skill directory structure**
-  - [ ] Create `perpaxis-frappe-skill/` directory in repository
+- [ ] **Create Pervaxis skill directory structure**
+  - [ ] Create `pervaxis-frappe-skill/` directory in repository
   - [ ] Create subdirectories: `references/`, `examples/`, `templates/`, `tests/`
   - [ ] Copy `README.md` template (see Section 3.2 of assessment)
   - [ ] Create `SKILL.md` entry point (frontmatter + routing index)
@@ -34,7 +34,7 @@
 
 ### Week 2
 
-- [ ] **Write multi-tenancy reference** (`perpaxis-frappe-skill/references/multi-tenancy.md`)
+- [ ] **Write multi-tenancy reference** (`pervaxis-frappe-skill/references/multi-tenancy.md`)
   - [ ] Document DNS-based multi-tenancy (site1.local, site2.local)
   - [ ] Document IP-based multi-tenancy (alternative)
   - [ ] Show Bench config for multi-tenancy
@@ -42,13 +42,13 @@
   - [ ] Document tenant-specific fixtures + initialization
   - [ ] Example: Create site for Vertical X
 
-- [ ] **Create multi-tenancy example app structure** (`perpaxis-frappe-skill/examples/custom-app-layout.py`)
+- [ ] **Create multi-tenancy example app structure** (`pervaxis-frappe-skill/examples/custom-app-layout.py`)
   - [ ] Vertical-specific app directory layout
   - [ ] Tenant ID as module parameter
   - [ ] Shared vs. tenant-specific code organization
   - [ ] DocType organization for multi-tenant
 
-- [ ] **Create Bench template for multi-tenancy** (`perpaxis-frappe-skill/templates/bench-multitenancy-config.txt`)
+- [ ] **Create Bench template for multi-tenancy** (`pervaxis-frappe-skill/templates/bench-multitenancy-config.txt`)
   - [ ] `common_site_config.json` entries
   - [ ] DNS config (if applicable)
   - [ ] Site-specific config examples
@@ -59,17 +59,17 @@
   - [ ] Get sign-off on reuse strategy (Impertio + venetanji primary)
   - [ ] Answer questions: Frappe Press vs. self-managed? Multi-tenancy strategy?
 
-**Deliverable:** Kiro can load Impertio + venetanji skills; Perpaxis multi-tenancy skeleton created; team reviewed
+**Deliverable:** Kiro can load Impertio + venetanji skills; Pervaxis multi-tenancy skeleton created; team reviewed
 
 ---
 
-## Phase 2: Core Perpaxis Skills (Weeks 3–4)
+## Phase 2: Core Pervaxis Skills (Weeks 3–4)
 
-**Goal:** Core Perpaxis skills written; vertical-specific architecture patterns documented.
+**Goal:** Core Pervaxis skills written; vertical-specific architecture patterns documented.
 
 ### Week 3
 
-- [ ] **Write vertical-architecture reference** (`perpaxis-frappe-skill/references/vertical-architecture.md`)
+- [ ] **Write vertical-architecture reference** (`pervaxis-frappe-skill/references/vertical-architecture.md`)
   - [ ] Multi-app site design (CRM + HRMS on one site per vertical)
   - [ ] Why multi-app? (vs. separate sites)
   - [ ] App dependency management
@@ -77,7 +77,7 @@
   - [ ] Testing multi-app sites for app conflicts
   - [ ] Example: CRM + HRMS on one site
 
-- [ ] **Write tenant-isolation reference** (`perpaxis-frappe-skill/references/tenant-isolation.md`)
+- [ ] **Write tenant-isolation reference** (`pervaxis-frappe-skill/references/tenant-isolation.md`)
   - [ ] Query scoping by tenant_id (examples in controller + API)
   - [ ] Data masking strategies (database vs. application)
   - [ ] Custom Field expressions using tenant context
@@ -85,13 +85,13 @@
   - [ ] Workflow state management across tenants (if workflows are multi-tenant)
   - [ ] Audit logging patterns per tenant
 
-- [ ] **Create tenant-scoped controller example** (`perpaxis-frappe-skill/examples/tenant-scoped-controller.py`)
+- [ ] **Create tenant-scoped controller example** (`pervaxis-frappe-skill/examples/tenant-scoped-controller.py`)
   - [ ] DocType controller that automatically filters by tenant_id
   - [ ] Validation that respects tenant boundaries
   - [ ] Autoname logic scoped to tenant
   - [ ] Example: Custom CRM DocType for Vertical X
 
-- [ ] **Create tenant initialization fixture template** (`perpaxis-frappe-skill/templates/tenant-initialization-fixture.json`)
+- [ ] **Create tenant initialization fixture template** (`pervaxis-frappe-skill/templates/tenant-initialization-fixture.json`)
   - [ ] Roles per tenant
   - [ ] User Permissions scoped to tenant
   - [ ] Default DocTypes and configuration per tenant
@@ -99,20 +99,20 @@
 
 ### Week 4
 
-- [ ] **Write CRM ↔ HRMS integration reference** (`perpaxis-frappe-skill/references/crm-hrms-integration.md`)
+- [ ] **Write CRM ↔ HRMS integration reference** (`pervaxis-frappe-skill/references/crm-hrms-integration.md`)
   - [ ] Employee ↔ User linking (how to map HR employees to system users)
   - [ ] Lead/Opportunity workflows with HR context (e.g., recruitment pipeline)
   - [ ] Permission mapping (CRM roles ↔ HR roles)
   - [ ] Testing cross-app workflows
   - [ ] Example: Prospect (Opportunity) → Employee workflow
 
-- [ ] **Create CRM ↔ HRMS integration example** (`perpaxis-frappe-skill/examples/crm-hrms-workflow.py`)
+- [ ] **Create CRM ↔ HRMS integration example** (`pervaxis-frappe-skill/examples/crm-hrms-workflow.py`)
   - [ ] DocType controller linking Lead/Opportunity to Employee
   - [ ] Server Script creating Employee when Opportunity marked "Hired"
   - [ ] Permission logic ensuring sales team sees only their leads
   - [ ] Permission logic ensuring HR sees only their employees
 
-- [ ] **Create custom app hooks template** (`perpaxis-frappe-skill/templates/custom-app-hooks-template.py`)
+- [ ] **Create custom app hooks template** (`pervaxis-frappe-skill/templates/custom-app-hooks-template.py`)
   - [ ] Hooks for CRM + HRMS integration
   - [ ] Doc events for cross-module linking
   - [ ] Scheduler events (if any)
@@ -134,7 +134,7 @@
 
 ### Week 5
 
-- [ ] **Write Perpaxis testing reference** (`perpaxis-frappe-skill/references/perpaxis-testing.md`)
+- [ ] **Write Pervaxis testing reference** (`pervaxis-frappe-skill/references/pervaxis-testing.md`)
   - [ ] Multi-site test harness setup
   - [ ] Tenant isolation test cases (verify data doesn't leak)
   - [ ] Integration test patterns (CRM + HRMS workflows)
@@ -142,20 +142,20 @@
   - [ ] CI/CD validation for multi-site deployments
   - [ ] Example: Create 2 sites, verify isolation
 
-- [ ] **Create multi-site test harness** (`perpaxis-frappe-skill/examples/multi-site-test.py`)
+- [ ] **Create multi-site test harness** (`pervaxis-frappe-skill/examples/multi-site-test.py`)
   - [ ] Pytest fixture creating N test sites dynamically
   - [ ] Helper functions for data isolation assertions
   - [ ] Integration test example (Lead on site1, verify not visible on site2)
   - [ ] Multi-app setup (CRM + HRMS installed on both)
 
-- [ ] **Write Press operations reference** (`perpaxis-frappe-skill/references/press-operations.md`)
+- [ ] **Write Press operations reference** (`pervaxis-frappe-skill/references/press-operations.md`)
   - [ ] Frappe Press API for site provisioning
   - [ ] Automated site creation for new verticals
   - [ ] Site monitoring and alerting via Press
   - [ ] Backup and disaster recovery across sites
   - [ ] Multi-site upgrades (v14 → v15, etc.)
 
-- [ ] **Create Press provisioning script** (`perpaxis-frappe-skill/examples/press-api-provisioning.py`)
+- [ ] **Create Press provisioning script** (`pervaxis-frappe-skill/examples/press-api-provisioning.py`)
   - [ ] Script to create new site via Press API
   - [ ] Install CRM + HRMS apps
   - [ ] Initialize tenant-specific fixtures
@@ -164,14 +164,14 @@
 
 ### Week 6
 
-- [ ] **Create CI/CD multi-site workflow** (`perpaxis-frappe-skill/templates/ci-cd-multi-site-workflow.yml`)
+- [ ] **Create CI/CD multi-site workflow** (`pervaxis-frappe-skill/templates/ci-cd-multi-site-workflow.yml`)
   - [ ] GitHub Actions matrix for 2–3 test sites
   - [ ] Lint, unit test, integration test stages
   - [ ] Multi-site test runner
   - [ ] Tenant isolation validation
   - [ ] Test report aggregation
 
-- [ ] **Create skill validation harness** (`perpaxis-frappe-skill/tests/validate_skills.py`)
+- [ ] **Create skill validation harness** (`pervaxis-frappe-skill/tests/validate_skills.py`)
   - [ ] `SkillValidator` class (see Section 5.2 of assessment)
   - [ ] Check API examples match official docs
   - [ ] Verify DocType names exist on test site
@@ -180,13 +180,13 @@
   - [ ] Test multi-site fixtures
   - [ ] Catch permission errors from skill examples
 
-- [ ] **Write skill validation documentation** (`perpaxis-frappe-skill/tests/README.md`)
+- [ ] **Write skill validation documentation** (`pervaxis-frappe-skill/tests/README.md`)
   - [ ] How to run validation locally
   - [ ] How validation runs in CI/CD
   - [ ] How to add new validation tests
   - [ ] How to handle validation failures
 
-- [ ] **Create debugging reference** (`perpaxis-frappe-skill/references/perpaxis-debugger.md`)
+- [ ] **Create debugging reference** (`pervaxis-frappe-skill/references/pervaxis-debugger.md`)
   - [ ] Multi-site debugging techniques
   - [ ] Bench console for 2+ sites
   - [ ] Log file aggregation
