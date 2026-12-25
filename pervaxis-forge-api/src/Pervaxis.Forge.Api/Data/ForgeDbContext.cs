@@ -18,6 +18,7 @@
 
 using Microsoft.EntityFrameworkCore;
 using Pervaxis.Forge.Api.Data.Entities;
+using Pervaxis.Forge.Api.Data.Entities.Identity;
 using System.Text.Json;
 
 namespace Pervaxis.Forge.Api.Data;
@@ -35,6 +36,15 @@ public class ForgeDbContext(
     public DbSet<GenerationLog> GenerationLogs => Set<GenerationLog>();
     public DbSet<GeneratedService> GeneratedServices => Set<GeneratedService>();
     public DbSet<DeploymentOutput> DeploymentOutputs => Set<DeploymentOutput>();
+
+    // Identity Foundation entities
+    public DbSet<Tenant> Tenants => Set<Tenant>();
+    public DbSet<User> Users => Set<User>();
+    public DbSet<UserTenantMembership> UserTenantMemberships => Set<UserTenantMembership>();
+    public DbSet<PlatformRole> PlatformRoles => Set<PlatformRole>();
+    public DbSet<Outbox> Outbox => Set<Outbox>();
+    public DbSet<IdempotencyKey> IdempotencyKeys => Set<IdempotencyKey>();
+    public DbSet<ProvisioningAuditLog> ProvisioningAuditLogs => Set<ProvisioningAuditLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -235,6 +245,187 @@ public class ForgeDbContext(
 
             e.HasIndex(s => new { s.VerticalId, s.ServiceName }).IsUnique().HasDatabaseName("idx_generated_services_vertical_name");
             e.HasIndex(s => new { s.VerticalId, s.GeneratedAt }).HasDatabaseName("idx_generated_services_vertical_generated_at");
+        });
+
+        // ── Identity Foundation Entities ──────────────────────────────────────
+
+        // ── Tenant ────────────────────────────────────────────────────────────
+        modelBuilder.Entity<Tenant>(e =>
+        {
+            e.ToTable("tenants");
+            e.HasKey(t => t.Id);
+            e.Property(t => t.Id).HasDefaultValueSql("gen_random_uuid()");
+            e.Property(t => t.Slug).HasMaxLength(50).IsRequired();
+            e.Property(t => t.Name).HasMaxLength(255).IsRequired();
+            e.Property(t => t.Status).HasMaxLength(20).HasDefaultValue("active").IsRequired();
+            e.Property(t => t.FrappeCompanyId).HasMaxLength(100);
+            e.Property(t => t.FrappeSiteUrl).HasMaxLength(255);
+            e.Property(t => t.CreatedAt).HasDefaultValueSql("NOW()");
+            e.Property(t => t.UpdatedAt).HasDefaultValueSql("NOW()");
+            e.Property(t => t.DeletedAt);
+            e.Property(t => t.Metadata).HasColumnType("jsonb");
+
+            e.HasIndex(t => t.Slug).IsUnique().HasDatabaseName("idx_tenants_slug");
+            e.HasIndex(t => t.Status).HasDatabaseName("idx_tenants_status");
+            e.HasIndex(t => t.DeletedAt).HasDatabaseName("idx_tenants_deleted_at");
+
+            // Soft delete filter: exclude deleted tenants from normal queries
+            e.HasQueryFilter(t => t.DeletedAt == null);
+
+            e.HasMany(t => t.Memberships)
+                .WithOne(m => m.Tenant)
+                .HasForeignKey(m => m.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasMany(t => t.Roles)
+                .WithOne(r => r.Tenant)
+                .HasForeignKey(r => r.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ── User ──────────────────────────────────────────────────────────────
+        modelBuilder.Entity<User>(e =>
+        {
+            e.ToTable("press_users");
+            e.HasKey(u => u.Id);
+            e.Property(u => u.Id).HasDefaultValueSql("gen_random_uuid()");
+            e.Property(u => u.Email).HasMaxLength(255).IsRequired();
+            e.Property(u => u.FirstName).HasMaxLength(100);
+            e.Property(u => u.LastName).HasMaxLength(100);
+            e.Property(u => u.CognitoSub).HasMaxLength(36).IsRequired();
+            e.Property(u => u.Status).HasMaxLength(20).HasDefaultValue("active").IsRequired();
+            e.Property(u => u.CreatedAt).HasDefaultValueSql("NOW()");
+            e.Property(u => u.UpdatedAt).HasDefaultValueSql("NOW()");
+            e.Property(u => u.DeletedAt);
+            e.Property(u => u.Metadata).HasColumnType("jsonb");
+
+            e.HasIndex(u => u.Email).IsUnique().HasDatabaseName("idx_press_users_email");
+            e.HasIndex(u => u.CognitoSub).IsUnique().HasDatabaseName("idx_press_users_cognito_sub");
+            e.HasIndex(u => u.Status).HasDatabaseName("idx_press_users_status");
+            e.HasIndex(u => u.DeletedAt).HasDatabaseName("idx_press_users_deleted_at");
+
+            // Soft delete filter: exclude deleted users from normal queries
+            e.HasQueryFilter(u => u.DeletedAt == null);
+
+            e.HasMany(u => u.Memberships)
+                .WithOne(m => m.User)
+                .HasForeignKey(m => m.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ── PlatformRole ─────────────────────────────────────────────────────
+        modelBuilder.Entity<PlatformRole>(e =>
+        {
+            e.ToTable("platform_roles");
+            e.HasKey(r => r.Id);
+            e.Property(r => r.Id).HasDefaultValueSql("gen_random_uuid()");
+            e.Property(r => r.Name).HasMaxLength(50).IsRequired();
+            e.Property(r => r.Permissions).HasColumnType("jsonb");
+            e.Property(r => r.CreatedAt).HasDefaultValueSql("NOW()");
+
+            e.HasIndex(r => r.TenantId).HasDatabaseName("idx_platform_roles_tenant_id");
+            e.HasIndex(r => new { r.TenantId, r.Name }).IsUnique().HasDatabaseName("idx_platform_roles_tenant_name");
+
+            e.HasOne(r => r.Tenant)
+                .WithMany(t => t.Roles)
+                .HasForeignKey(r => r.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasMany(r => r.Memberships)
+                .WithOne(m => m.Role)
+                .HasForeignKey(m => m.RoleId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // ── UserTenantMembership ──────────────────────────────────────────────
+        modelBuilder.Entity<UserTenantMembership>(e =>
+        {
+            e.ToTable("user_tenant_memberships");
+            e.HasKey(m => m.Id);
+            e.Property(m => m.Id).HasDefaultValueSql("gen_random_uuid()");
+            e.Property(m => m.Status).HasMaxLength(20).HasDefaultValue("active").IsRequired();
+            e.Property(m => m.JoinedAt).HasDefaultValueSql("NOW()");
+            e.Property(m => m.ActivatedBy).HasMaxLength(255);
+            e.Property(m => m.Metadata).HasColumnType("jsonb");
+
+            e.HasIndex(m => new { m.UserId, m.TenantId }).IsUnique().HasDatabaseName("idx_user_tenant_memberships_user_tenant");
+            e.HasIndex(m => m.TenantId).HasDatabaseName("idx_user_tenant_memberships_tenant_id");
+            e.HasIndex(m => m.RoleId).HasDatabaseName("idx_user_tenant_memberships_role_id");
+            e.HasIndex(m => m.Status).HasDatabaseName("idx_user_tenant_memberships_status");
+
+            e.HasOne(m => m.User)
+                .WithMany(u => u.Memberships)
+                .HasForeignKey(m => m.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasOne(m => m.Tenant)
+                .WithMany(t => t.Memberships)
+                .HasForeignKey(m => m.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasOne(m => m.Role)
+                .WithMany(r => r.Memberships)
+                .HasForeignKey(m => m.RoleId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // ── Outbox ───────────────────────────────────────────────────────────
+        modelBuilder.Entity<Outbox>(e =>
+        {
+            e.ToTable("outbox");
+            e.HasKey(o => new { o.TenantId, o.EventId }).HasName("pk_outbox_tenant_event");
+            e.Property(o => o.EventType).HasMaxLength(100).IsRequired();
+            e.Property(o => o.IdempotencyKey).HasMaxLength(100).IsRequired();
+            e.Property(o => o.Payload).HasColumnType("jsonb");
+            e.Property(o => o.CreatedAt).HasDefaultValueSql("NOW()");
+            e.Property(o => o.PublishAttempts).HasDefaultValue(0);
+
+            e.HasIndex(o => o.PublishedAt).HasDatabaseName("idx_outbox_published_at");
+            e.HasIndex(o => new { o.TenantId, o.PublishedAt }).HasDatabaseName("idx_outbox_tenant_published_at");
+            e.HasIndex(o => new { o.TenantId, o.CreatedAt }).HasDatabaseName("idx_outbox_tenant_created_at");
+            e.HasIndex(o => o.IdempotencyKey).IsUnique().HasDatabaseName("idx_outbox_idempotency_key");
+
+            // Soft delete filter: exclude published events from polling (optimization)
+            e.HasQueryFilter(o => o.PublishedAt == null);
+        });
+
+        // ── IdempotencyKey ────────────────────────────────────────────────────
+        modelBuilder.Entity<IdempotencyKey>(e =>
+        {
+            e.ToTable("idempotency_keys");
+            e.HasKey(k => new { k.EventId, k.HandlerName }).HasName("pk_idempotency_keys_event_handler");
+            e.Property(k => k.HandlerName).HasMaxLength(255).IsRequired();
+            e.Property(k => k.ProcessedAt).HasDefaultValueSql("NOW()");
+
+            e.HasOne(k => k.Outbox)
+                .WithMany()
+                .HasForeignKey(k => new { k.TenantId, k.EventId })
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ── ProvisioningAuditLog ──────────────────────────────────────────────
+        modelBuilder.Entity<ProvisioningAuditLog>(e =>
+        {
+            e.ToTable("provisioning_audit_log");
+            e.HasKey(p => p.Id);
+            e.Property(p => p.Id).HasDefaultValueSql("gen_random_uuid()");
+            e.Property(p => p.Component).HasMaxLength(50).IsRequired();
+            e.Property(p => p.Status).HasMaxLength(20).HasDefaultValue("pending").IsRequired();
+            e.Property(p => p.ErrorCode).HasMaxLength(100);
+            e.Property(p => p.ErrorMessage).HasMaxLength(1000);
+            e.Property(p => p.RetryCount).HasDefaultValue(0);
+            e.Property(p => p.Timestamp).HasDefaultValueSql("NOW()");
+
+            e.HasIndex(p => p.EventId).HasDatabaseName("idx_provisioning_audit_log_event_id");
+            e.HasIndex(p => p.TenantId).HasDatabaseName("idx_provisioning_audit_log_tenant_id");
+            e.HasIndex(p => p.Component).HasDatabaseName("idx_provisioning_audit_log_component");
+            e.HasIndex(p => p.Status).HasDatabaseName("idx_provisioning_audit_log_status");
+            e.HasIndex(p => p.Timestamp).HasDatabaseName("idx_provisioning_audit_log_timestamp");
+
+            e.HasOne(p => p.Outbox)
+                .WithMany()
+                .HasForeignKey(p => p.EventId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }
