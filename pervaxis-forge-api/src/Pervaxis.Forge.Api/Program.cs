@@ -133,6 +133,7 @@ builder.Services.AddScoped<IHumanApprovalService, HumanApprovalService>();
 builder.Services.AddScoped<IFrappeSecretService, FrappeSecretService>();
 builder.Services.AddScoped<ITenantRepository, TenantRepository>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<IMembershipRepository, MembershipRepository>();
 
 builder.Services.AddHttpClient<Pervaxis.Forge.Engine.NuGet.NuGetVersionResolver>(client =>
 {

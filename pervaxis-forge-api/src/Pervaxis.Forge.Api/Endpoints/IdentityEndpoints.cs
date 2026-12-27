@@ -26,6 +26,7 @@ internal static class IdentityEndpoints
 	{
 		app.MapTenantEndpoints();
 		app.MapUserEndpoints();
+		app.MapMembershipEndpoints();
 		return app;
 	}
 }
