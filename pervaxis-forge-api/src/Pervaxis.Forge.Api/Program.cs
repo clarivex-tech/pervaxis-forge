@@ -31,6 +31,7 @@ using Npgsql;
 using Octokit;
 using Pervaxis.Forge.Api.Data;
 using Pervaxis.Forge.Api.Endpoints;
+using Pervaxis.Forge.Api.Endpoints.IdentityEndpoints;
 using Pervaxis.Forge.Api.Infrastructure.Database;
 using Pervaxis.Forge.Api.Infrastructure.Extensions;
 using Pervaxis.Forge.Api.Infrastructure.Http;
@@ -130,6 +131,7 @@ builder.Services.AddScoped<IVerticalService, VerticalService>();
 builder.Services.AddScoped<IAgentCredentialService, AgentCredentialService>();
 builder.Services.AddScoped<IHumanApprovalService, HumanApprovalService>();
 builder.Services.AddScoped<IFrappeSecretService, FrappeSecretService>();
+builder.Services.AddScoped<ITenantRepository, TenantRepository>();
 
 builder.Services.AddHttpClient<Pervaxis.Forge.Engine.NuGet.NuGetVersionResolver>(client =>
 {

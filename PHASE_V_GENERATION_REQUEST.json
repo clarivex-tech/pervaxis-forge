@@ -1,0 +1,99 @@
+{
+  "verticalSlug": "customer-service-vertical",
+  "name": "customer-service",
+  "displayName": "Customer Service API",
+  "description": "Generated CRUD API for customer domain with multi-tenant support",
+  "version": "1.0.0",
+  "type": "RestApi",
+  "multiTenancy": true,
+  "initialTenantId": "00000000-0000-0000-0000-000000000000",
+  "database": {
+    "engine": "postgresql",
+    "schema": "customers"
+  },
+  "auth": {
+    "type": "Cognito",
+    "userPoolId": "us-east-1_placeholder",
+    "clientIds": [
+      "placeholder-client-id"
+    ],
+    "adminGroup": "admins",
+    "allowApiKey": false
+  },
+  "cognito": {
+    "userPoolId": "us-east-1_placeholder",
+    "clientIds": [
+      "placeholder-client-id"
+    ],
+    "adminGroup": "admins",
+    "allowApiKey": false
+  },
+  "domainModules": [
+    {
+      "name": "Customer",
+      "pluralName": "Customers",
+      "description": "Customer entity with Phase IV UI adapter support and tenant isolation",
+      "order": 0,
+      "fields": [
+        {
+          "name": "FirstName",
+          "csharpType": "string",
+          "required": true,
+          "maxLength": 255
+        },
+        {
+          "name": "LastName",
+          "csharpType": "string",
+          "required": true,
+          "maxLength": 255
+        },
+        {
+          "name": "Email",
+          "csharpType": "string",
+          "required": true,
+          "maxLength": 255
+        },
+        {
+          "name": "PhoneNumber",
+          "csharpType": "string",
+          "required": false,
+          "maxLength": 20
+        },
+        {
+          "name": "CompanyName",
+          "csharpType": "string",
+          "required": false,
+          "maxLength": 255
+        },
+        {
+          "name": "Country",
+          "csharpType": "string",
+          "required": false,
+          "maxLength": 100
+        },
+        {
+          "name": "City",
+          "csharpType": "string",
+          "required": false,
+          "maxLength": 100
+        },
+        {
+          "name": "Status",
+          "csharpType": "string",
+          "required": true,
+          "maxLength": 50
+        }
+      ],
+      "indexes": [
+        {
+          "columns": [
+            "Email"
+          ],
+          "isUnique": true,
+          "name": "idx_customers_email"
+        }
+      ]
+    }
+  ],
+  "pushToGitHub": false
+}
