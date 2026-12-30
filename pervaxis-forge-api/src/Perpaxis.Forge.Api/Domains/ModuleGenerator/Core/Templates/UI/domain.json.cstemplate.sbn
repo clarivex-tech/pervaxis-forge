@@ -1,0 +1,15 @@
+{
+  "name": "{{ module_name_plural | downcase }}",
+  "path": "/{{ module_name_plural | downcase }}",
+  "title": "{{ module_name_plural }}",
+  "description": "Manage {{ module_name_plural }}",
+  "icon": "pi pi-box",
+  "order": 100,
+  "navigationItems": [
+    {
+      "label": "{{ module_name_plural }}",
+      "icon": "pi pi-list",
+      "path": "list"
+    }
+  ]
+}

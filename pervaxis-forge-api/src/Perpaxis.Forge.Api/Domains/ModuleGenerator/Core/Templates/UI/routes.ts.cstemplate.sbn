@@ -1,0 +1,14 @@
+// Copyright Clarivex Technologies - All Rights Reserved.
+// Licensed under the Proprietary License v1.0
+// See LICENSE file at root of repository for license information.
+
+import { Routes } from '@angular/router';
+
+export const {{ module_name | pascal_case }}ROUTES: Routes = [
+  {
+    path: 'list',
+    loadComponent: () =>
+      import('./{{ module_name | downcase }}/pages/{{ module_name | downcase }}-list/{{ module_name | downcase }}-list.component')
+        .then((m) => m.{{ module_name }}ListComponent),
+  },
+];
