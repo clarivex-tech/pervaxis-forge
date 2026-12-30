@@ -1,0 +1,13 @@
+// Copyright Clarivex Technologies - All Rights Reserved.
+// Licensed under the Proprietary License v1.0
+// See LICENSE file at root of repository for license information.
+
+namespace Perpaxis.Forge.Api.Domains.{{ module_name }}.Contracts;
+
+/// <summary>
+/// Create DTO for {{ module_name }}.
+/// Used by POST endpoint to create new {{ module_name }}.
+/// </summary>
+public sealed record Create{{ module_name }}Dto(
+	required string Name,
+	string Status = "active");

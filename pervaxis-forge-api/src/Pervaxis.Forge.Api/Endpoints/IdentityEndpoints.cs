@@ -20,7 +20,7 @@ using Pervaxis.Forge.Api.Endpoints.IdentityEndpoints;
 
 namespace Pervaxis.Forge.Api.Endpoints;
 
-internal static class IdentityEndpoints
+internal static class IdentityEndpointsMappings
 {
 	internal static IEndpointRouteBuilder MapIdentityEndpoints(this IEndpointRouteBuilder app)
 	{

@@ -1,0 +1,16 @@
+{
+  "name": "products",
+  "title": "Products Management",
+  "description": "Complete product catalog management domain for Fiat Punto",
+  "version": "1.0.0",
+  "entity": "product",
+  "entities": ["products"],
+  "apiPath": "/api/v1/products",
+  "features": ["create", "read", "update", "delete", "list", "pagination"],
+  "permissions": {
+    "create": ["admin", "manager"],
+    "read": ["admin", "manager", "user"],
+    "update": ["admin", "manager"],
+    "delete": ["admin"]
+  }
+}

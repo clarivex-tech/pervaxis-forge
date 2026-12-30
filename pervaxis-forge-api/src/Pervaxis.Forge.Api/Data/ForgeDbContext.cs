@@ -19,6 +19,7 @@
 using Microsoft.EntityFrameworkCore;
 using Pervaxis.Forge.Api.Data.Entities;
 using Pervaxis.Forge.Api.Data.Entities.Identity;
+using Pervaxis.Forge.Api.Data.Entities.Organization;
 using System.Text.Json;
 
 namespace Pervaxis.Forge.Api.Data;
@@ -45,6 +46,13 @@ public class ForgeDbContext(
     public DbSet<Outbox> Outbox => Set<Outbox>();
     public DbSet<IdempotencyKey> IdempotencyKeys => Set<IdempotencyKey>();
     public DbSet<ProvisioningAuditLog> ProvisioningAuditLogs => Set<ProvisioningAuditLog>();
+
+    // Press Organization entities
+    public DbSet<Department> Departments => Set<Department>();
+    public DbSet<PressRole> PressRoles => Set<PressRole>();
+    public DbSet<PressGroup> PressGroups => Set<PressGroup>();
+    public DbSet<UserPressContext> UserPressContexts => Set<UserPressContext>();
+    public DbSet<UserPressGroup> UserPressGroups => Set<UserPressGroup>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -425,6 +433,156 @@ public class ForgeDbContext(
             e.HasOne(p => p.Outbox)
                 .WithMany()
                 .HasForeignKey(p => p.EventId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ── Organization Entities ────────────────────────────────────────────
+
+        // ── Department ───────────────────────────────────────────────────────
+        modelBuilder.Entity<Department>(e =>
+        {
+            e.ToTable("departments");
+            e.HasKey(d => d.Id);
+            e.Property(d => d.Id).HasDefaultValueSql("gen_random_uuid()");
+            e.Property(d => d.Name).HasMaxLength(100).IsRequired();
+            e.Property(d => d.Code).HasMaxLength(50).IsRequired();
+            e.Property(d => d.IsActive).HasDefaultValue(true);
+            e.Property(d => d.CreatedAt).HasDefaultValueSql("NOW()");
+            e.Property(d => d.UpdatedAt).HasDefaultValueSql("NOW()");
+            e.Property(d => d.DeletedAt);
+
+            e.HasIndex(d => new { d.TenantId, d.Name }).IsUnique().HasDatabaseName("idx_departments_tenant_name");
+            e.HasIndex(d => new { d.TenantId, d.Code }).IsUnique().HasDatabaseName("idx_departments_tenant_code");
+            e.HasIndex(d => d.TenantId).HasDatabaseName("idx_departments_tenant_id");
+            e.HasIndex(d => d.DeletedAt).HasDatabaseName("idx_departments_deleted_at");
+
+            // Soft delete filter
+            e.HasQueryFilter(d => d.DeletedAt == null);
+
+            e.HasOne(d => d.Tenant)
+                .WithMany(t => t.Departments)
+                .HasForeignKey(d => d.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ── PressRole ────────────────────────────────────────────────────────
+        modelBuilder.Entity<PressRole>(e =>
+        {
+            e.ToTable("press_roles");
+            e.HasKey(r => r.Id);
+            e.Property(r => r.Id).HasDefaultValueSql("gen_random_uuid()");
+            e.Property(r => r.Name).HasMaxLength(100).IsRequired();
+            e.Property(r => r.Permissions).HasColumnType("jsonb");
+            e.Property(r => r.CreatedAt).HasDefaultValueSql("NOW()");
+            e.Property(r => r.UpdatedAt).HasDefaultValueSql("NOW()");
+
+            e.HasIndex(r => new { r.TenantId, r.Name }).IsUnique().HasDatabaseName("idx_press_roles_tenant_name");
+            e.HasIndex(r => r.TenantId).HasDatabaseName("idx_press_roles_tenant_id");
+
+            e.HasOne(r => r.Tenant)
+                .WithMany(t => t.PressRoles)
+                .HasForeignKey(r => r.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ── PressGroup ───────────────────────────────────────────────────────
+        modelBuilder.Entity<PressGroup>(e =>
+        {
+            e.ToTable("press_groups");
+            e.HasKey(g => g.Id);
+            e.Property(g => g.Id).HasDefaultValueSql("gen_random_uuid()");
+            e.Property(g => g.Name).HasMaxLength(100).IsRequired();
+            e.Property(g => g.Code).HasMaxLength(50).IsRequired();
+            e.Property(g => g.IsActive).HasDefaultValue(true);
+            e.Property(g => g.CreatedAt).HasDefaultValueSql("NOW()");
+            e.Property(g => g.UpdatedAt).HasDefaultValueSql("NOW()");
+            e.Property(g => g.DeletedAt);
+
+            e.HasIndex(g => new { g.TenantId, g.Name }).IsUnique().HasDatabaseName("idx_press_groups_tenant_name");
+            e.HasIndex(g => new { g.TenantId, g.Code }).IsUnique().HasDatabaseName("idx_press_groups_tenant_code");
+            e.HasIndex(g => g.TenantId).HasDatabaseName("idx_press_groups_tenant_id");
+            e.HasIndex(g => g.DeletedAt).HasDatabaseName("idx_press_groups_deleted_at");
+
+            // Soft delete filter
+            e.HasQueryFilter(g => g.DeletedAt == null);
+
+            e.HasOne(g => g.Tenant)
+                .WithMany(t => t.PressGroups)
+                .HasForeignKey(g => g.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ── UserPressContext ──────────────────────────────────────────────────
+        modelBuilder.Entity<UserPressContext>(e =>
+        {
+            e.ToTable("user_press_contexts");
+            e.HasKey(c => c.Id);
+            e.Property(c => c.Id).HasDefaultValueSql("gen_random_uuid()");
+            e.Property(c => c.Metadata).HasColumnType("jsonb");
+            e.Property(c => c.CreatedAt).HasDefaultValueSql("NOW()");
+            e.Property(c => c.UpdatedAt).HasDefaultValueSql("NOW()");
+            e.Property(c => c.DeletedAt);
+
+            e.HasIndex(c => new { c.UserId, c.TenantId }).IsUnique().HasDatabaseName("idx_user_press_contexts_user_tenant");
+            e.HasIndex(c => c.TenantId).HasDatabaseName("idx_user_press_contexts_tenant_id");
+            e.HasIndex(c => c.DepartmentId).HasDatabaseName("idx_user_press_contexts_department_id");
+            e.HasIndex(c => c.PressRoleId).HasDatabaseName("idx_user_press_contexts_role_id");
+            e.HasIndex(c => c.DeletedAt).HasDatabaseName("idx_user_press_contexts_deleted_at");
+
+            // Soft delete filter
+            e.HasQueryFilter(c => c.DeletedAt == null);
+
+            e.HasOne(c => c.User)
+                .WithMany()
+                .HasForeignKey(c => c.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasOne(c => c.Tenant)
+                .WithMany(t => t.UserContexts)
+                .HasForeignKey(c => c.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasOne(c => c.Department)
+                .WithMany(d => d.Users)
+                .HasForeignKey(c => c.DepartmentId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            e.HasOne(c => c.Role)
+                .WithMany(r => r.Users)
+                .HasForeignKey(c => c.PressRoleId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // ── UserPressGroup ────────────────────────────────────────────────────
+        modelBuilder.Entity<UserPressGroup>(e =>
+        {
+            e.ToTable("user_press_groups");
+            e.HasKey(m => m.Id);
+            e.Property(m => m.Id).HasDefaultValueSql("gen_random_uuid()");
+            e.Property(m => m.JoinedAt).HasDefaultValueSql("NOW()");
+            e.Property(m => m.DeletedAt);
+
+            e.HasIndex(m => new { m.UserId, m.TenantId, m.PressGroupId }).IsUnique().HasDatabaseName("idx_user_press_groups_user_tenant_group");
+            e.HasIndex(m => m.TenantId).HasDatabaseName("idx_user_press_groups_tenant_id");
+            e.HasIndex(m => m.PressGroupId).HasDatabaseName("idx_user_press_groups_group_id");
+            e.HasIndex(m => m.DeletedAt).HasDatabaseName("idx_user_press_groups_deleted_at");
+
+            // Soft delete filter
+            e.HasQueryFilter(m => m.DeletedAt == null);
+
+            e.HasOne(m => m.User)
+                .WithMany()
+                .HasForeignKey(m => m.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasOne(m => m.Tenant)
+                .WithMany(t => t.UserGroups)
+                .HasForeignKey(m => m.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasOne(m => m.Group)
+                .WithMany(g => g.Members)
+                .HasForeignKey(m => m.PressGroupId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }

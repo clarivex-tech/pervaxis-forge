@@ -1,0 +1,22 @@
+{
+  "apiPath": "/api/v1/products",
+  "pagination": {
+    "pageSize": 20,
+    "maxPageSize": 100
+  },
+  "features": {
+    "advancedFiltering": true,
+    "export": false,
+    "bulkOperations": false
+  },
+  "validation": {
+    "nameMaxLength": 150,
+    "skuMaxLength": 50,
+    "descriptionMaxLength": 1000,
+    "categoryMaxLength": 100,
+    "supplierMaxLength": 100,
+    "priceMin": 0.01,
+    "priceMax": 999999.99,
+    "stockMin": 0
+  }
+}

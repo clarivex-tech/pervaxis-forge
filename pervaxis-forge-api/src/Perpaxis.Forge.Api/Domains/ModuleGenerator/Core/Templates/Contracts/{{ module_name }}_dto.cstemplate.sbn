@@ -1,0 +1,19 @@
+// Copyright Clarivex Technologies - All Rights Reserved.
+// Licensed under the Proprietary License v1.0
+// See LICENSE file at root of repository for license information.
+
+using System;
+
+namespace Perpaxis.Forge.Api.Domains.{{ module_name }}.Contracts;
+
+/// <summary>
+/// Read DTO for {{ module_name }}.
+/// Returned by GET endpoints and read operations.
+/// </summary>
+public sealed record {{ module_name }}Dto(
+	Guid Id,
+	string Name,
+	string Status,
+	DateTime CreatedAt,
+	DateTime UpdatedAt,
+	int Version);

@@ -1,0 +1,42 @@
+// Copyright Clarivex Technologies - All Rights Reserved.
+// Licensed under the Proprietary License v1.0
+// See LICENSE file at root of repository for license information.
+
+using System;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Perpaxis.Forge.Api.Domains.{{ module_name }}.Models;
+
+namespace Perpaxis.Forge.Api.Domains.{{ module_name }}.Data;
+
+/// <summary>
+/// Repository contract for {{ module_name }} data access.
+/// </summary>
+public interface I{{ module_name }}Repository
+{
+	/// <summary>
+	/// Get queryable collection of {{ module_name_plural }}.
+	/// </summary>
+	IQueryable<{{ module_name }}> Query();
+
+	/// <summary>
+	/// Get {{ module_name }} by ID.
+	/// </summary>
+	Task<{{ module_name }}?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
+
+	/// <summary>
+	/// Add new {{ module_name }}.
+	/// </summary>
+	Task AddAsync({{ module_name }} entity, CancellationToken cancellationToken = default);
+
+	/// <summary>
+	/// Delete {{ module_name }}.
+	/// </summary>
+	Task DeleteAsync({{ module_name }} entity, CancellationToken cancellationToken = default);
+
+	/// <summary>
+	/// Save changes to database.
+	/// </summary>
+	Task SaveChangesAsync(CancellationToken cancellationToken = default);
+}

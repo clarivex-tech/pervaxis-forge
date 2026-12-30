@@ -1,0 +1,64 @@
+// Copyright Clarivex Technologies - All Rights Reserved.
+// Licensed under the Proprietary License v1.0
+// See LICENSE file at root of repository for license information.
+
+namespace Perpaxis.Forge.Api.Domains.{{ module_name }}.Constants;
+
+/// <summary>
+/// Constants for {{ module_name }} domain.
+/// </summary>
+public static class {{ module_name }}Constants
+{
+	/// <summary>
+	/// API route prefix for {{ module_name }}.
+	/// </summary>
+	public const string RoutePrefix = "{{ module_name_plural | downcase }}";
+
+	/// <summary>
+	/// API version.
+	/// </summary>
+	public const string ApiVersion = "v1";
+
+	/// <summary>
+	/// Pagination defaults.
+	/// </summary>
+	public static class Pagination
+	{
+		public const int DefaultPageSize = 20;
+		public const int MaxPageSize = 100;
+		public const int MinPageSize = 1;
+	}
+
+	/// <summary>
+	/// Status values.
+	/// </summary>
+	public static class Status
+	{
+		public const string Active = "active";
+		public const string Inactive = "inactive";
+		public const string Pending = "pending";
+
+		public static readonly string[] All = { Active, Inactive, Pending };
+	}
+
+	/// <summary>
+	/// Validation constraints.
+	/// </summary>
+	public static class Validation
+	{
+		public const int NameMinLength = 2;
+		public const int NameMaxLength = 255;
+		public const string NamePattern = @"^[a-zA-Z0-9\s\-_]*$";
+	}
+
+	/// <summary>
+	/// Error messages.
+	/// </summary>
+	public static class ErrorMessages
+	{
+		public const string NotFound = "{{ module_name }} not found.";
+		public const string AlreadyExists = "{{ module_name }} with this name already exists.";
+		public const string VersionMismatch = "Version mismatch. The record has been modified by another user.";
+		public const string InvalidStatus = "Invalid status value.";
+	}
+}

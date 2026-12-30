@@ -1,7 +1,7 @@
 # BFF Generator Instructions
 **Complete Guide for Generating Perpaxis Forge BFF CRUD Modules**
 
-**Reference:** `BFF_GENERATOR_LEARNINGS.md`, `BFF_GENERATOR_VALIDATION_CHECKLIST.md`  
+**Reference:** `BFF_GENERATOR_LEARNINGS.md`, `BFF_GENERATOR_VALIDATION_CHECKLIST.md`, `BFF_DOMAIN_PATTERN_REFERENCE.md`  
 **Used by:** print-full-stack-generator-orchestrator, human reviewers  
 **Last Updated:** 2026-12-26
 
@@ -11,8 +11,8 @@
 
 This guide provides step-by-step instructions for generating a complete BFF CRUD module that:
 - Compiles cleanly (0 errors, 0 warnings)
-- Follows Perpaxis architecture patterns
-- Matches Customer domain structure
+- Follows Perpaxis architecture patterns with **Module.cs orchestrator + Core sub-module**
+- Matches Workspace domain structure (reference implementation)
 - Requires no post-generation manual fixes
 
 **Estimated generation time:** 2-3 minutes  
@@ -22,15 +22,120 @@ This guide provides step-by-step instructions for generating a complete BFF CRUD
 
 ## Table of Contents
 
-1. [Pre-Generation Setup](#1-pre-generation-setup)
-2. [Generation Steps](#2-generation-steps)
-3. [File Generation Specifications](#3-file-generation-specifications)
-4. [Validation & Build](#4-validation--build)
-5. [Quick Reference](#5-quick-reference)
+1. [Domain Structure (MANDATORY)](#1-domain-structure-mandatory)
+2. [Pre-Generation Setup](#2-pre-generation-setup)
+3. [Generation Steps](#3-generation-steps)
+4. [File Generation Specifications](#4-file-generation-specifications)
+5. [Validation & Build](#5-validation--build)
+6. [Quick Reference](#6-quick-reference)
 
 ---
 
-## 1. Pre-Generation Setup
+## 1. Domain Structure (MANDATORY)
+
+**EVERY generated BFF domain MUST follow this hierarchy. This is not optional.**
+
+### 1.1 Structure Pattern
+
+```
+Domains/
+└── {Entity}Plural/                                 ← e.g., Employees
+    ├── {Entity}PluralModule.cs                    ← DOMAIN ORCHESTRATOR
+    └── Core/                                      ← PRIMARY FEATURE SUB-MODULE
+        ├── Controllers/
+        │   └── {Entity}PluralController.cs
+        ├── Services/
+        │   ├── I{Entity}Service.cs
+        │   └── {Entity}Service.cs
+        ├── Data/
+        │   ├── Repositories/
+        │   │   ├── I{Entity}Repository.cs
+        │   │   └── {Entity}Repository.cs
+        │   ├── Entities/
+        │   │   └── {Entity}.cs
+        │   └── Configurations/
+        │       └── {Entity}Configuration.cs
+        ├── Contracts/
+        │   ├── Requests/
+        │   │   ├── Create{Entity}Request.cs
+        │   │   ├── Update{Entity}Request.cs
+        │   │   └── List{Entity}PluralRequest.cs
+        │   └── Responses/
+        │       ├── {Entity}Response.cs
+        │       └── {Entity}PageResponse.cs
+        ├── Constants/
+        │   └── {Entity}Constants.cs
+        └── Validators/
+            ├── Create{Entity}Validator.cs
+            ├── Update{Entity}Validator.cs
+            └── List{Entity}PluralValidator.cs
+```
+
+### 1.2 Module.cs (Domain Orchestrator)
+
+**File:** `Domains/{EntityPlural}/{EntityPlural}Module.cs`  
+**Must be at domain root (NOT inside Core/)**
+
+**Template:**
+```csharp
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Pervaxis.Forge.Contracts.V1;
+using Pervaxis.Fit.FiatPuntoApi.Domains.{EntityPlural}.Core.Chat;
+using Pervaxis.Fit.FiatPuntoApi.Domains.{EntityPlural}.Core.Controllers;
+using Pervaxis.Fit.FiatPuntoApi.Domains.{EntityPlural}.Core.Data.Repositories;
+using Pervaxis.Fit.FiatPuntoApi.Domains.{EntityPlural}.Core.Services;
+using Pervaxis.Fit.FiatPuntoApi.Domains.{EntityPlural}.Core.Validators;
+
+namespace Pervaxis.Fit.FiatPuntoApi.Domains.{EntityPlural};
+
+public sealed class {EntityPlural}Module : IDomainModule
+{
+    public void Register(IServiceCollection services, IConfiguration configuration)
+    {
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<I{Entity}Service, {Entity}Service>();
+        services.AddScoped<I{Entity}Repository, {Entity}Repository>();
+        services.AddScoped<Create{Entity}Validator>();
+        services.AddScoped<Update{Entity}Validator>();
+        services.AddScoped<List{EntityPlural}Validator>();
+        // Add chat tools if applicable:
+        // services.TryAddEnumerable(ServiceDescriptor.Scoped<IChatTool, {Entity}ChatTools.List{EntityPlural}>());
+    }
+}
+```
+
+**Rules:**
+- Implements `IDomainModule` interface (required)
+- Has `Register(IServiceCollection, IConfiguration)` method
+- Registers all feature services with `AddScoped`
+- Registers validators with `AddScoped`
+- Uses `TryAddSingleton` for infrastructure (TimeProvider)
+- Uses `TryAddEnumerable` + `ServiceDescriptor` for chat tools only
+- Located at domain root, NOT inside Core/
+
+### 1.3 Directory Creation
+
+Before generating code, create ALL directories:
+
+```powershell
+mkdir -p Domains/{EntityPlural}/Core/Controllers
+mkdir -p Domains/{EntityPlural}/Core/Services
+mkdir -p Domains/{EntityPlural}/Core/Data/Repositories
+mkdir -p Domains/{EntityPlural}/Core/Data/Entities
+mkdir -p Domains/{EntityPlural}/Core/Data/Configurations
+mkdir -p Domains/{EntityPlural}/Core/Contracts/Requests
+mkdir -p Domains/{EntityPlural}/Core/Contracts/Responses
+mkdir -p Domains/{EntityPlural}/Core/Constants
+mkdir -p Domains/{EntityPlural}/Core/Validators
+mkdir -p Domains/{EntityPlural}/Core/Chat
+mkdir -p Domains/{EntityPlural}/Core/Mappings
+```
+
+---
+
+## 2. Pre-Generation Setup
 
 ### 1.1 Input Validation
 
@@ -854,3 +959,4 @@ Namespace: Pervaxis.Fit.FiatPuntoApi.Domains.Suppliers.Data.Repositories
 **Version:** 1.0  
 **Next Review:** After next module generation  
 **Owner:** Full-Stack Generation team
+

@@ -1,0 +1,26 @@
+// Copyright Clarivex Technologies - All Rights Reserved.
+// Licensed under the Proprietary License v1.0
+// See LICENSE file at root of repository for license information.
+
+namespace Perpaxis.Forge.Api.Domains.{{ module_name }}.Models;
+
+/// <summary>
+/// {{ module_name }} status enumeration.
+/// </summary>
+public enum {{ module_name }}Status
+{
+	/// <summary>
+	/// Active status (default).
+	/// </summary>
+	Active = 0,
+
+	/// <summary>
+	/// Inactive status.
+	/// </summary>
+	Inactive = 1,
+
+	/// <summary>
+	/// Pending status (waiting for approval/processing).
+	/// </summary>
+	Pending = 2
+}
