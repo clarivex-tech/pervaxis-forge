@@ -1,0 +1,169 @@
+// Copyright Clarivex Technologies - All Rights Reserved.
+// Licensed under the Proprietary License v1.0
+// See LICENSE file at root of repository for license information.
+
+import { Injectable, signal, computed, inject } from '@angular/core';
+import { {{ module_name }}Api } from '../api/{{ module_name | downcase }}.api';
+import {
+  {{ module_name }}Dto,
+  Create{{ module_name }}Dto,
+  Update{{ module_name }}Dto,
+  {{ module_name }}PageResponse,
+} from '../contracts/{{ module_name | downcase }}.model';
+import domainConfig from '../../domain.config.json';
+
+export interface {{ module_name }}State {
+  items: {{ module_name }}Dto[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+  search: string;
+  status: string | null;
+  loading: boolean;
+  error: string | null;
+  selectedId: string | null;
+}
+
+const initialState: {{ module_name }}State = {
+  items: [],
+  page: 1,
+  pageSize: domainConfig.pageSize,
+  totalCount: 0,
+  totalPages: 0,
+  search: '',
+  status: null,
+  loading: false,
+  error: null,
+  selectedId: null,
+};
+
+@Injectable({
+  providedIn: 'root',
+})
+export class {{ module_name }}StateService {
+  private readonly api = inject({{ module_name }}Api);
+
+  private readonly stateSignal = signal<{{ module_name }}State>(initialState);
+
+  // Public signals
+  readonly state = this.stateSignal.asReadonly();
+  readonly items = computed(() => this.state().items);
+  readonly page = computed(() => this.state().page);
+  readonly pageSize = computed(() => this.state().pageSize);
+  readonly totalCount = computed(() => this.state().totalCount);
+  readonly totalPages = computed(() => this.state().totalPages);
+  readonly loading = computed(() => this.state().loading);
+  readonly error = computed(() => this.state().error);
+  readonly search = computed(() => this.state().search);
+  readonly status = computed(() => this.state().status);
+
+  async loadList(page: number = 1, search?: string, status?: string): Promise<void> {
+    this.stateSignal.update((s) => ({ ...s, loading: true, error: null }));
+
+    try {
+      const response = await this.api
+        .list(page, this.state().pageSize, search, status)
+        .toPromise();
+
+      if (!response) throw new Error('No response from server');
+
+      this.stateSignal.update((s) => ({
+        ...s,
+        items: response.items,
+        page: response.page,
+        totalCount: response.totalCount,
+        totalPages: response.totalPages,
+        search: search || '',
+        status: status || null,
+        loading: false,
+      }));
+    } catch (error) {
+      this.stateSignal.update((s) => ({
+        ...s,
+        error: error instanceof Error ? error.message : 'Failed to load {{ module_name_plural }}',
+        loading: false,
+      }));
+    }
+  }
+
+  async create(request: Create{{ module_name }}Dto): Promise<{{ module_name }}Dto | null> {
+    this.stateSignal.update((s) => ({ ...s, loading: true, error: null }));
+
+    try {
+      const result = await this.api.create(request).toPromise();
+      if (!result) throw new Error('No response from server');
+
+      this.stateSignal.update((s) => ({
+        ...s,
+        items: [result, ...s.items],
+        loading: false,
+      }));
+      return result;
+    } catch (error) {
+      this.stateSignal.update((s) => ({
+        ...s,
+        error: error instanceof Error ? error.message : 'Failed to create {{ module_name }}',
+        loading: false,
+      }));
+      return null;
+    }
+  }
+
+  async update(id: string, request: Update{{ module_name }}Dto): Promise<{{ module_name }}Dto | null> {
+    this.stateSignal.update((s) => ({ ...s, loading: true, error: null }));
+
+    try {
+      const result = await this.api.update(id, request).toPromise();
+      if (!result) throw new Error('No response from server');
+
+      this.stateSignal.update((s) => ({
+        ...s,
+        items: s.items.map((item) => (item.id === id ? result : item)),
+        loading: false,
+      }));
+      return result;
+    } catch (error) {
+      this.stateSignal.update((s) => ({
+        ...s,
+        error: error instanceof Error ? error.message : 'Failed to update {{ module_name }}',
+        loading: false,
+      }));
+      return null;
+    }
+  }
+
+  async delete(id: string): Promise<boolean> {
+    this.stateSignal.update((s) => ({ ...s, loading: true, error: null }));
+
+    try {
+      await this.api.delete(id).toPromise();
+
+      this.stateSignal.update((s) => ({
+        ...s,
+        items: s.items.filter((item) => item.id !== id),
+        loading: false,
+      }));
+      return true;
+    } catch (error) {
+      this.stateSignal.update((s) => ({
+        ...s,
+        error: error instanceof Error ? error.message : 'Failed to delete {{ module_name }}',
+        loading: false,
+      }));
+      return false;
+    }
+  }
+
+  setSelectedId(id: string | null): void {
+    this.stateSignal.update((s) => ({ ...s, selectedId: id }));
+  }
+
+  clearError(): void {
+    this.stateSignal.update((s) => ({ ...s, error: null }));
+  }
+
+  reset(): void {
+    this.stateSignal.set(initialState);
+  }
+}

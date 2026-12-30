@@ -1,0 +1,20 @@
+﻿// Copyright Clarivex Technologies - All Rights Reserved.
+// Licensed under the Proprietary License v1.0
+// See LICENSE file at root of repository for license information.
+
+import { Component, Input } from '@@angular/core';
+import { CommonModule } from '@@angular/common';
+
+@Component({
+  selector: 'app-{{ module_name | downcase }}-status-badge',
+  standalone: true,
+  imports: [CommonModule],
+  template: `
+    <span [ngClass]="{'bg-green-100 text-green-800': status === 'active', 'bg-gray-100 text-gray-800': status === 'inactive'}">
+      {{ status | titlecase }}
+    </span>
+  `
+})
+export class {{ module_name }}StatusBadgeComponent {
+  @Input() status: 'active' | 'inactive' | 'pending' = 'active';
+}

@@ -1,0 +1,31 @@
+// Copyright Clarivex Technologies - All Rights Reserved.
+// Licensed under the Proprietary License v1.0
+// See LICENSE file at root of repository for license information.
+
+export interface {{ module_name }}Dto {
+  id: string;
+  name: string;
+  status: 'active' | 'inactive' | 'pending';
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+}
+
+export interface Create{{ module_name }}Dto {
+  name: string;
+  status?: 'active' | 'inactive' | 'pending';
+}
+
+export interface Update{{ module_name }}Dto {
+  name: string;
+  status: 'active' | 'inactive' | 'pending';
+  version: number;
+}
+
+export interface {{ module_name }}PageResponse {
+  items: {{ module_name }}Dto[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+}

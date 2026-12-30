@@ -1,0 +1,13 @@
+﻿-- Copyright Clarivex Technologies - All Rights Reserved.
+-- Licensed under the Proprietary License v1.0
+-- See LICENSE file at root of repository for license information.
+
+-- Rollback: Drop {{ module_name_plural }} table
+-- Generated: {{ timestamp }}
+
+-- Drop indices
+DROP INDEX IF EXISTS idx_{{ module_name_plural }}_status;
+DROP INDEX IF EXISTS idx_{{ module_name_plural }}_created_at;
+
+-- Drop table
+DROP TABLE IF EXISTS {{ module_name_plural }};

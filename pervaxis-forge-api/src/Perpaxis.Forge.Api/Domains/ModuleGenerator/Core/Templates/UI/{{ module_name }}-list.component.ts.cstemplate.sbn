@@ -1,0 +1,57 @@
+﻿// Copyright Clarivex Technologies - All Rights Reserved.
+// Licensed under the Proprietary License v1.0
+// See LICENSE file at root of repository for license information.
+
+import { Component, OnInit, inject } from '@@angular/core';
+import { CommonModule } from '@@angular/common';
+import { FormsModule } from '@@angular/forms';
+import { ButtonModule } from 'primeng/button';
+import { InputTextModule } from 'primeng/inputtext';
+import { DropdownModule } from 'primeng/dropdown';
+import { TableModule } from 'primeng/table';
+import { {{ module_name }}StateService } from '../../state/{{ module_name | downcase }}.state';
+import { {{ module_name }}Dto } from '../../contracts/{{ module_name | downcase }}.model';
+
+@Component({
+  selector: 'app-{{ module_name | downcase }}-list',
+  standalone: true,
+  imports: [CommonModule, FormsModule, ButtonModule, InputTextModule, DropdownModule, TableModule],
+  template: `
+    <div class="p-4">
+      <h1 class="text-3xl font-bold mb-4">{{ module_name_plural }}</h1>
+      
+      <div class="mb-4 flex gap-2">
+        <input pInputText [(ngModel)]="search" placeholder="Search..." (keyup.enter)="onSearch()" />
+        <p-dropdown [(ngModel)]="status" [options]="statusOptions" placeholder="Status" />
+        <button pButton type="button" label="Search" (click)="onSearch()" />
+      </div>
+
+      <p-table [value]="state().items" [loading]="state().loading">
+        <ng-template pTemplate="header">
+          <tr><th>Name</th><th>Status</th><th>Created</th></tr>
+        </ng-template>
+        <ng-template pTemplate="body" let-item>
+          <tr>
+            <td>{{ item.name }}</td>
+            <td>{{ item.status }}</td>
+            <td>{{ item.createdAt | date }}</td>
+          </tr>
+        </ng-template>
+      </p-table>
+    </div>
+  `
+})
+export class {{ module_name }}ListComponent implements OnInit {
+  protected readonly state = inject({{ module_name }}StateService).state;
+  search = '';
+  status: string | null = null;
+  statusOptions = [{ label: 'Active', value: 'active' }, { label: 'Inactive', value: 'inactive' }];
+
+  ngOnInit(): void {
+    inject({{ module_name }}StateService).loadList();
+  }
+
+  onSearch(): void {
+    inject({{ module_name }}StateService).loadList(1, this.search, this.status);
+  }
+}

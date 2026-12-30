@@ -1,0 +1,28 @@
+-- Copyright Clarivex Technologies - All Rights Reserved.
+-- Licensed under the Proprietary License v1.0
+-- See LICENSE file at root of repository for license information.
+
+-- Migration: Create {{ module_name_plural }} table
+-- Generated: {{ timestamp }}
+
+CREATE TABLE {{ module_name_plural }} (
+    id UUID PRIMARY KEY NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    status VARCHAR(50) NOT NULL DEFAULT 'active',
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    version INT NOT NULL DEFAULT 1
+);
+
+-- Create indices for common queries
+CREATE INDEX idx_{{ module_name_plural }}_status ON {{ module_name_plural }}(status);
+CREATE INDEX idx_{{ module_name_plural }}_created_at ON {{ module_name_plural }}(created_at);
+
+-- Add comments
+COMMENT ON TABLE {{ module_name_plural }} IS '{{ module_name }} records';
+COMMENT ON COLUMN {{ module_name_plural }}.id IS 'Unique identifier (UUID)';
+COMMENT ON COLUMN {{ module_name_plural }}.name IS 'Entity name';
+COMMENT ON COLUMN {{ module_name_plural }}.status IS 'Status: active, inactive, pending';
+COMMENT ON COLUMN {{ module_name_plural }}.created_at IS 'Creation timestamp';
+COMMENT ON COLUMN {{ module_name_plural }}.updated_at IS 'Last update timestamp';
+COMMENT ON COLUMN {{ module_name_plural }}.version IS 'Concurrency version';
