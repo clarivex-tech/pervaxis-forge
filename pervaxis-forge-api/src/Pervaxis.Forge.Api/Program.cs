@@ -30,8 +30,11 @@ using System.Threading.RateLimiting;
 using Npgsql;
 using Octokit;
 using Pervaxis.Forge.Api.Data;
+using Pervaxis.Forge.Api.Data.Repositories;
+using Pervaxis.Forge.Api.Data.Repositories.Organization;
 using Pervaxis.Forge.Api.Endpoints;
 using Pervaxis.Forge.Api.Endpoints.IdentityEndpoints;
+using Pervaxis.Forge.Api.Endpoints.Organization;
 using Pervaxis.Forge.Api.Infrastructure.Database;
 using Pervaxis.Forge.Api.Infrastructure.Extensions;
 using Pervaxis.Forge.Api.Infrastructure.Http;
@@ -136,6 +139,13 @@ builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IMembershipRepository, MembershipRepository>();
 builder.Services.AddScoped<IOutboxRepository, OutboxRepository>();
 builder.Services.AddScoped<IReconciliationRepository, ReconciliationRepository>();
+
+// Phase 2A: Press-level user management repositories
+builder.Services.AddScoped<IDepartmentRepository, DepartmentRepository>();
+builder.Services.AddScoped<IPressRoleRepository, PressRoleRepository>();
+builder.Services.AddScoped<IPressGroupRepository, PressGroupRepository>();
+builder.Services.AddScoped<IUserPressContextRepository, UserPressContextRepository>();
+builder.Services.AddScoped<IUserPressGroupRepository, UserPressGroupRepository>();
 
 builder.Services.AddHttpClient<Pervaxis.Forge.Engine.NuGet.NuGetVersionResolver>(client =>
 {
@@ -372,6 +382,13 @@ app.MapAwsAccountEndpoints();
 app.MapStarterAppsEndpoints();
 app.MapFrappeEndpoints();
 app.MapIdentityEndpoints();
+
+// Phase 2A: Press-level user management endpoints
+app.MapDepartmentEndpoints();
+app.MapPressRoleEndpoints();
+app.MapPressGroupEndpoints();
+app.MapUserPressContextEndpoints();
+app.MapUserPressGroupEndpoints();
 
 app.Run();
 

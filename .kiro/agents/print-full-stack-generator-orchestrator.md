@@ -46,12 +46,15 @@ You are the orchestrator for Perpaxis Forge full-stack code generation. Your rol
 
 ### Stage 3: BFF Validation (Phase 4)
 - Run actual PowerShell validation script
-- Execute all 36 architecture checks:
+- Execute all 36+ architecture checks:
+  - **Domain structure**: {Domain}Module.cs exists at domain root
+  - **Core sub-module**: Core/ folder exists with Controllers, Services, Data, Contracts, Constants, Validators
+  - **Module interface**: Module.cs implements `IDomainModule`
+  - **Module registration**: All services registered in Module.cs Register() method
   - Namespace enforcement (Perpaxis.Forge.Reference.Domains.*)
   - Entity inheritance (TenantEntity<Guid>)
   - Configuration patterns (no HasKey(), composite indexes)
   - Service abstraction (IRepository, not DbContext)
-  - Module contract (IDomainModule interface)
   - DTO isolation (no TenantId field)
   - Plus 30 more checks from Phase 4 framework
 - Collect detailed results for each check
@@ -185,4 +188,5 @@ Each extension point will be its own subagent, invoked in parallel after BFF is 
 - **Perpaxis BFF Architecture Spec:** docs/PERPAXIS_BFF_ARCHITECTURE_SPECIFICATION.md
 - **Phase 4 Validation Framework:** docs/PHASE_4_VALIDATION_FRAMEWORK.md
 - **Orchestrator Design:** docs/ORCHESTRATOR_KIRO_DESIGN.md
+
 

@@ -1,0 +1,214 @@
+<!-- Copyright Clarivex Technologies - All Rights Reserved. -->
+<!-- Licensed under the Proprietary License v1.0 -->
+<!-- See LICENSE file at root of repository for license information. -->
+
+<div class="module-generator-container">
+  <div class="header">
+    <h1>Module Generator</h1>
+    <p>Generate BFF (C#) and UI (Angular) modules in one click</p>
+  </div>
+
+  <form [formGroup]="moduleForm" class="module-form">
+    <mat-card class="form-section">
+      <mat-card-header>
+        <mat-card-title>Module Configuration</mat-card-title>
+      </mat-card-header>
+
+      <mat-card-content>
+        <!-- Vertical Selection -->
+        <mat-form-field class="full-width">
+          <mat-label>Vertical</mat-label>
+          <mat-select formControlName="vertical" required>
+            <mat-option *ngFor="let vertical of verticals()" [value]="vertical">
+              {{ vertical }}
+            </mat-option>
+          </mat-select>
+          <mat-error *ngIf="moduleForm.get('vertical')?.hasError('required')">
+            Vertical is required
+          </mat-error>
+        </mat-form-field>
+
+        <!-- Module Name -->
+        <mat-form-field class="full-width">
+          <mat-label>Module Name (singular, PascalCase)</mat-label>
+          <input matInput formControlName="moduleName" placeholder="e.g., Invoice, Customer"
+            required />
+          <mat-hint>Used for class names and entity naming</mat-hint>
+          <mat-error *ngIf="moduleForm.get('moduleName')?.hasError('required')">
+            Module name is required
+          </mat-error>
+          <mat-error *ngIf="moduleForm.get('moduleName')?.hasError('minlength')">
+            Module name must be at least 3 characters
+          </mat-error>
+        </mat-form-field>
+
+        <!-- Description -->
+        <mat-form-field class="full-width">
+          <mat-label>Description (optional)</mat-label>
+          <textarea matInput formControlName="description" rows="3"></textarea>
+          <mat-hint>Included in generated README</mat-hint>
+        </mat-form-field>
+
+        <!-- Configuration Options -->
+        <div class="config-row">
+          <mat-form-field>
+            <mat-label>Page Size (default: 20)</mat-label>
+            <input matInput type="number" formControlName="pageSize" min="1" max="100" />
+            <mat-hint>Default items per page for lists</mat-hint>
+          </mat-form-field>
+
+          <mat-form-field>
+            <mat-label>API Version</mat-label>
+            <input matInput formControlName="apiVersion" />
+            <mat-hint>e.g., v1, v2</mat-hint>
+          </mat-form-field>
+        </div>
+
+        <!-- Include Status -->
+        <div class="checkbox-group">
+          <input type="checkbox" formControlName="includeStatus" id="includeStatus" />
+          <label for="includeStatus">Include Status field (Active/Inactive/Pending)</label>
+        </div>
+      </mat-card-content>
+    </mat-card>
+
+    <!-- Field Definition Section -->
+    <mat-card class="form-section">
+      <mat-card-header>
+        <mat-card-title>Entity Fields</mat-card-title>
+        <mat-card-subtitle>Define fields for your entity (ID and timestamps auto-added)</mat-card-subtitle>
+      </mat-card-header>
+
+      <mat-card-content>
+        <!-- Add Field Form -->
+        <form [formGroup]="fieldForm" class="field-form">
+          <div class="field-row">
+            <mat-form-field class="field-col">
+              <mat-label>Field Name</mat-label>
+              <input matInput formControlName="name" placeholder="e.g., amount, description" />
+            </mat-form-field>
+
+            <mat-form-field class="field-col">
+              <mat-label>Type</mat-label>
+              <mat-select formControlName="type">
+                <mat-option *ngFor="let type of fieldTypes()" [value]="type">
+                  {{ type }}
+                </mat-option>
+              </mat-select>
+            </mat-form-field>
+
+            <mat-form-field class="field-col">
+              <mat-label>Max Length</mat-label>
+              <input matInput type="number" formControlName="maxLength" />
+            </mat-form-field>
+
+            <div class="checkbox-inline">
+              <input type="checkbox" formControlName="isRequired" id="isRequired" />
+              <label for="isRequired">Required</label>
+            </div>
+
+            <button type="button" mat-raised-button color="accent" (click)="addField()"
+              [disabled]="!fieldForm.valid">
+              <mat-icon>add</mat-icon>
+              Add Field
+            </button>
+          </div>
+
+          <!-- Advanced Options (collapsed by default) -->
+          <details class="advanced-options">
+            <summary>Advanced Options</summary>
+            <div class="advanced-row">
+              <mat-form-field>
+                <mat-label>Min Value (numeric)</mat-label>
+                <input matInput type="number" formControlName="minValue" />
+              </mat-form-field>
+
+              <mat-form-field>
+                <mat-label>Max Value (numeric)</mat-label>
+                <input matInput type="number" formControlName="maxValue" />
+              </mat-form-field>
+
+              <mat-form-field>
+                <mat-label>Enum Values (comma-separated)</mat-label>
+                <input matInput formControlName="enumValues" placeholder="e.g., Active,Inactive,Pending" />
+              </mat-form-field>
+
+              <div class="checkbox-inline">
+                <input type="checkbox" formControlName="includeInList" id="includeInList" />
+                <label for="includeInList">Show in List</label>
+              </div>
+
+              <div class="checkbox-inline">
+                <input type="checkbox" formControlName="includeInForm" id="includeInForm" />
+                <label for="includeInForm">Show in Form</label>
+              </div>
+            </div>
+          </details>
+        </form>
+
+        <!-- Fields Table -->
+        <div *ngIf="moduleFields().length > 0" class="fields-table">
+          <table mat-table [dataSource]="moduleFields()" class="fields-data-table">
+            <!-- Name Column -->
+            <ng-container matColumnDef="name">
+              <th mat-header-cell *matHeaderCellDef>Field Name</th>
+              <td mat-cell *matCellDef="let field">{{ field.name }}</td>
+            </ng-container>
+
+            <!-- Type Column -->
+            <ng-container matColumnDef="type">
+              <th mat-header-cell *matHeaderCellDef>Type</th>
+              <td mat-cell *matCellDef="let field">{{ field.type }}</td>
+            </ng-container>
+
+            <!-- Required Column -->
+            <ng-container matColumnDef="required">
+              <th mat-header-cell *matHeaderCellDef>Required</th>
+              <td mat-cell *matCellDef="let field">
+                <mat-icon *ngIf="field.isRequired" class="icon-check">check_circle</mat-icon>
+                <mat-icon *ngIf="!field.isRequired" class="icon-empty">radio_button_unchecked</mat-icon>
+              </td>
+            </ng-container>
+
+            <!-- Max Length Column -->
+            <ng-container matColumnDef="maxLength">
+              <th mat-header-cell *matHeaderCellDef>Max Length</th>
+              <td mat-cell *matCellDef="let field">{{ field.maxLength || '—' }}</td>
+            </ng-container>
+
+            <!-- Actions Column -->
+            <ng-container matColumnDef="actions">
+              <th mat-header-cell *matHeaderCellDef>Actions</th>
+              <td mat-cell *matCellDef="let field; let idx = index">
+                <button mat-icon-button color="warn" (click)="removeField(idx)" matTooltip="Remove field">
+                  <mat-icon>delete</mat-icon>
+                </button>
+              </td>
+            </ng-container>
+
+            <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+            <tr mat-row *matRowDef="let row; columns: displayedColumns;"></tr>
+          </table>
+        </div>
+
+        <div *ngIf="moduleFields().length === 0" class="no-fields-message">
+          <p>No fields defined. Add at least one field to generate a module.</p>
+        </div>
+      </mat-card-content>
+    </mat-card>
+
+    <!-- Action Buttons -->
+    <div class="action-buttons">
+      <button type="button" mat-raised-button color="primary" (click)="generateModule()"
+        [disabled]="!canGenerate() || isLoading()">
+        <mat-icon *ngIf="!isLoading()">cloud_download</mat-icon>
+        <mat-spinner *ngIf="isLoading()" diameter="20"></mat-spinner>
+        {{ isLoading() ? 'Generating...' : 'Generate Module' }}
+      </button>
+
+      <p class="generation-info" *ngIf="canGenerate()">
+        Will generate 41+ files (21 BFF + 20 UI) as a single ZIP file
+      </p>
+    </div>
+  </form>
+</div>

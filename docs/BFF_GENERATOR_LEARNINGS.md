@@ -4,7 +4,8 @@
 **Date:** 2026-12-26  
 **Status:** Phase I validation complete  
 **Modules:** Customers (reference) + Suppliers (validation proof)  
-**Agent:** print-full-stack-generator-orchestrator
+**Agent:** print-full-stack-generator-orchestrator  
+**Latest Learning:** BFF domain structure (Module.cs + Tasks pattern) — 2026-01-26
 
 ---
 
@@ -13,6 +14,29 @@
 During full-stack generation of the Supplier CRUD module for fiat-punto-bff, we discovered **5 critical bugs** in the BFF code generation that must be prevented in future generations. All bugs have been fixed and corrections are documented here and in updated generation instructions.
 
 **Result:** 0 errors, 0 warnings after fixes ✅
+
+---
+
+## Critical Learning: BFF Domain Structure Pattern
+
+**Date Learned:** 2026-01-26  
+**Severity:** Critical — All future generations must follow this
+
+Generated BFF modules were using a **flat structure** without:
+- A domain-level `{Entity}Module.cs` orchestrator for DI registration
+- A `Core/` subfolder for feature organization
+- Proper layering hierarchy
+
+The reference implementation (Workspace domain) uses:
+- `WorkspaceModule.cs` at domain root implementing `IDomainModule`
+- All feature code organized under `Core/` subfolder
+- Complete vertical slice per feature (Controllers → Services → Repositories → Entities)
+
+**This is now MANDATORY for all future BFF domains.**
+
+**Documentation:** See `BFF_DOMAIN_PATTERN_REFERENCE.md` for canonical structure.
+
+**Prevention:** Validation checklist now checks for Module.cs + Core/ structure before code is delivered.
 
 ---
 
@@ -595,3 +619,4 @@ Before code gen, verify:
 **Last Updated:** 2026-12-26  
 **Next Review:** After next module generation  
 **Owner:** Full-Stack Generation team
+

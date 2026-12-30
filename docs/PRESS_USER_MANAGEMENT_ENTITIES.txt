@@ -1,0 +1,275 @@
+================================================================================
+PRESS-LEVEL USER MANAGEMENT – ENTITY RELATIONSHIP OVERVIEW
+================================================================================
+
+IDENTITY LAYER (Phase 1 – REUSED, NO CHANGES)
+─────────────────────────────────────────────────────────────────────────────
+
+Tenant                              User                    PlatformRole
+├─ Id (PK)                         ├─ Id (PK)             ├─ Id (PK)
+├─ Slug (unique)                   ├─ Email (unique)      ├─ Name (enum)
+├─ Name                            ├─ FirstName           ├─ TenantId? (optional)
+├─ Status                          ├─ LastName            ├─ Permissions: array
+├─ CreatedAt/UpdatedAt             ├─ CognitoSub (unique) └─ CreatedAt
+├─ DeletedAt (soft)                ├─ Status              
+└─ Metadata (JSONB)                ├─ CreatedAt/UpdatedAt
+                                   ├─ DeletedAt (soft)
+                                   └─ Metadata (JSONB)
+
+                    ↓ (N:M)
+
+            UserTenantMembership
+            ├─ Id (PK)
+            ├─ UserId (FK)
+            ├─ TenantId (FK)
+            ├─ RoleId (FK → PlatformRole) ← Forge-level roles only
+            ├─ Status (active/suspended/revoked)
+            ├─ JoinedAt
+            └─ Metadata
+
+Outbox (Event Sourcing)             ProvisioningAuditLog
+├─ EventId + TenantId (composite)   ├─ Id (PK)
+├─ EventType                        ├─ TenantId (FK)
+├─ AggregateId                      ├─ EventId (FK)
+├─ Payload (JSONB)                  ├─ Component (Press/Cognito/Frappe)
+├─ IdempotencyKey (unique)          ├─ Status (pending/success/failed)
+└─ PublishedAt/PublishAttempts      ├─ ErrorCode/ErrorMessage
+                                    └─ Timestamp
+
+
+================================================================================
+ORGANIZATIONAL LAYER (Phase 2 – NEW ENTITIES)
+================================================================================
+
+HIERARCHY & STRUCTURE
+─────────────────────────────────────────────────────────────────────────────
+
+Department
+├─ Id (PK)
+├─ TenantId (FK) ← Tenant-scoped
+├─ Name (required, unique per tenant)
+├─ Code (slug, unique per tenant)
+├─ ParentDepartmentId (FK → Department) ← Self-referential hierarchy
+├─ Description (optional)
+├─ IsActive (default: true)
+├─ CreatedAt/UpdatedAt
+└─ DeletedAt (soft delete for audit)
+   │
+   └─ ← Referenced by:
+      ├─ UserDepartment (users assigned to this dept)
+      └─ UserPressRole (optional role scoping)
+
+
+ROLES & PERMISSIONS
+─────────────────────────────────────────────────────────────────────────────
+
+PressRole
+├─ Id (PK)
+├─ TenantId (FK) ← Tenant-scoped
+├─ Name (enum: Manager, Supervisor, Operator, Viewer)
+├─ DisplayName (optional, user-friendly)
+├─ Permissions: List<string> (JSONB) ← E.g., ["users:read", "print:execute"]
+├─ CreatedAt/UpdatedAt
+└─ NOT soft-deleted (reference data)
+   │
+   └─ ← Linked to: RolePermission (N:M)
+
+
+PressPermission
+├─ Id (PK)
+├─ TenantId (FK) ← Tenant-scoped
+├─ Code (required, unique per tenant) ← E.g., "users:read", "print:execute"
+├─ DisplayName (required)
+├─ Description (optional)
+├─ Category (optional) ← E.g., "Users", "Reports", "Print", "Settings"
+├─ IsActive (default: true)
+├─ CreatedAt/UpdatedAt
+└─ NOT soft-deleted
+   │
+   └─ ← Linked to: RolePermission (N:M)
+
+
+RolePermission (Junction Table)
+├─ Id (PK) [OR composite (PressRoleId, PressPermissionId)]
+├─ PressRoleId (FK)
+├─ PressPermissionId (FK)
+└─ CreatedAt
+
+
+USER ASSIGNMENTS
+─────────────────────────────────────────────────────────────────────────────
+
+UserDepartment
+├─ Id (PK)
+├─ UserId (FK) ← From User table
+├─ TenantId (FK) ← From Tenant table
+├─ DepartmentId (FK)
+├─ IsPrimary (bool, default: false) ← User's primary dept
+├─ AssignedAt (timestamp)
+├─ AssignedBy (string, optional) ← Audit: who assigned
+├─ RemovedAt (DateTime?, soft delete)
+└─ Composite unique: (UserId, TenantId, DepartmentId)
+
+
+UserPressRole
+├─ Id (PK)
+├─ UserId (FK) ← From User table
+├─ TenantId (FK) ← From Tenant table
+├─ PressRoleId (FK)
+├─ DepartmentId (FK?) ← Optional: scope role to specific department
+├─ ExpiresAt (DateTime?, optional) ← Time-limited assignments
+├─ AssignedAt (timestamp)
+├─ AssignedBy (string, optional) ← Audit: who assigned
+├─ RemovedAt (DateTime?, soft delete)
+└─ Composite unique: (UserId, TenantId, PressRoleId, DepartmentId)
+
+
+OPERATIONAL GROUPS
+─────────────────────────────────────────────────────────────────────────────
+
+PressGroup
+├─ Id (PK)
+├─ TenantId (FK) ← Tenant-scoped
+├─ Name (required, unique per tenant) ← E.g., "Print Operators", "Report Reviewers"
+├─ Code (slug, unique per tenant)
+├─ Description (optional)
+├─ IsActive (default: true)
+├─ CreatedAt/UpdatedAt
+└─ DeletedAt (soft delete)
+
+
+UserPressGroup (Junction Table)
+├─ Id (PK)
+├─ UserId (FK) ← From User table
+├─ TenantId (FK) ← From Tenant table
+├─ PressGroupId (FK)
+├─ JoinedAt (timestamp)
+├─ RemovedAt (DateTime?, soft delete)
+└─ Composite unique: (UserId, TenantId, PressGroupId)
+
+
+================================================================================
+AUTHORIZATION FLOW
+================================================================================
+
+Request: User wants to execute print job
+
+1. VERIFY TENANT MEMBERSHIP
+   ├─ Check: UserTenantMembership(UserId, TenantId, Status = "active")
+   ├─ If not found or suspended/revoked → Deny (403 Forbidden)
+   └─ Continue
+
+2. VERIFY TENANT ISOLATION (Automatic EF Query Filter)
+   ├─ All queries auto-scoped to TenantId
+   ├─ No cross-tenant data access possible
+   └─ Continue
+
+3. LOAD USER'S ROLES & PERMISSIONS
+   ├─ Query: UserPressRole where UserId & TenantId
+   ├─ For each role: Collect permissions
+   │   └─ Via: PressRole.Permissions (JSONB) OR
+   │   └─ Via: RolePermission → PressPermission
+   ├─ Check department scoping (if present)
+   └─ Build permission set
+
+4. VERIFY REQUIRED PERMISSION
+   ├─ Check: "print:execute" in permission set
+   ├─ If yes → Allow (200 OK)
+   ├─ If no → Deny (403 Forbidden)
+   └─ Done
+
+SPECIAL CASES:
+
+Cross-Department Access
+├─ User has role scoped to Production dept
+├─ Request targets Finance dept resources
+├─ Check: Does user have "cross-dept-access" permission?
+├─ Or: Is user member of Finance dept too?
+└─ Allow or Deny based on policy
+
+Department Hierarchy
+├─ User in Finance dept
+├─ Can access parent (Accounting) dept data?
+├─ Policy-dependent (authorization service decides)
+└─ Example: Finance can read Accounting reports if "accounting:read" permission
+
+
+================================================================================
+DEPENDENCY GRAPH (IMPLEMENTATION ORDER)
+================================================================================
+
+Phase 2A (Core Roles)
+├─ PressRole (depends on: Tenant)
+├─ PressPermission (depends on: Tenant)
+└─ RolePermission (depends on: PressRole + PressPermission)
+
+Phase 2B (Structure)
+├─ Department (depends on: Tenant)
+└─ UserDepartment (depends on: User + Department)
+
+Phase 2C (User Roles)
+└─ UserPressRole (depends on: User + Tenant + PressRole + Department)
+
+Phase 2D (Groups)
+├─ PressGroup (depends on: Tenant)
+└─ UserPressGroup (depends on: User + Tenant + PressGroup)
+
+Phase 2E (Authorization)
+└─ No new entities; uses all 2A–2D + authorization logic
+
+
+================================================================================
+KEY CONSTRAINTS (Database)
+================================================================================
+
+Unique Constraints
+├─ Department: (TenantId, Name) + (TenantId, Code)
+├─ PressRole: (TenantId, Name)
+├─ PressPermission: (TenantId, Code)
+├─ PressGroup: (TenantId, Name) + (TenantId, Code)
+├─ UserDepartment: (UserId, TenantId, DepartmentId)
+├─ UserPressRole: (UserId, TenantId, PressRoleId, DepartmentId)
+└─ UserPressGroup: (UserId, TenantId, PressGroupId)
+
+Foreign Keys
+├─ All new entities → Tenant.Id (required)
+├─ UserDepartment → User.Id + Department.Id
+├─ UserPressRole → User.Id + PressRole.Id + Department.Id?
+├─ UserPressGroup → User.Id + PressGroup.Id
+├─ Department → Department.Id (self-referential, optional ParentDepartmentId)
+└─ RolePermission → PressRole.Id + PressPermission.Id
+
+Indexes
+├─ (TenantId, UserId) on User*
+├─ (TenantId, Status) on soft-delete tables
+├─ (DepartmentId) on UserDepartment
+├─ (PressRoleId) on UserPressRole
+└─ All FKs indexed
+
+
+================================================================================
+TENANT ISOLATION GUARANTEE
+================================================================================
+
+Every new Press entity MUST have TenantId:
+
+User requests: GET /api/v1/departments (in tenant ABC)
+
+EF Core Query Filter (auto-applied):
+└─ WHERE TenantId = ABC
+
+Result: Only departments in tenant ABC returned.
+Effect: No cross-tenant data visible, even if FK relationship exists.
+
+Implementation:
+```csharp
+modelBuilder.Entity<Department>(e => {
+    e.HasQueryFilter(d => d.TenantId == CurrentTenantId);
+});
+// Applies to ALL queries: .ToListAsync(), .FirstOrDefaultAsync(), etc.
+```
+
+
+================================================================================
+END OF ENTITY OVERVIEW
+================================================================================

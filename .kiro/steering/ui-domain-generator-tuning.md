@@ -45,45 +45,54 @@ You are being asked to:
 
 ---
 
-## The 20-File Blueprint
+## The 20-File Blueprint (Universal Pattern)
 
-You must generate exactly 20 files in this structure:
+You must generate exactly 20 files in this structure (single-entity example):
 
 ```
-domains/{entityPlural}/
-├── [4 config files]
+domains/{domain}/
+├── [4 config files at root]
 │   ├── domain.json
 │   ├── domain.config.json
 │   ├── routes.ts
 │   └── README.md
-├── constants/
-│   └── {entity}.constants.ts [1 file]
-├── contracts/
-│   └── {entity}.model.ts [1 file]
-├── list/
+├── {entity}/                           ← Entity folder (singular)
 │   ├── api/
 │   │   ├── {entity}.api.ts [1]
 │   │   └── {entity}.api.spec.ts [1]
-│   ├── state/
-│   │   ├── {entity}.state.ts [1]
-│   │   └── {entity}.state.spec.ts [1]
-│   └── pages/{entity}-list/
-│       ├── {entity}-list.component.ts [1]
-│       ├── {entity}-list.component.html [1]
-│       ├── {entity}-list.component.scss [1]
-│       └── {entity}-list.component.spec.ts [1]
-└── shared/components/
-    ├── {entity}-form/
-    │   ├── {entity}-form.component.ts [1]
-    │   ├── {entity}-form.component.html [1]
-    │   ├── {entity}-form.component.scss [1]
-    │   └── {entity}-form.component.spec.ts [1]
-    └── {entity}-status-badge/
-        ├── {entity}-status-badge.component.ts [1]
-        └── {entity}-status-badge.component.spec.ts [1]
+│   ├── components/
+│   │   ├── {entity}-form/
+│   │   │   ├── {entity}-form.component.ts [1]
+│   │   │   ├── {entity}-form.component.html [1]
+│   │   │   ├── {entity}-form.component.scss [1]
+│   │   │   └── {entity}-form.component.spec.ts [1]
+│   │   └── {entity}-status-badge/
+│   │       ├── {entity}-status-badge.component.ts [1]
+│   │       └── {entity}-status-badge.component.spec.ts [1]
+│   ├── constants/
+│   │   └── {entity}.constants.ts [1]
+│   ├── contracts/
+│   │   └── {entity}.model.ts [1]
+│   ├── pages/
+│   │   └── {entity}-list/
+│   │       ├── {entity}-list.component.ts [1]
+│   │       ├── {entity}-list.component.html [1]
+│   │       ├── {entity}-list.component.scss [1]
+│   │       └── {entity}-list.component.spec.ts [1]
+│   └── state/
+│       ├── {entity}.state.ts [1]
+│       └── {entity}.state.spec.ts [1]
+└── shared/
+    └── components/                     ← Placeholder for cross-entity components
 
-TOTAL: 20 files
+TOTAL: 20 files (single-entity) + 1 placeholder
 ```
+
+**Key Changes from Old Pattern:**
+- Entity folder: `{domain}/{entity}/` (not `{domain}/list/`)
+- No duplicate folder nesting
+- All entity files directly under `{entity}/` subfolder
+- `shared/components/` exists even if empty (ready for multi-entity)
 
 ---
 
@@ -256,23 +265,39 @@ Before you start, clarify:
 
 After generator produces files:
 
-1. **User runs build:**
+1. **Verify structure matches universal pattern:**
+   ```
+   domains/{domain}/
+   ├── domain.json, domain.config.json, routes.ts, README.md (4)
+   ├── {entity}/ ← SINGLE entity folder (not nested)
+   │   ├── api/ (2)
+   │   ├── components/ (6)
+   │   ├── constants/ (1)
+   │   ├── contracts/ (1)
+   │   ├── pages/ (4)
+   │   └── state/ (2)
+   └── shared/components/ (1 placeholder)
+   
+   TOTAL: 20 files
+   ```
+
+2. **User runs build:**
    ```bash
    npm run domains:prepare
    npm run build
    ```
 
-2. **User runs tests:**
+3. **User runs tests:**
    ```bash
    npm test
    ```
 
-3. **User navigates in browser:**
+4. **User navigates in browser:**
    ```
-   http://localhost:4200/{entityPlural}/list
+   http://localhost:4203/{domain}/list
    ```
 
-4. **User tests CRUD:**
+5. **User tests CRUD:**
    - Create new item
    - Edit item
    - Delete item

@@ -50,12 +50,13 @@ public static class DomainModuleMetadataBuilder
 
         var modules = new List<GeneratedDomainModule>();
 
+        // TODO: DomainModules not yet added to ForgeManifest. This feature is deferred.
         // Build metadata for each domain module, ordered by Order
-        foreach (var spec in manifest.DomainModules.OrderBy(m => m.Order))
-        {
-            var module = BuildSingle(spec, baseNamespace, migrationTimestamp, orderSuffix: modules.Count);
-            modules.Add(module);
-        }
+        // foreach (var spec in manifest.DomainModules.OrderBy(m => m.Order))
+        // {
+        //     var module = BuildSingle(spec, baseNamespace, migrationTimestamp, orderSuffix: modules.Count);
+        //     modules.Add(module);
+        // }
 
         return modules.AsReadOnly();
     }
