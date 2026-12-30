@@ -16,6 +16,7 @@
  ************************************************************************
  */
 
+using Microsoft.AspNetCore.Mvc;
 using Pervaxis.Forge.Api.Data.Entities.Identity;
 using Pervaxis.Forge.Api.Infrastructure.Repositories;
 using Pervaxis.Forge.Api.Models.Requests;
