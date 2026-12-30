@@ -1,0 +1,150 @@
+// Copyright Clarivex Technologies - All Rights Reserved.
+// Licensed under the Proprietary License v1.0
+// See LICENSE file at root of repository for license information.
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using AutoMapper;
+using Microsoft.EntityFrameworkCore;
+using Perpaxis.Forge.Api.Domains.{{ module_name }}.Contracts;
+using Perpaxis.Forge.Api.Domains.{{ module_name }}.Data;
+using Perpaxis.Forge.Api.Domains.{{ module_name }}.Models;
+
+namespace Perpaxis.Forge.Api.Domains.{{ module_name }}.Services;
+
+/// <summary>
+/// Implementation of I{{ module_name }}Service.
+/// Handles business logic for {{ module_name }} CRUD operations.
+/// </summary>
+public sealed class {{ module_name }}Service : I{{ module_name }}Service
+{
+	private readonly I{{ module_name }}Repository _repository;
+	private readonly IMapper _mapper;
+
+	public {{ module_name }}Service(I{{ module_name }}Repository repository, IMapper mapper)
+	{
+		_repository = repository ?? throw new ArgumentNullException(nameof(repository));
+		_mapper = mapper ?? throw new ArgumentNullException(nameof(mapper));
+	}
+
+	public async Task<{{ module_name }}PageResponse> GetAsync(
+		int page = 1,
+		int pageSize = 20,
+		string? search = null,
+		string? status = null,
+		CancellationToken cancellationToken = default)
+	{
+		if (page < 1) page = 1;
+		if (pageSize < 1) pageSize = 20;
+		if (pageSize > 100) pageSize = 100;
+
+		// Build query with optional filters
+		var query = _repository.Query();
+
+		if (!string.IsNullOrWhiteSpace(search))
+		{
+			query = query.Where(x => x.Name.Contains(search));
+		}
+
+		if (!string.IsNullOrWhiteSpace(status))
+		{
+			query = query.Where(x => x.Status == status);
+		}
+
+		// Get total count
+		var totalCount = await query.CountAsync(cancellationToken);
+		var totalPages = (totalCount + pageSize - 1) / pageSize;
+
+		// Get paginated results
+		var items = await query
+			.OrderByDescending(x => x.CreatedAt)
+			.Skip((page - 1) * pageSize)
+			.Take(pageSize)
+			.ToListAsync(cancellationToken);
+
+		var dtos = _mapper.Map<List<{{ module_name }}Dto>>(items);
+
+		return new {{ module_name }}PageResponse
+		{
+			Items = dtos,
+			Page = page,
+			PageSize = pageSize,
+			TotalCount = totalCount,
+			TotalPages = totalPages
+		};
+	}
+
+	public async Task<{{ module_name }}Dto> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+	{
+		if (id == Guid.Empty)
+			throw new ArgumentException("ID cannot be empty.", nameof(id));
+
+		var entity = await _repository.GetByIdAsync(id, cancellationToken)
+			?? throw new KeyNotFoundException($"{{ module_name }} with ID {id} not found.");
+
+		return _mapper.Map<{{ module_name }}Dto>(entity);
+	}
+
+	public async Task<{{ module_name }}Dto> CreateAsync(
+		Create{{ module_name }}Dto request,
+		CancellationToken cancellationToken = default)
+	{
+		ArgumentNullException.ThrowIfNull(request);
+
+		// Map DTO to entity
+		var entity = _mapper.Map<{{ module_name }}>(request);
+		entity.Id = Guid.NewGuid();
+		entity.CreatedAt = DateTime.UtcNow;
+		entity.UpdatedAt = DateTime.UtcNow;
+		entity.Version = 1;
+
+		// Add and save
+		await _repository.AddAsync(entity, cancellationToken);
+		await _repository.SaveChangesAsync(cancellationToken);
+
+		return _mapper.Map<{{ module_name }}Dto>(entity);
+	}
+
+	public async Task<{{ module_name }}Dto> UpdateAsync(
+		Guid id,
+		Update{{ module_name }}Dto request,
+		CancellationToken cancellationToken = default)
+	{
+		ArgumentNullException.ThrowIfNull(request);
+		if (id == Guid.Empty)
+			throw new ArgumentException("ID cannot be empty.", nameof(id));
+
+		// Get existing entity
+		var entity = await _repository.GetByIdAsync(id, cancellationToken)
+			?? throw new KeyNotFoundException($"{{ module_name }} with ID {id} not found.");
+
+		// Check version for optimistic concurrency
+		if (request.Version != entity.Version)
+			throw new InvalidOperationException("Version mismatch. The record has been modified by another user.");
+
+		// Update entity
+		_mapper.Map(request, entity);
+		entity.UpdatedAt = DateTime.UtcNow;
+		entity.Version++;
+
+		// Save changes
+		await _repository.SaveChangesAsync(cancellationToken);
+
+		return _mapper.Map<{{ module_name }}Dto>(entity);
+	}
+
+	public async Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
+	{
+		if (id == Guid.Empty)
+			throw new ArgumentException("ID cannot be empty.", nameof(id));
+
+		var entity = await _repository.GetByIdAsync(id, cancellationToken)
+			?? throw new KeyNotFoundException($"{{ module_name }} with ID {id} not found.");
+
+		await _repository.DeleteAsync(entity, cancellationToken);
+		await _repository.SaveChangesAsync(cancellationToken);
+	}
+}

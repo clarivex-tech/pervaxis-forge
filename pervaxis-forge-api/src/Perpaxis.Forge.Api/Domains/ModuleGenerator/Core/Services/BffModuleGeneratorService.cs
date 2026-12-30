@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Contracts;
+using Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates;
 
 namespace Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Services;
 
@@ -243,14 +244,92 @@ public sealed class BffModuleGeneratorService : IBffModuleGeneratorService
         CancellationToken cancellationToken = default)
     {
         var files = new Dictionary<string, string>();
+        var templateEngine = new ScribanTemplateEngine();
 
-        // TODO: Call Scriban templates for each file type
-        // For now, return placeholder structure
-        // This would normally:
-        // 1. Load .sbn templates from embedded resources
-        // 2. Build TemplateModel with request data
-        // 3. Render each template to get file content
-        // 4. Return dictionary of filename -> content
+        // Build template model
+        var model = new TemplateModel
+        {
+            ModuleName = request.ModuleName,
+            ModuleNamePlural = ToPluralEnglish(request.ModuleName),
+            Namespace = $"Perpaxis.Forge.Api.Domains.{request.ModuleName}",
+            ApiVersion = request.ApiVersion,
+            PageSize = request.PageSize,
+            Timestamp = DateTime.UtcNow.ToString("O"),
+            Fields = request.Fields ?? Array.Empty<ModuleField>(),
+            IncludeStatus = request.IncludeStatus
+        };
+
+        // Template definitions: resourceName -> (outputPath, model override)
+        var templates = new[]
+        {
+            // Services (2 files)
+            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Services.I{{ module_name }}_service.cstemplate.sbn", 
+             $"Services/I{request.ModuleName}Service.cs"),
+            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Services.{{ module_name }}_service.cstemplate.sbn", 
+             $"Services/{request.ModuleName}Service.cs"),
+
+            // Data (3 files)
+            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Data.I{{ module_name }}_repository.cstemplate.sbn", 
+             $"Data/I{request.ModuleName}Repository.cs"),
+            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Data.{{ module_name }}_repository.cstemplate.sbn", 
+             $"Data/{request.ModuleName}Repository.cs"),
+            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Data.{{ module_name }}_configuration.cstemplate.sbn", 
+             $"Data/{request.ModuleName}Configuration.cs"),
+
+            // Models (2 files)
+            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Models.{{ module_name }}.cstemplate.sbn", 
+             $"Models/{request.ModuleName}.cs"),
+            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Models.{{ module_name }}_status.cstemplate.sbn", 
+             $"Models/{request.ModuleName}Status.cs"),
+
+            // Contracts (5 files)
+            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Contracts.{{ module_name }}_dto.cstemplate.sbn", 
+             $"Contracts/{request.ModuleName}Dto.cs"),
+            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Contracts.create_{{ module_name }}_dto.cstemplate.sbn", 
+             $"Contracts/Create{request.ModuleName}Dto.cs"),
+            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Contracts.update_{{ module_name }}_dto.cstemplate.sbn", 
+             $"Contracts/Update{request.ModuleName}Dto.cs"),
+            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Contracts.{{ module_name }}_page_response.cstemplate.sbn", 
+             $"Contracts/{request.ModuleName}PageResponse.cs"),
+            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Contracts.api_contract_model.cstemplate.sbn", 
+             $"Contracts/ApiContractModel.cs"),
+
+            // Validators (3 files)
+            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Validators.create_{{ module_name }}_validator.cstemplate.sbn", 
+             $"Validators/Create{request.ModuleName}Validator.cs"),
+            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Validators.update_{{ module_name }}_validator.cstemplate.sbn", 
+             $"Validators/Update{request.ModuleName}Validator.cs"),
+            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Validators.list_{{ module_name }}_validator.cstemplate.sbn", 
+             $"Validators/List{request.ModuleName}Validator.cs"),
+
+            // Mappings (1 file)
+            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Mappings.{{ module_name }}_mappings.cstemplate.sbn", 
+             $"Mappings/{request.ModuleName}MappingProfile.cs"),
+
+            // Tools (1 file)
+            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Tools.{{ module_name }}_tools.cstemplate.sbn", 
+             $"Tools/{request.ModuleName}Tools.cs"),
+
+            // Constants (1 file)
+            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Constants.{{ module_name }}_constants.cstemplate.sbn", 
+             $"Constants/{request.ModuleName}Constants.cs")
+        };
+
+        // Render each template
+        foreach (var (resourceName, outputPath) in templates)
+        {
+            try
+            {
+                var renderedContent = templateEngine.RenderFromResource(resourceName, model);
+                files[outputPath] = renderedContent;
+            }
+            catch (FileNotFoundException)
+            {
+                // Template not found, log and skip
+                // In production, this would be logged to a telemetry service
+                continue;
+            }
+        }
 
         await Task.CompletedTask;
         return files;
@@ -342,3 +421,50 @@ Update the following after extraction:
         };
     }
 }
+
+/// <summary>
+/// Model passed to Scriban templates for rendering C# files.
+/// </summary>
+public sealed class TemplateModel
+{
+    /// <summary>
+    /// Module name (singular, PascalCase). E.g., "Product"
+    /// </summary>
+    public required string ModuleName { get; set; }
+
+    /// <summary>
+    /// Module name plural (PascalCase). E.g., "Products"
+    /// </summary>
+    public required string ModuleNamePlural { get; set; }
+
+    /// <summary>
+    /// C# namespace for generated code.
+    /// </summary>
+    public required string Namespace { get; set; }
+
+    /// <summary>
+    /// API version. E.g., "v1"
+    /// </summary>
+    public required string ApiVersion { get; set; }
+
+    /// <summary>
+    /// Default page size for pagination.
+    /// </summary>
+    public int PageSize { get; set; } = 20;
+
+    /// <summary>
+    /// ISO 8601 timestamp when module was generated.
+    /// </summary>
+    public required string Timestamp { get; set; }
+
+    /// <summary>
+    /// Module fields defined by user.
+    /// </summary>
+    public IReadOnlyList<ModuleField> Fields { get; set; } = Array.Empty<ModuleField>();
+
+    /// <summary>
+    /// Whether to include status enum in generated code.
+    /// </summary>
+    public bool IncludeStatus { get; set; }
+}
+

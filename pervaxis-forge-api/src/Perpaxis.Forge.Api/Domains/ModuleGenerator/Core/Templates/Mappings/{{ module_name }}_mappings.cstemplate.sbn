@@ -1,0 +1,42 @@
+// Copyright Clarivex Technologies - All Rights Reserved.
+// Licensed under the Proprietary License v1.0
+// See LICENSE file at root of repository for license information.
+
+using AutoMapper;
+using Perpaxis.Forge.Api.Domains.{{ module_name }}.Contracts;
+using Perpaxis.Forge.Api.Domains.{{ module_name }}.Models;
+
+namespace Perpaxis.Forge.Api.Domains.{{ module_name }}.Mappings;
+
+/// <summary>
+/// AutoMapper profile for {{ module_name }} domain mappings.
+/// </summary>
+public sealed class {{ module_name }}MappingProfile : Profile
+{
+	public {{ module_name }}MappingProfile()
+	{
+		// Entity to Read DTO
+		CreateMap<{{ module_name }}, {{ module_name }}Dto>()
+			.ConstructUsing(x => new {{ module_name }}Dto(
+				x.Id,
+				x.Name,
+				x.Status,
+				x.CreatedAt,
+				x.UpdatedAt,
+				x.Version));
+
+		// Create DTO to Entity
+		CreateMap<Create{{ module_name }}Dto, {{ module_name }}>()
+			.ForMember(dest => dest.Id, opt => opt.Ignore())
+			.ForMember(dest => dest.CreatedAt, opt => opt.Ignore())
+			.ForMember(dest => dest.UpdatedAt, opt => opt.Ignore())
+			.ForMember(dest => dest.Version, opt => opt.Ignore());
+
+		// Update DTO to Entity
+		CreateMap<Update{{ module_name }}Dto, {{ module_name }}>()
+			.ForMember(dest => dest.Id, opt => opt.Ignore())
+			.ForMember(dest => dest.CreatedAt, opt => opt.Ignore())
+			.ForMember(dest => dest.UpdatedAt, opt => opt.Ignore())
+			.ForMember(dest => dest.Version, opt => opt.Ignore());
+	}
+}

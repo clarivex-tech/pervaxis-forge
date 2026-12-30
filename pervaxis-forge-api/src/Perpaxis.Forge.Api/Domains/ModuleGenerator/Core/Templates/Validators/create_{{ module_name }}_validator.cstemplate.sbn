@@ -1,0 +1,28 @@
+// Copyright Clarivex Technologies - All Rights Reserved.
+// Licensed under the Proprietary License v1.0
+// See LICENSE file at root of repository for license information.
+
+using FluentValidation;
+using Perpaxis.Forge.Api.Domains.{{ module_name }}.Contracts;
+
+namespace Perpaxis.Forge.Api.Domains.{{ module_name }}.Validators;
+
+/// <summary>
+/// Validator for Create{{ module_name }}Dto.
+/// </summary>
+public sealed class Create{{ module_name }}Validator : AbstractValidator<Create{{ module_name }}Dto>
+{
+	public Create{{ module_name }}Validator()
+	{
+		RuleFor(x => x.Name)
+			.NotEmpty().WithMessage("Name is required.")
+			.MinimumLength(2).WithMessage("Name must be at least 2 characters.")
+			.MaximumLength(255).WithMessage("Name must not exceed 255 characters.")
+			.Matches(@"^[a-zA-Z0-9\s\-_]*$").WithMessage("Name can only contain letters, numbers, spaces, hyphens, and underscores.");
+
+		RuleFor(x => x.Status)
+			.NotEmpty().WithMessage("Status is required.")
+			.Must(x => x == "active" || x == "inactive" || x == "pending")
+			.WithMessage("Status must be 'active', 'inactive', or 'pending'.");
+	}
+}

@@ -1,0 +1,46 @@
+// Copyright Clarivex Technologies - All Rights Reserved.
+// Licensed under the Proprietary License v1.0
+// See LICENSE file at root of repository for license information.
+
+using System;
+
+namespace Perpaxis.Forge.Api.Domains.{{ module_name }}.Models;
+
+/// <summary>
+/// {{ module_name }} entity model.
+/// Represents a {{ module_name }} record in the database.
+/// </summary>
+public sealed class {{ module_name }}
+{
+	/// <summary>
+	/// Unique identifier for the {{ module_name }}.
+	/// </summary>
+	public required Guid Id { get; set; }
+
+	/// <summary>
+	/// Name of the {{ module_name }}.
+	/// </summary>
+	public required string Name { get; set; }
+
+	/// <summary>
+	/// Current status of the {{ module_name }}.
+	/// Values: 'active', 'inactive', 'pending'
+	/// </summary>
+	public string Status { get; set; } = "active";
+
+	/// <summary>
+	/// Timestamp when the {{ module_name }} was created.
+	/// </summary>
+	public required DateTime CreatedAt { get; set; }
+
+	/// <summary>
+	/// Timestamp when the {{ module_name }} was last updated.
+	/// </summary>
+	public required DateTime UpdatedAt { get; set; }
+
+	/// <summary>
+	/// Concurrency version for optimistic locking.
+	/// Incremented on each update.
+	/// </summary>
+	public int Version { get; set; } = 1;
+}

@@ -1,0 +1,17 @@
+// Copyright Clarivex Technologies - All Rights Reserved.
+// Licensed under the Proprietary License v1.0
+// See LICENSE file at root of repository for license information.
+
+using System.Collections.Generic;
+
+namespace Perpaxis.Forge.Api.Domains.{{ module_name }}.Contracts;
+
+/// <summary>
+/// Paginated response for {{ module_name }} list operations.
+/// </summary>
+public sealed record {{ module_name }}PageResponse(
+	IReadOnlyList<{{ module_name }}Dto> Items,
+	int Page,
+	int PageSize,
+	int TotalCount,
+	int TotalPages);
