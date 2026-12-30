@@ -75,10 +75,10 @@ internal static class UserEndpoints
 	private static async Task<IResult> CreateUser(
 		CreateUserRequest request,
 		IUserRepository repository,
-		ILogger<UserEndpoints> logger,
+		ILoggerFactory loggerFactory,
 		CancellationToken cancellationToken)
 	{
-		logger.LogInformation("Creating user with email: {Email}", request.Email);
+		var logger = loggerFactory.CreateLogger("UserEndpoints");
 
 		try
 		{
@@ -106,10 +106,10 @@ internal static class UserEndpoints
 	private static async Task<IResult> GetUser(
 		Guid userId,
 		IUserRepository repository,
-		ILogger<UserEndpoints> logger,
+		ILoggerFactory loggerFactory,
 		CancellationToken cancellationToken)
 	{
-		logger.LogInformation("Fetching user: {UserId}", userId);
+		var logger = loggerFactory.CreateLogger("UserEndpoints");
 
 		var user = await repository.GetByIdAsync(userId, cancellationToken);
 		if (user == null)
@@ -125,10 +125,10 @@ internal static class UserEndpoints
 		[FromQuery] int page = 1,
 		[FromQuery] int pageSize = 20,
 		IUserRepository repository = default!,
-		ILogger<UserEndpoints> logger = default!,
+		ILoggerFactory loggerFactory = default!,
 		CancellationToken cancellationToken = default)
 	{
-		logger.LogInformation("Listing users: page={Page}, pageSize={PageSize}", page, pageSize);
+		var logger = loggerFactory.CreateLogger("UserEndpoints");
 
 		if (page < 1 || pageSize < 1 || pageSize > 100)
 		{
@@ -153,10 +153,10 @@ internal static class UserEndpoints
 		Guid userId,
 		UpdateUserRequest request,
 		IUserRepository repository,
-		ILogger<UserEndpoints> logger,
+		ILoggerFactory loggerFactory,
 		CancellationToken cancellationToken)
 	{
-		logger.LogInformation("Updating user: {UserId}", userId);
+		var logger = loggerFactory.CreateLogger("UserEndpoints");
 
 		try
 		{
@@ -190,10 +190,10 @@ internal static class UserEndpoints
 	private static async Task<IResult> DeleteUser(
 		Guid userId,
 		IUserRepository repository,
-		ILogger<UserEndpoints> logger,
+		ILoggerFactory loggerFactory,
 		CancellationToken cancellationToken)
 	{
-		logger.LogInformation("Deleting user: {UserId}", userId);
+		var logger = loggerFactory.CreateLogger("UserEndpoints");
 
 		try
 		{

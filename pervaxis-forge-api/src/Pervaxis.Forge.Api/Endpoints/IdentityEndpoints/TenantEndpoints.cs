@@ -75,10 +75,10 @@ internal static class TenantEndpoints
 	private static async Task<IResult> CreateTenant(
 		CreateTenantRequest request,
 		ITenantRepository repository,
-		ILogger<TenantEndpoints> logger,
+		ILoggerFactory loggerFactory,
 		CancellationToken cancellationToken)
 	{
-		logger.LogInformation("Creating tenant with slug: {Slug}", request.Slug);
+		var logger = loggerFactory.CreateLogger("TenantEndpoints");
 
 		try
 		{
@@ -106,10 +106,10 @@ internal static class TenantEndpoints
 	private static async Task<IResult> GetTenant(
 		Guid tenantId,
 		ITenantRepository repository,
-		ILogger<TenantEndpoints> logger,
+		ILoggerFactory loggerFactory,
 		CancellationToken cancellationToken)
 	{
-		logger.LogInformation("Fetching tenant: {TenantId}", tenantId);
+		var logger = loggerFactory.CreateLogger("TenantEndpoints");
 
 		var tenant = await repository.GetByIdAsync(tenantId, cancellationToken);
 		if (tenant == null)
@@ -125,10 +125,10 @@ internal static class TenantEndpoints
 		[FromQuery] int page = 1,
 		[FromQuery] int pageSize = 20,
 		ITenantRepository repository = default!,
-		ILogger<TenantEndpoints> logger = default!,
+		ILoggerFactory loggerFactory = default!,
 		CancellationToken cancellationToken = default)
 	{
-		logger.LogInformation("Listing tenants: page={Page}, pageSize={PageSize}", page, pageSize);
+		var logger = loggerFactory.CreateLogger("TenantEndpoints");
 
 		if (page < 1 || pageSize < 1 || pageSize > 100)
 		{
@@ -153,10 +153,10 @@ internal static class TenantEndpoints
 		Guid tenantId,
 		UpdateTenantRequest request,
 		ITenantRepository repository,
-		ILogger<TenantEndpoints> logger,
+		ILoggerFactory loggerFactory,
 		CancellationToken cancellationToken)
 	{
-		logger.LogInformation("Updating tenant: {TenantId}", tenantId);
+		var logger = loggerFactory.CreateLogger("TenantEndpoints");
 
 		try
 		{
@@ -193,10 +193,10 @@ internal static class TenantEndpoints
 	private static async Task<IResult> DeleteTenant(
 		Guid tenantId,
 		ITenantRepository repository,
-		ILogger<TenantEndpoints> logger,
+		ILoggerFactory loggerFactory,
 		CancellationToken cancellationToken)
 	{
-		logger.LogInformation("Deleting tenant: {TenantId}", tenantId);
+		var logger = loggerFactory.CreateLogger("TenantEndpoints");
 
 		try
 		{

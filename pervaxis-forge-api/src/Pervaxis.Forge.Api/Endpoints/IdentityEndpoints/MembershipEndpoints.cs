@@ -96,10 +96,10 @@ internal static class MembershipEndpoints
 	private static async Task<IResult> CreateMembership(
 		CreateMembershipRequest request,
 		IMembershipRepository repository,
-		ILogger<MembershipEndpoints> logger,
+		ILoggerFactory loggerFactory,
 		CancellationToken cancellationToken)
 	{
-		logger.LogInformation("Creating membership: user {UserId}, tenant {TenantId}, role {RoleId}", request.UserId, request.TenantId, request.RoleId);
+		var logger = loggerFactory.CreateLogger("MembershipEndpoints");
 
 		try
 		{
@@ -131,10 +131,10 @@ internal static class MembershipEndpoints
 	private static async Task<IResult> GetMembership(
 		Guid membershipId,
 		IMembershipRepository repository,
-		ILogger<MembershipEndpoints> logger,
+		ILoggerFactory loggerFactory,
 		CancellationToken cancellationToken)
 	{
-		logger.LogInformation("Fetching membership: {MembershipId}", membershipId);
+		var logger = loggerFactory.CreateLogger("MembershipEndpoints");
 
 		var membership = await repository.GetByIdAsync(membershipId, cancellationToken);
 		if (membership == null)
@@ -151,10 +151,10 @@ internal static class MembershipEndpoints
 		[FromQuery] int page = 1,
 		[FromQuery] int pageSize = 20,
 		IMembershipRepository repository = default!,
-		ILogger<MembershipEndpoints> logger = default!,
+		ILoggerFactory loggerFactory = default!,
 		CancellationToken cancellationToken = default)
 	{
-		logger.LogInformation("Listing memberships for user {UserId}: page={Page}, pageSize={PageSize}", userId, page, pageSize);
+		var logger = loggerFactory.CreateLogger("MembershipEndpoints");
 
 		if (page < 1 || pageSize < 1 || pageSize > 100)
 		{
@@ -180,10 +180,10 @@ internal static class MembershipEndpoints
 		[FromQuery] int page = 1,
 		[FromQuery] int pageSize = 20,
 		IMembershipRepository repository = default!,
-		ILogger<MembershipEndpoints> logger = default!,
+		ILoggerFactory loggerFactory = default!,
 		CancellationToken cancellationToken = default)
 	{
-		logger.LogInformation("Listing memberships for tenant {TenantId}: page={Page}, pageSize={PageSize}", tenantId, page, pageSize);
+		var logger = loggerFactory.CreateLogger("MembershipEndpoints");
 
 		if (page < 1 || pageSize < 1 || pageSize > 100)
 		{
@@ -208,10 +208,10 @@ internal static class MembershipEndpoints
 		Guid membershipId,
 		UpdateMembershipRequest request,
 		IMembershipRepository repository,
-		ILogger<MembershipEndpoints> logger,
+		ILoggerFactory loggerFactory,
 		CancellationToken cancellationToken)
 	{
-		logger.LogInformation("Updating membership: {MembershipId}", membershipId);
+		var logger = loggerFactory.CreateLogger("MembershipEndpoints");
 
 		try
 		{
@@ -239,10 +239,10 @@ internal static class MembershipEndpoints
 	private static async Task<IResult> SuspendMembership(
 		Guid membershipId,
 		IMembershipRepository repository,
-		ILogger<MembershipEndpoints> logger,
+		ILoggerFactory loggerFactory,
 		CancellationToken cancellationToken)
 	{
-		logger.LogInformation("Suspending membership: {MembershipId}", membershipId);
+		var logger = loggerFactory.CreateLogger("MembershipEndpoints");
 
 		try
 		{
@@ -259,10 +259,10 @@ internal static class MembershipEndpoints
 	private static async Task<IResult> RevokeMembership(
 		Guid membershipId,
 		IMembershipRepository repository,
-		ILogger<MembershipEndpoints> logger,
+		ILoggerFactory loggerFactory,
 		CancellationToken cancellationToken)
 	{
-		logger.LogInformation("Revoking membership: {MembershipId}", membershipId);
+		var logger = loggerFactory.CreateLogger("MembershipEndpoints");
 
 		try
 		{
@@ -279,10 +279,10 @@ internal static class MembershipEndpoints
 	private static async Task<IResult> RestoreMembership(
 		Guid membershipId,
 		IMembershipRepository repository,
-		ILogger<MembershipEndpoints> logger,
+		ILoggerFactory loggerFactory,
 		CancellationToken cancellationToken)
 	{
-		logger.LogInformation("Restoring membership: {MembershipId}", membershipId);
+		var logger = loggerFactory.CreateLogger("MembershipEndpoints");
 
 		try
 		{
