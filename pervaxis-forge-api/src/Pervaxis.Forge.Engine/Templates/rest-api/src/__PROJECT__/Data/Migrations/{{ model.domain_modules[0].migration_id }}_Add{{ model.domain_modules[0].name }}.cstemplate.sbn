@@ -1,0 +1,47 @@
+{{- for module in model.domain_modules }}
+/*
+ ************************************************************************
+ * Copyright (C) 2026 Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+
+using System;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using {{ model.names.namespace }}.Platform.Data;
+
+#nullable disable
+
+namespace {{ model.names.namespace }}.Data.Migrations
+{
+    [DbContext(typeof({{ model.names.dot_net_class_name }}DbContext))]
+    [Migration("{{ module.migration_id_for_attribute }}")]
+    /// <inheritdoc />
+    public partial class {{ module.migration_method_name }} : Migration
+    {
+        /// <inheritdoc />
+        protected override void Up(MigrationBuilder migrationBuilder)
+        {
+{{ module.up_method_code }}
+        }
+
+        /// <inheritdoc />
+        protected override void Down(MigrationBuilder migrationBuilder)
+        {
+{{ module.down_method_code }}
+        }
+    }
+}
+{{- end }}
