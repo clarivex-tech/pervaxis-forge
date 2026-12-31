@@ -1,0 +1,37 @@
+// Copyright Clarivex Technologies - All Rights Reserved.
+// Licensed under the Proprietary License v1.0
+// See LICENSE file at root of repository for license information.
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { {{ module_name }}Api } from './{{ module_name_kebab }}.api';
+
+describe('{{ module_name }}Api', () => {
+  let api: {{ module_name }}Api;
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    api = TestBed.inject({{ module_name }}Api);
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  it('lists with paging parameters', () => {
+    api.list(2, 10, 'abc').subscribe();
+    const req = http.expectOne((r) => r.url === '/api/{{ api_version }}/{{ module_name_plural_kebab }}');
+    expect(req.request.method).toBe('GET');
+    expect(req.request.params.get('page')).toBe('2');
+    expect(req.request.params.get('pageSize')).toBe('10');
+    expect(req.request.params.get('search')).toBe('abc');
+    req.flush({ items: [], page: 2, pageSize: 10, totalCount: 0, totalPages: 0 });
+  });
+
+  it('deletes by id', () => {
+    api.delete('abc').subscribe();
+    const req = http.expectOne('/api/{{ api_version }}/{{ module_name_plural_kebab }}/abc');
+    expect(req.request.method).toBe('DELETE');
+    req.flush(null);
+  });
+});

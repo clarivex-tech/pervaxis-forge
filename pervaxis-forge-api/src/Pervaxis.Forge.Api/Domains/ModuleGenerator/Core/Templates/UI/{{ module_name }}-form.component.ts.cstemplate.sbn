@@ -1,0 +1,87 @@
+// Copyright Clarivex Technologies - All Rights Reserved.
+// Licensed under the Proprietary License v1.0
+// See LICENSE file at root of repository for license information.
+import { ChangeDetectionStrategy, Component, effect, inject, input, output } from '@angular/core';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ButtonModule } from 'primeng/button';
+import { CheckboxModule } from 'primeng/checkbox';
+import { InputNumberModule } from 'primeng/inputnumber';
+import { InputTextModule } from 'primeng/inputtext';
+import { SelectModule } from 'primeng/select';
+import { Create{{ module_name }}Dto, Update{{ module_name }}Dto, {{ module_name }}Dto } from '../../contracts/{{ module_name_kebab }}.model';
+import { {{ module_name }}StateService } from '../../state/{{ module_name_kebab }}.state';
+
+@Component({
+  selector: 'app-{{ module_name_kebab }}-form',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [ReactiveFormsModule, ButtonModule, CheckboxModule, InputNumberModule, InputTextModule, SelectModule],
+  templateUrl: './{{ module_name_kebab }}-form.component.html',
+  styleUrl: './{{ module_name_kebab }}-form.component.scss',
+})
+export class {{ module_name }}FormComponent {
+  private readonly stateService = inject({{ module_name }}StateService);
+
+  /** The record being edited, or null to create a new one. */
+  readonly item = input<{{ module_name }}Dto | null>(null);
+  readonly saved = output<{{ module_name }}Dto>();
+  readonly cancelled = output<void>();
+
+{%- for f in form_fields %}
+{%- if f.is_enum %}
+
+  protected readonly {{ f.name_camel }}Options = [{% for v in f.enum_values %}'{{ v }}'{% unless forloop.last %}, {% endunless %}{% endfor %}];
+{%- endif %}
+{%- endfor %}
+{%- if include_status %}
+
+  protected readonly statusOptions = ['active', 'inactive', 'pending'];
+{%- endif %}
+
+  readonly form = new FormGroup({
+{%- for f in form_fields %}
+{%- if f.is_bool %}
+    {{ f.name_camel }}: new FormControl<boolean>(false, { nonNullable: true }),
+{%- else %}
+    {{ f.name_camel }}: new FormControl<{{ f.ts_type }} | null>(null, {
+      validators: [{% if f.is_required %}Validators.required{% if f.is_string or f.min_text or f.max_text %}, {% endif %}{% endif %}{% if f.is_string %}Validators.maxLength({{ f.max_length }}){% if f.min_text or f.max_text %}, {% endif %}{% endif %}{% if f.min_text %}Validators.min({{ f.min_text }}){% if f.max_text %}, {% endif %}{% endif %}{% if f.max_text %}Validators.max({{ f.max_text }}){% endif %}],
+    }),
+{%- endif %}
+{%- endfor %}
+{%- if include_status %}
+    status: new FormControl<'active' | 'inactive' | 'pending'>('active', { nonNullable: true }),
+{%- endif %}
+  });
+
+  constructor() {
+    effect(() => {
+      const current = this.item();
+      if (current) {
+        this.form.patchValue(current);
+      } else {
+        this.form.reset();
+      }
+    });
+  }
+
+  protected async onSubmit(): Promise<void> {
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      return;
+    }
+
+    const value = this.form.getRawValue();
+    const current = this.item();
+    const result = current
+      ? await this.stateService.update(current.id, { ...value, version: current.version } as Update{{ module_name }}Dto)
+      : await this.stateService.create(value as Create{{ module_name }}Dto);
+
+    if (result) {
+      this.saved.emit(result);
+    }
+  }
+
+  protected onCancel(): void {
+    this.cancelled.emit();
+  }
+}

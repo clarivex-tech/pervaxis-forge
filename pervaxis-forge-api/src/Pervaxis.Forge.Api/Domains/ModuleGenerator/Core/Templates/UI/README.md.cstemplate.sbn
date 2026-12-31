@@ -1,0 +1,15 @@
+# {{ module_name_plural }} domain
+
+Generated {{ timestamp }} for the {{ vertical }} vertical.
+
+## Structure
+- `domain.json`, `domain.config.json`, `routes.ts`: domain registration. `apiPath` is `/api/{{ api_version }}/{{ module_name_plural_kebab }}`.
+- `{{ module_name_kebab }}/api`: HTTP service and its spec.
+- `{{ module_name_kebab }}/contracts`: DTO types that mirror the BFF contract.
+- `{{ module_name_kebab }}/state`: signal-based state, with HTTP errors 401, 403, 404, 412, 428 and 5xx mapped to messages.
+- `{{ module_name_kebab }}/components`: form{% if include_status %} and status badge{% endif %}.
+- `{{ module_name_kebab }}/pages`: list page.
+
+## Notes
+- Components use PrimeNG (`primeng/select`, `primeng/inputnumber`, `primeng/checkbox`). Adjust imports if your PrimeNG version differs.
+- The API service uses `HttpClient` and `domain.config.json`. Swap in your vertical's `DOMAIN_HTTP` provider if it uses one.

@@ -1,0 +1,4 @@
+.list-page { padding: 1rem; }
+.list-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
+.list-filters { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
+.list-error { color: #b91c1c; }

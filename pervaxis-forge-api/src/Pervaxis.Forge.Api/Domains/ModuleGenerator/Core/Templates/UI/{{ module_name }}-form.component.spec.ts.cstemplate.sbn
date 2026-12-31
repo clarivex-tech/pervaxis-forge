@@ -1,0 +1,30 @@
+// Copyright Clarivex Technologies - All Rights Reserved.
+// Licensed under the Proprietary License v1.0
+// See LICENSE file at root of repository for license information.
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { {{ module_name }}FormComponent } from './{{ module_name_kebab }}-form.component';
+
+describe('{{ module_name }}FormComponent', () => {
+  function create(): {{ module_name }}FormComponent {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const fixture = TestBed.createComponent({{ module_name }}FormComponent);
+    fixture.detectChanges();
+    return fixture.componentInstance;
+  }
+
+  it('creates the form', () => {
+    expect(create().form).toBeDefined();
+  });
+{%- for f in form_fields %}
+{%- if f.is_required and f.is_bool == false %}
+
+  it('requires {{ f.name_camel }}', () => {
+    const component = create();
+    component.form.controls.{{ f.name_camel }}.setValue(null);
+    expect(component.form.controls.{{ f.name_camel }}.hasError('required')).toBe(true);
+  });
+{%- endif %}
+{%- endfor %}
+});

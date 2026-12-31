@@ -2,9 +2,9 @@
 // Licensed under the Proprietary License v1.0
 // See LICENSE file at root of repository for license information.
 using System.IO.Compression;
-using System.Text;
 using Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Contracts;
 using Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Services;
+using Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates;
 
 namespace Pervaxis.Forge.Api.Domains.ModuleGenerator;
 
@@ -29,40 +29,25 @@ internal static class ModuleGeneratorEndpoints
 
     private static async Task<IResult> GenerateModule(
         GenerateModuleRequest request,
+        TemplateModelBuilder modelBuilder,
         IBffModuleGeneratorService bffService,
         IUiModuleGeneratorService uiService,
-        IModuleGeneratorContractService contractService,
         CancellationToken cancellationToken)
     {
         try
         {
-            var bffZip = await bffService.GenerateBffModuleAsync(request, cancellationToken);
+            var model = modelBuilder.Build(request);
+            var contract = bffService.BuildContract(model);
+            var bffZip = await bffService.GenerateBffModuleAsync(model, contract, cancellationToken);
+            var uiZip = await uiService.GenerateUiModuleAsync(model, contract, cancellationToken);
 
-            var contract = contractService.GetContract(request.ModuleName);
-            if (contract is null)
-            {
-                return Results.Problem("Contract generation failed: contract not cached.", statusCode: StatusCodes.Status500InternalServerError);
-            }
-
-            var uiZip = await uiService.GenerateUiModuleAsync(
-                request.ModuleName, request.Vertical, request.Fields, contract, cancellationToken);
-
-            return Results.File(MergeZips(bffZip, uiZip), "application/octet-stream", $"module-{ToKebabCase(request.ModuleName)}.zip");
+            return Results.File(MergeZips(bffZip, uiZip), "application/octet-stream", $"module-{model.ModuleNameKebab}.zip");
         }
         catch (ArgumentException ex)
         {
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["request"] = [ex.Message] });
         }
-        catch (InvalidOperationException ex)
-        {
-            return Results.Problem(ex.Message, statusCode: StatusCodes.Status500InternalServerError);
-        }
-        finally
-        {
-            contractService.RemoveContract(request.ModuleName);
-        }
     }
-
     private static byte[] MergeZips(byte[] bffZip, byte[] uiZip)
     {
         using var output = new MemoryStream();
@@ -85,21 +70,5 @@ internal static class ModuleGeneratorEndpoints
             using var to = copy.Open();
             from.CopyTo(to);
         }
-    }
-
-    private static string ToKebabCase(string pascalCase)
-    {
-        var sb = new StringBuilder();
-        for (var i = 0; i < pascalCase.Length; i++)
-        {
-            if (char.IsUpper(pascalCase[i]) && i > 0)
-            {
-                sb.Append('-');
-            }
-
-            sb.Append(char.ToLowerInvariant(pascalCase[i]));
-        }
-
-        return sb.ToString();
     }
 }

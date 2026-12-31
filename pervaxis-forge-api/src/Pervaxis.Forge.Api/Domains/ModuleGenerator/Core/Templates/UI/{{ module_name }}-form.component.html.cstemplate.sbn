@@ -1,0 +1,35 @@
+<form class="entity-form" [formGroup]="form" (ngSubmit)="onSubmit()">
+  <h2>{{ item() ? 'Edit' : 'New' }} {{ module_name }}</h2>
+{%- for f in form_fields %}
+
+  <div class="form-field">
+    <label for="{{ f.name_camel }}">{{ f.label }}{% if f.is_required %} *{% endif %}</label>
+{%- if f.is_bool %}
+    <p-checkbox inputId="{{ f.name_camel }}" formControlName="{{ f.name_camel }}" [binary]="true" />
+{%- elsif f.is_enum %}
+    <p-select inputId="{{ f.name_camel }}" formControlName="{{ f.name_camel }}" [options]="{{ f.name_camel }}Options" [showClear]="{% if f.is_required %}false{% else %}true{% endif %}" />
+{%- elsif f.is_numeric %}
+    <p-inputnumber inputId="{{ f.name_camel }}" formControlName="{{ f.name_camel }}"{% if f.cs_type == "decimal" %} mode="decimal" [minFractionDigits]="2" [maxFractionDigits]="2"{% endif %} />
+{%- elsif f.is_date %}
+    <input pInputText id="{{ f.name_camel }}" formControlName="{{ f.name_camel }}" type="{% if f.is_date_only %}date{% else %}datetime-local{% endif %}" />
+{%- else %}
+    <input pInputText id="{{ f.name_camel }}" formControlName="{{ f.name_camel }}" type="text"{% if f.is_string %} maxlength="{{ f.max_length }}"{% endif %} />
+{%- endif %}
+    @if (form.controls.{{ f.name_camel }}.invalid && form.controls.{{ f.name_camel }}.touched) {
+      <small class="field-error">{{ f.label }} is {% if f.is_required %}required or {% endif %}not valid.</small>
+    }
+  </div>
+{%- endfor %}
+{%- if include_status %}
+
+  <div class="form-field">
+    <label for="status">Status</label>
+    <p-select inputId="status" formControlName="status" [options]="statusOptions" />
+  </div>
+{%- endif %}
+
+  <div class="form-actions">
+    <button pButton type="submit" label="Save" [disabled]="form.invalid"></button>
+    <button pButton type="button" label="Cancel" class="p-button-text" (click)="onCancel()"></button>
+  </div>
+</form>

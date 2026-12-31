@@ -2,7 +2,6 @@
 // Licensed under the Proprietary License v1.0
 // See LICENSE file at root of repository for license information.
 
-using System.Collections.Generic;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
@@ -12,459 +11,275 @@ using Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates;
 
 namespace Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Services;
 
-/// <summary>
-/// Implementation of IBffModuleGeneratorService.
-/// Generates BFF module code using Scriban templates + package as ZIP.
-/// </summary>
+/// <summary>Renders the BFF (C#) half of a module from the Liquid templates and packages it as a ZIP.</summary>
 public sealed class BffModuleGeneratorService : IBffModuleGeneratorService
 {
-    private readonly IModuleGeneratorContractService _contractService;
-
-    public BffModuleGeneratorService(IModuleGeneratorContractService contractService)
+    private static readonly JsonSerializerOptions ContractJson = new()
     {
-        _contractService = contractService ?? throw new ArgumentNullException(nameof(contractService));
-    }
+        WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    };
 
-    public async Task<byte[]> GenerateBffModuleAsync(
-        GenerateModuleRequest request,
-        CancellationToken cancellationToken = default)
+    private static readonly string[] StatusValues = ["active", "inactive", "pending"];
+
+    public ApiContract BuildContract(TemplateModel model)
     {
-        ArgumentNullException.ThrowIfNull(request);
-        ValidateRequest(request);
+        ArgumentNullException.ThrowIfNull(model);
 
-        // Step 1: Generate API contract from request
-        var contractJson = await GenerateApiContractAsync(request);
-        var contract = JsonSerializer.Deserialize<ApiContract>(
-            contractJson,
-            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase })
-            ?? throw new InvalidOperationException("Failed to deserialize generated contract.");
+        var route = $"/api/{model.ApiVersion}/{model.ModuleNamePluralKebab}";
+        var entity = $"{model.ModuleName}Dto";
+        var createDto = $"Create{model.ModuleName}Dto";
+        var updateDto = $"Update{model.ModuleName}Dto";
 
-        // Step 2: Store contract for UI generator
-        _contractService.StoreContract(request.ModuleName, contract);
+        var readShape = ReadShape(model);
+        var createShape = WriteShape(model, includeVersion: false);
+        var updateShape = WriteShape(model, includeVersion: true);
 
-        // Step 3: Generate C# files using Scriban templates
-        var csharpFiles = await GenerateCSharpFilesAsync(request, cancellationToken);
-
-        // Step 4: Create ZIP with BFF files + api-contract.json + manifest
-        using var memoryStream = new MemoryStream();
-        using (var zipArchive = new ZipArchive(memoryStream, ZipArchiveMode.Create, leaveOpen: true))
-        {
-            // Add all C# files to bff/ folder
-            foreach (var (fileName, content) in csharpFiles)
-            {
-                var entryPath = $"bff/domains/{ToPluralLowerKebabCase(request.ModuleName)}/{fileName}";
-                var entry = zipArchive.CreateEntry(entryPath);
-                using var stream = entry.Open();
-                await stream.WriteAsync(Encoding.UTF8.GetBytes(content), cancellationToken);
-            }
-
-            // Add api-contract.json
-            {
-                var entry = zipArchive.CreateEntry($"bff/domains/{ToPluralLowerKebabCase(request.ModuleName)}/api-contract.json");
-                using var stream = entry.Open();
-                await stream.WriteAsync(Encoding.UTF8.GetBytes(contractJson), cancellationToken);
-            }
-
-            // Add manifest
-            {
-                var manifest = new
-                {
-                    module = request.ModuleName,
-                    vertical = request.Vertical,
-                    generatedAt = DateTime.UtcNow.ToString("O"),
-                    generatorVersion = "1.0",
-                    filesGenerated = csharpFiles.Count + 1 // +1 for contract
-                };
-                var manifestJson = JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true });
-                var entry = zipArchive.CreateEntry("MANIFEST.json");
-                using var stream = entry.Open();
-                await stream.WriteAsync(Encoding.UTF8.GetBytes(manifestJson), cancellationToken);
-            }
-
-            // Add README.md
-            {
-                var readme = GenerateReadme(request);
-                var entry = zipArchive.CreateEntry("README.md");
-                using var stream = entry.Open();
-                await stream.WriteAsync(Encoding.UTF8.GetBytes(readme), cancellationToken);
-            }
-        }
-
-        return memoryStream.ToArray();
-    }
-
-    public async Task<string> GenerateApiContractAsync(GenerateModuleRequest request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-
-        var modulePlural = ToPluralEnglish(request.ModuleName);
-        var statusEnum = request.IncludeStatus
-            ? new[] { "active", "inactive", "pending" }
-            : Array.Empty<string>();
-
-        // Build endpoints
         var endpoints = new List<ApiEndpoint>
         {
-            // GET /api/v1/{modulePlural} - List with pagination
             new()
             {
-                Path = $"/api/{request.ApiVersion}/{modulePlural.ToLower()}",
+                Path = route,
                 Method = "GET",
-                QueryParameters = new[] { "page", "pageSize", "search", "status" },
+                QueryParameters = model.IncludeStatus ? ["page", "pageSize", "search", "status"] : ["page", "pageSize", "search"],
                 Response = new()
                 {
-                    Type = $"{request.ModuleName}PageResponse",
+                    Type = $"{model.ModuleName}PageResponse",
                     Shape = new()
                     {
-                        { "items", $"{request.ModuleName}[]" },
-                        { "page", "number" },
-                        { "pageSize", "number" },
-                        { "totalCount", "number" },
-                        { "totalPages", "number" }
-                    }
+                        ["items"] = $"{entity}[]",
+                        ["page"] = "number",
+                        ["pageSize"] = "number",
+                        ["totalCount"] = "number",
+                        ["totalPages"] = "number",
+                    },
                 },
-                ErrorCodes = new[] { 400, 500 }
+                ErrorCodes = [400, 500],
             },
-            // GET /api/v1/{modulePlural}/{id} - Get single
-            new()
-            {
-                Path = $"/api/{request.ApiVersion}/{modulePlural.ToLower()}/{{id}}",
-                Method = "GET",
-                Response = new()
-                {
-                    Type = $"{request.ModuleName}Dto",
-                    Shape = new() { { "id", "UUID" }, { "name", "string" } }
-                },
-                ErrorCodes = new[] { 404, 500 }
-            },
-            // POST /api/v1/{modulePlural} - Create
-            new()
-            {
-                Path = $"/api/{request.ApiVersion}/{modulePlural.ToLower()}",
-                Method = "POST",
-                Response = new()
-                {
-                    Type = $"{request.ModuleName}Dto",
-                    Shape = new() { { "id", "UUID" } }
-                },
-                ErrorCodes = new[] { 400, 409, 500 }
-            },
-            // PUT /api/v1/{modulePlural}/{id} - Update
-            new()
-            {
-                Path = $"/api/{request.ApiVersion}/{modulePlural.ToLower()}/{{id}}",
-                Method = "PUT",
-                Response = new()
-                {
-                    Type = $"{request.ModuleName}Dto",
-                    Shape = new() { { "id", "UUID" } }
-                },
-                ErrorCodes = new[] { 400, 404, 409, 412, 500 }
-            },
-            // DELETE /api/v1/{modulePlural}/{id} - Delete
-            new()
-            {
-                Path = $"/api/{request.ApiVersion}/{modulePlural.ToLower()}/{{id}}",
-                Method = "DELETE",
-                ErrorCodes = new[] { 404, 500 }
-            }
+            new() { Path = route + "/{id}", Method = "GET", Response = new() { Type = entity, Shape = readShape }, ErrorCodes = [404, 500] },
+            new() { Path = route, Method = "POST", Request = new() { Type = createDto, Shape = createShape }, Response = new() { Type = entity, Shape = readShape }, ErrorCodes = [400, 500] },
+            new() { Path = route + "/{id}", Method = "PUT", Request = new() { Type = updateDto, Shape = updateShape }, Response = new() { Type = entity, Shape = readShape }, ErrorCodes = [400, 404, 409, 500] },
+            new() { Path = route + "/{id}", Method = "DELETE", ErrorCodes = [404, 500] },
         };
 
-        // Build DTOs from fields
-        var dtos = new Dictionary<string, DtoDefinition>();
-        var properties = new Dictionary<string, DtoProperty>();
-
-        properties["id"] = new() { Type = "UUID", Required = false }; // Auto-generated
-        properties["createdAt"] = new() { Type = "DateTime", Required = false };
-        properties["updatedAt"] = new() { Type = "DateTime", Required = false };
-
-        foreach (var field in request.Fields)
+        return new ApiContract
         {
-            var propType = MapFieldTypeToCSharp(field.Type);
-            properties[field.Name] = new()
-            {
-                Type = propType,
-                Required = field.IsRequired,
-                MaxLength = field.MaxLength,
-                Min = field.MinValue,
-                Max = field.MaxValue,
-                EnumValues = field.EnumValues?.Split(',').Select(x => x.Trim()).ToArray()
-            };
-        }
-
-        if (request.IncludeStatus)
-        {
-            properties["status"] = new()
-            {
-                Type = "string",
-                Required = true,
-                EnumValues = statusEnum
-            };
-        }
-
-        dtos[$"{request.ModuleName}Dto"] = new() { Properties = properties };
-
-        var contract = new ApiContract
-        {
-            Module = request.ModuleName,
+            Module = model.ModuleName,
             Version = "1.0",
             Endpoints = endpoints,
-            Dtos = dtos,
+            Dtos = new()
+            {
+                [entity] = new() { Properties = Properties(model, read: true) },
+                [createDto] = new() { Properties = Properties(model, read: false, includeVersion: false) },
+                [updateDto] = new() { Properties = Properties(model, read: false, includeVersion: true) },
+            },
             Pagination = new()
             {
                 PageParam = "page",
                 PageSizeParam = "pageSize",
-                DefaultPageSize = request.PageSize,
+                DefaultPageSize = model.PageSize,
                 MaxPageSize = 100,
                 ResponseShape = new()
                 {
-                    { "items", "T[]" },
-                    { "page", "number" },
-                    { "pageSize", "number" },
-                    { "totalCount", "number" },
-                    { "totalPages", "number" }
-                }
+                    ["items"] = "T[]",
+                    ["page"] = "number",
+                    ["pageSize"] = "number",
+                    ["totalCount"] = "number",
+                    ["totalPages"] = "number",
+                },
             },
             Errors = new()
             {
-                { "400", "Bad Request" },
-                { "404", "Not Found" },
-                { "409", "Conflict (duplicate)" },
-                { "412", "Precondition Failed (version mismatch)" },
-                { "500", "Internal Server Error" }
-            }
+                ["400"] = "Bad Request",
+                ["404"] = "Not Found",
+                ["409"] = "Conflict (version mismatch)",
+                ["500"] = "Internal Server Error",
+            },
         };
-
-        var options = new JsonSerializerOptions { WriteIndented = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-        return await Task.FromResult(JsonSerializer.Serialize(contract, options));
     }
 
-    private async Task<Dictionary<string, string>> GenerateCSharpFilesAsync(
-        GenerateModuleRequest request,
-        CancellationToken cancellationToken = default)
+    public async Task<byte[]> GenerateBffModuleAsync(TemplateModel model, ApiContract contract, CancellationToken cancellationToken = default)
     {
-        var files = new Dictionary<string, string>();
-        var templateEngine = new ScribanTemplateEngine();
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(contract);
 
-        // Build template model
-        var model = new TemplateModel
+        var root = $"bff/domains/{model.ModuleNamePluralKebab}";
+        var engine = new ScribanTemplateEngine();
+        var files = new List<(string Path, string Content)>();
+
+        foreach (var template in Templates(model))
         {
-            ModuleName = request.ModuleName,
-            ModuleNamePlural = ToPluralEnglish(request.ModuleName),
-            Namespace = $"Perpaxis.Forge.Api.Domains.{request.ModuleName}",
-            ApiVersion = request.ApiVersion,
-            PageSize = request.PageSize,
-            Timestamp = DateTime.UtcNow.ToString("O"),
-            Fields = (request.Fields ?? Array.Empty<ModuleField>()).ToList(),
-            IncludeStatus = request.IncludeStatus
-        };
-
-        // Template definitions: resourceName -> (outputPath, model override)
-        var templates = new[]
-        {
-            // Services (2 files)
-            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Services.I{{ module_name }}_service.cstemplate.sbn", 
-             $"Services/I{request.ModuleName}Service.cs"),
-            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Services.{{ module_name }}_service.cstemplate.sbn", 
-             $"Services/{request.ModuleName}Service.cs"),
-
-            // Data (3 files)
-            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Data.I{{ module_name }}_repository.cstemplate.sbn", 
-             $"Data/I{request.ModuleName}Repository.cs"),
-            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Data.{{ module_name }}_repository.cstemplate.sbn", 
-             $"Data/{request.ModuleName}Repository.cs"),
-            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Data.{{ module_name }}_configuration.cstemplate.sbn", 
-             $"Data/{request.ModuleName}Configuration.cs"),
-
-            // Models (2 files)
-            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Models.{{ module_name }}.cstemplate.sbn", 
-             $"Models/{request.ModuleName}.cs"),
-            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Models.{{ module_name }}_status.cstemplate.sbn", 
-             $"Models/{request.ModuleName}Status.cs"),
-
-            // Contracts (5 files)
-            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Contracts.{{ module_name }}_dto.cstemplate.sbn", 
-             $"Contracts/{request.ModuleName}Dto.cs"),
-            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Contracts.create_{{ module_name }}_dto.cstemplate.sbn", 
-             $"Contracts/Create{request.ModuleName}Dto.cs"),
-            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Contracts.update_{{ module_name }}_dto.cstemplate.sbn", 
-             $"Contracts/Update{request.ModuleName}Dto.cs"),
-            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Contracts.{{ module_name }}_page_response.cstemplate.sbn", 
-             $"Contracts/{request.ModuleName}PageResponse.cs"),
-            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Contracts.api_contract_model.cstemplate.sbn", 
-             $"Contracts/ApiContractModel.cs"),
-
-            // Validators (3 files)
-            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Validators.create_{{ module_name }}_validator.cstemplate.sbn", 
-             $"Validators/Create{request.ModuleName}Validator.cs"),
-            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Validators.update_{{ module_name }}_validator.cstemplate.sbn", 
-             $"Validators/Update{request.ModuleName}Validator.cs"),
-            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Validators.list_{{ module_name }}_validator.cstemplate.sbn", 
-             $"Validators/List{request.ModuleName}Validator.cs"),
-
-            // Mappings (1 file)
-            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Mappings.{{ module_name }}_mappings.cstemplate.sbn", 
-             $"Mappings/{request.ModuleName}MappingProfile.cs"),
-
-            // Tools (1 file)
-            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Tools.{{ module_name }}_tools.cstemplate.sbn", 
-             $"Tools/{request.ModuleName}Tools.cs"),
-
-            // Constants (1 file)
-            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Constants.{{ module_name }}_constants.cstemplate.sbn", 
-             $"Constants/{request.ModuleName}Constants.cs")
-        };
-
-        // Render each template
-        foreach (var (resourceName, outputPath) in templates)
-        {
-            try
-            {
-                var renderedContent = templateEngine.RenderFromResource(resourceName, model);
-                files[outputPath] = renderedContent;
-            }
-            catch (FileNotFoundException)
-            {
-                // Template not found, log and skip
-                // In production, this would be logged to a telemetry service
-                continue;
-            }
+            cancellationToken.ThrowIfCancellationRequested();
+            files.Add((template.OutputPath, engine.RenderTemplate(template.Folder, template.File, model)));
         }
 
-        await Task.CompletedTask;
-        return files;
-    }
+        files.Add(("api-contract.json", JsonSerializer.Serialize(contract, ContractJson)));
 
-    private static void ValidateRequest(GenerateModuleRequest request)
-    {
-        if (string.IsNullOrWhiteSpace(request.ModuleName))
-            throw new ArgumentException("ModuleName is required.", nameof(request.ModuleName));
-
-        if (string.IsNullOrWhiteSpace(request.Vertical))
-            throw new ArgumentException("Vertical is required.", nameof(request.Vertical));
-
-        if (request.Fields == null || !request.Fields.Any())
-            throw new ArgumentException("At least one field is required.", nameof(request.Fields));
-
-        if (request.PageSize < 1 || request.PageSize > 100)
-            throw new ArgumentException("PageSize must be between 1 and 100.", nameof(request.PageSize));
-    }
-
-    private static string GenerateReadme(GenerateModuleRequest request)
-    {
-        return $@"# {request.ModuleName} Module
-
-Generated: {DateTime.UtcNow:O}
-
-## Merge Instructions
-
-1. Extract this ZIP file
-2. Copy `bff/domains/{ToPluralLowerKebabCase(request.ModuleName)}/` to your BFF project's `Domains/` folder
-3. Copy `ui/domains/{ToPluralLowerKebabCase(request.ModuleName)}/` to your UI project's `src/app/domains/` folder
-4. Build and test both projects
-
-## Module Structure
-
-- **BFF (C#)**: 21 files for REST API with CRUD endpoints, validators, services
-- **UI (Angular)**: 20 files for domain module with forms, list page, state management
-
-## Configuration
-
-Update the following after extraction:
-
-- BFF: Register module in `Program.cs` if not already included
-- UI: Add routes to main router if needed
-
-## Testing
-
-- BFF: Run `dotnet test` to verify validators and services
-- UI: Run `npm test` to verify components and state
-";
-    }
-
-    private static string ToPluralEnglish(string singular)
-    {
-        // Simple pluralization (can be enhanced)
-        return singular.EndsWith("y") ? singular[..^1] + "ies" : singular + "s";
-    }
-
-    private static string ToPluralLowerKebabCase(string moduleName)
-    {
-        var plural = ToPluralEnglish(moduleName);
-        return ToKebabCase(plural);
-    }
-
-    private static string ToKebabCase(string pascalCase)
-    {
-        var sb = new StringBuilder();
-        for (int i = 0; i < pascalCase.Length; i++)
+        using var memory = new MemoryStream();
+        using (var zip = new ZipArchive(memory, ZipArchiveMode.Create, leaveOpen: true))
         {
-            if (char.IsUpper(pascalCase[i]) && i > 0)
-                sb.Append('-');
-            sb.Append(char.ToLowerInvariant(pascalCase[i]));
+            foreach (var (path, content) in files)
+            {
+                await WriteEntryAsync(zip, $"{root}/{path}", content, cancellationToken);
+            }
+
+            var manifest = new
+            {
+                module = model.ModuleName,
+                vertical = model.Vertical,
+                generatedAt = model.Timestamp,
+                generatorVersion = "2.0",
+                filesGenerated = files.Count,
+            };
+            await WriteEntryAsync(zip, "MANIFEST.json", JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }), cancellationToken);
+            await WriteEntryAsync(zip, "README.md", Readme(model), cancellationToken);
         }
-        return sb.ToString();
+
+        return memory.ToArray();
     }
 
-    private static string MapFieldTypeToCSharp(string fieldType)
+    private static IEnumerable<(string Folder, string File, string OutputPath)> Templates(TemplateModel m)
     {
-        return fieldType.ToLowerInvariant() switch
+        var name = m.ModuleName;
+        var table = m.TableName;
+        const string suffix = ".cstemplate.sbn";
+
+        yield return ("Module", "{{ module_name }}_module" + suffix, $"{name}Module.cs");
+        yield return ("Controllers", "{{ module_name }}_controller" + suffix, $"Controllers/{name}Controller.cs");
+        yield return ("Services", "I{{ module_name }}_service" + suffix, $"Services/I{name}Service.cs");
+        yield return ("Services", "{{ module_name }}_service" + suffix, $"Services/{name}Service.cs");
+        yield return ("Data", "I{{ module_name }}_repository" + suffix, $"Data/I{name}Repository.cs");
+        yield return ("Data", "{{ module_name }}_repository" + suffix, $"Data/{name}Repository.cs");
+        yield return ("Data", "{{ module_name }}_configuration" + suffix, $"Data/{name}Configuration.cs");
+        yield return ("Models", "{{ module_name }}" + suffix, $"Models/{name}.cs");
+        if (m.IncludeStatus)
         {
-            "string" => "string",
-            "int" or "integer" => "int",
-            "decimal" => "decimal",
-            "bool" or "boolean" => "bool",
-            "date" => "DateTime",
-            "datetime" => "DateTime",
-            "enum" => "string", // Enum values handled separately
-            _ => "string"
-        };
+            yield return ("Models", "{{ module_name }}_status" + suffix, $"Models/{name}Status.cs");
+        }
+
+        yield return ("Contracts", "{{ module_name }}_dto" + suffix, $"Contracts/{name}Dto.cs");
+        yield return ("Contracts", "create_{{ module_name }}_dto" + suffix, $"Contracts/Create{name}Dto.cs");
+        yield return ("Contracts", "update_{{ module_name }}_dto" + suffix, $"Contracts/Update{name}Dto.cs");
+        yield return ("Contracts", "{{ module_name }}_page_response" + suffix, $"Contracts/{name}PageResponse.cs");
+        yield return ("Validators", "create_{{ module_name }}_validator" + suffix, $"Validators/Create{name}Validator.cs");
+        yield return ("Validators", "update_{{ module_name }}_validator" + suffix, $"Validators/Update{name}Validator.cs");
+        yield return ("Validators", "list_{{ module_name }}_validator" + suffix, $"Validators/List{name}Validator.cs");
+        yield return ("Mappings", "{{ module_name }}_mappings" + suffix, $"Mappings/{name}Mappings.cs");
+        yield return ("Tools", "{{ module_name }}_tools" + suffix, $"Tools/{name}Tools.cs");
+        yield return ("Constants", "{{ module_name }}_constants" + suffix, $"Constants/{name}Constants.cs");
+        yield return ("SQL", "001_create_module.sql" + suffix, $"Sql/001_create_{table}.sql");
+        yield return ("SQL", "001_rollback_module.sql" + suffix, $"Sql/001_rollback_{table}.sql");
     }
+
+    private static Dictionary<string, string> ReadShape(TemplateModel m)
+    {
+        var shape = new Dictionary<string, string> { ["id"] = "UUID" };
+        foreach (var f in m.Fields)
+        {
+            shape[f.NameCamel] = ShapeType(f);
+        }
+
+        if (m.IncludeStatus)
+        {
+            shape["status"] = "string";
+        }
+
+        shape["createdAt"] = "string(date-time)";
+        shape["updatedAt"] = "string(date-time)";
+        shape["version"] = "number";
+        return shape;
+    }
+
+    private static Dictionary<string, string> WriteShape(TemplateModel m, bool includeVersion)
+    {
+        var shape = new Dictionary<string, string>();
+        foreach (var f in m.Fields.Where(f => !f.IsReadOnly))
+        {
+            shape[f.NameCamel] = ShapeType(f);
+        }
+
+        if (m.IncludeStatus)
+        {
+            shape["status"] = "string";
+        }
+
+        if (includeVersion)
+        {
+            shape["version"] = "number";
+        }
+
+        return shape;
+    }
+
+    private static string ShapeType(TemplateField f) => f.IsDate ? "string(date-time)" : f.TsType;
+
+    private static Dictionary<string, DtoProperty> Properties(TemplateModel m, bool read, bool includeVersion = true)
+    {
+        var props = new Dictionary<string, DtoProperty>();
+        if (read)
+        {
+            props["id"] = new() { Type = "UUID" };
+        }
+
+        foreach (var f in m.Fields.Where(f => read || !f.IsReadOnly))
+        {
+            props[f.NameCamel] = new()
+            {
+                Type = ShapeType(f),
+                Required = f.IsRequired,
+                MaxLength = f.IsString ? f.MaxLength : null,
+                Min = f.MinValue,
+                Max = f.MaxValue,
+                EnumValues = f.EnumValues.Count > 0 ? f.EnumValues : null,
+            };
+        }
+
+        if (m.IncludeStatus)
+        {
+            props["status"] = new() { Type = "string", Required = read, EnumValues = StatusValues };
+        }
+
+        if (read)
+        {
+            props["createdAt"] = new() { Type = "string(date-time)" };
+            props["updatedAt"] = new() { Type = "string(date-time)" };
+        }
+
+        if (read || includeVersion)
+        {
+            props["version"] = new() { Type = "number", Required = !read };
+        }
+
+        return props;
+    }
+
+    private static async Task WriteEntryAsync(ZipArchive zip, string path, string content, CancellationToken cancellationToken)
+    {
+        var entry = zip.CreateEntry(path);
+        await using var stream = entry.Open();
+        await stream.WriteAsync(Encoding.UTF8.GetBytes(content), cancellationToken);
+    }
+
+    private static string Readme(TemplateModel m) =>
+        $"""
+        # {m.ModuleName} module
+
+        Generated: {m.Timestamp}
+        Vertical: {m.Vertical}
+
+        ## Merge
+        1. Copy `bff/domains/{m.ModuleNamePluralKebab}/` into your BFF project's `Domains/` folder.
+        2. Copy `ui/domains/{m.ModuleNamePluralKebab}/` into your UI project's `src/app/domains/` folder.
+        3. Run `bff/domains/{m.ModuleNamePluralKebab}/Sql/001_create_{m.TableName}.sql` against your database, or add an EF migration.
+        4. In `Program.cs` call `builder.Services.Add{m.ModuleNamePlural}Module();` and map controllers.
+        5. Register `Microsoft.EntityFrameworkCore.DbContext` to resolve your own context, and apply the
+           `{m.ModuleName}Configuration` in `OnModelCreating`.
+
+        ## Packages the BFF code needs
+        Microsoft.EntityFrameworkCore.Relational (or a provider such as Npgsql.EntityFrameworkCore.PostgreSQL) and FluentValidation, plus the ASP.NET Core shared framework.
+
+        ## Namespace
+        `{m.Namespace}` is derived from the vertical name. Change it if your project uses another root namespace.
+        """;
 }
-
-/// <summary>
-/// Model passed to Scriban templates for rendering C# files.
-/// </summary>
-public sealed class TemplateModel
-{
-    /// <summary>
-    /// Module name (singular, PascalCase). E.g., "Product"
-    /// </summary>
-    public required string ModuleName { get; set; }
-
-    /// <summary>
-    /// Module name plural (PascalCase). E.g., "Products"
-    /// </summary>
-    public required string ModuleNamePlural { get; set; }
-
-    /// <summary>
-    /// C# namespace for generated code.
-    /// </summary>
-    public required string Namespace { get; set; }
-
-    /// <summary>
-    /// API version. E.g., "v1"
-    /// </summary>
-    public required string ApiVersion { get; set; }
-
-    /// <summary>
-    /// Default page size for pagination.
-    /// </summary>
-    public int PageSize { get; set; } = 20;
-
-    /// <summary>
-    /// ISO 8601 timestamp when module was generated.
-    /// </summary>
-    public required string Timestamp { get; set; }
-
-    /// <summary>
-    /// Module fields defined by user.
-    /// </summary>
-    public IReadOnlyList<ModuleField> Fields { get; set; } = Array.Empty<ModuleField>();
-
-    /// <summary>
-    /// Whether to include status enum in generated code.
-    /// </summary>
-    public bool IncludeStatus { get; set; }
-}
-

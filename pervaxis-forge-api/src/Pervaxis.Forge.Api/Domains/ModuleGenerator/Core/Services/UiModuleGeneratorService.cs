@@ -2,7 +2,6 @@
 // Licensed under the Proprietary License v1.0
 // See LICENSE file at root of repository for license information.
 
-using System.Collections.Generic;
 using System.IO.Compression;
 using System.Text;
 using Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Contracts;
@@ -10,45 +9,31 @@ using Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates;
 
 namespace Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Services;
 
-/// <summary>
-/// Implementation of IUiModuleGeneratorService.
-/// Generates UI module code using Scriban templates + package as ZIP.
-/// Requires API contract from BFF generation for alignment.
-/// </summary>
+/// <summary>Renders the Angular (PrimeNG) half of a module from the Liquid templates and packages it as a ZIP.</summary>
 public sealed class UiModuleGeneratorService : IUiModuleGeneratorService
 {
-    public async Task<byte[]> GenerateUiModuleAsync(
-        string moduleName,
-        string vertical,
-        IEnumerable<ModuleField> fields,
-        ApiContract contract,
-        CancellationToken cancellationToken = default)
+    public async Task<byte[]> GenerateUiModuleAsync(TemplateModel model, ApiContract contract, CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(moduleName, nameof(moduleName));
-        ArgumentException.ThrowIfNullOrWhiteSpace(vertical, nameof(vertical));
-        ArgumentNullException.ThrowIfNull(fields, nameof(fields));
-        ArgumentNullException.ThrowIfNull(contract, nameof(contract));
-
-        // Validate contract before generating UI
+        ArgumentNullException.ThrowIfNull(model);
         ValidateApiContract(contract);
 
-        // Generate Angular files using Scriban templates
-        var angularFiles = await GenerateAngularFilesAsync(moduleName, vertical, fields, contract, cancellationToken);
+        var root = $"ui/domains/{model.ModuleNamePluralKebab}";
+        var engine = new ScribanTemplateEngine();
 
-        // Create ZIP with UI files
-        using var memoryStream = new MemoryStream();
-        using (var zipArchive = new ZipArchive(memoryStream, ZipArchiveMode.Create, leaveOpen: true))
+        using var memory = new MemoryStream();
+        using (var zip = new ZipArchive(memory, ZipArchiveMode.Create, leaveOpen: true))
         {
-            foreach (var (fileName, content) in angularFiles)
+            foreach (var (file, outputPath) in Templates(model))
             {
-                var entryPath = $"ui/domains/{ToPluralLowerKebabCase(moduleName)}/{fileName}";
-                var entry = zipArchive.CreateEntry(entryPath);
-                using var stream = entry.Open();
+                cancellationToken.ThrowIfCancellationRequested();
+                var content = engine.RenderTemplate("UI", file + ".cstemplate.sbn", model);
+                var entry = zip.CreateEntry($"{root}/{outputPath}");
+                await using var stream = entry.Open();
                 await stream.WriteAsync(Encoding.UTF8.GetBytes(content), cancellationToken);
             }
         }
 
-        return memoryStream.ToArray();
+        return memory.ToArray();
     }
 
     public bool ValidateApiContract(ApiContract contract)
@@ -56,96 +41,67 @@ public sealed class UiModuleGeneratorService : IUiModuleGeneratorService
         ArgumentNullException.ThrowIfNull(contract);
 
         if (string.IsNullOrWhiteSpace(contract.Module))
-            throw new ArgumentException("Contract.Module is required.", nameof(contract.Module));
+        {
+            throw new ArgumentException("Contract.Module is required.", nameof(contract));
+        }
 
-        if (contract.Endpoints == null || !contract.Endpoints.Any())
-            throw new ArgumentException("Contract.Endpoints is required and must not be empty.", nameof(contract.Endpoints));
+        if (contract.Endpoints is null || !contract.Endpoints.Any())
+        {
+            throw new ArgumentException("Contract.Endpoints is required and must not be empty.", nameof(contract));
+        }
 
-        if (contract.Dtos == null || contract.Dtos.Count == 0)
-            throw new ArgumentException("Contract.Dtos is required and must not be empty.", nameof(contract.Dtos));
+        if (contract.Dtos is null || contract.Dtos.Count == 0)
+        {
+            throw new ArgumentException("Contract.Dtos is required and must not be empty.", nameof(contract));
+        }
 
-        if (contract.Pagination == null)
-            throw new ArgumentException("Contract.Pagination is required.", nameof(contract.Pagination));
+        if (contract.Pagination is null)
+        {
+            throw new ArgumentException("Contract.Pagination is required.", nameof(contract));
+        }
 
-        if (contract.Errors == null || contract.Errors.Count == 0)
-            throw new ArgumentException("Contract.Errors is required and must not be empty.", nameof(contract.Errors));
+        if (contract.Errors is null || contract.Errors.Count == 0)
+        {
+            throw new ArgumentException("Contract.Errors is required and must not be empty.", nameof(contract));
+        }
 
         return true;
     }
 
-    private async Task<Dictionary<string, string>> GenerateAngularFilesAsync(
-        string moduleName,
-        string vertical,
-        IEnumerable<ModuleField> fields,
-        ApiContract contract,
-        CancellationToken cancellationToken = default)
+    /// <summary>The 20-file domain blueprint (18 when the module has no status field).</summary>
+    private static IEnumerable<(string Template, string OutputPath)> Templates(TemplateModel m)
     {
-        var files = new Dictionary<string, string>();
-        var engine = new ScribanTemplateEngine();
-        var entity = ToKebabCase(moduleName);
+        var k = m.ModuleNameKebab;
+        var entity = $"{k}";
 
-        var model = new TemplateModel
-        {
-            ModuleName = moduleName,
-            ModuleNamePlural = ToPluralEnglish(moduleName),
-            Namespace = $"app.domains.{moduleName.ToLowerInvariant()}",
-            ApiVersion = ApiVersionFrom(contract),
-            PageSize = contract.Pagination.DefaultPageSize,
-            Timestamp = DateTime.UtcNow.ToString("O"),
-            Fields = fields.ToList(),
-            IncludeStatus = true,
-        };
+        yield return ("domain.json", "domain.json");
+        yield return ("domain.config.json", "domain.config.json");
+        yield return ("routes.ts", "routes.ts");
+        yield return ("README.md", "README.md");
 
-        const string prefix = "Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.UI.";
-        var templates = new (string Resource, string OutputPath)[]
-        {
-            ($"{prefix}domain.json.cstemplate.sbn", "domain.json"),
-            ($"{prefix}domain.config.json.cstemplate.sbn", "domain.config.json"),
-            ($"{prefix}routes.ts.cstemplate.sbn", "routes.ts"),
-            ($"{prefix}{{{{ module_name }}}}.api.ts.cstemplate.sbn", $"{entity}/api/{entity}.api.ts"),
-            ($"{prefix}{{{{ module_name }}}}.model.ts.cstemplate.sbn", $"{entity}/contracts/{entity}.model.ts"),
-            ($"{prefix}{{{{ module_name }}}}.state.ts.cstemplate.sbn", $"{entity}/state/{entity}.state.ts"),
-            ($"{prefix}{{{{ module_name }}}}-list.component.ts.cstemplate.sbn", $"{entity}/pages/{entity}-list/{entity}-list.component.ts"),
-            ($"{prefix}{{{{ module_name }}}}-status-badge.component.ts.cstemplate.sbn", $"{entity}/components/{entity}-status-badge/{entity}-status-badge.component.ts"),
-        };
+        yield return ("{{ module_name }}.api.ts", $"{entity}/api/{k}.api.ts");
+        yield return ("{{ module_name }}.api.spec.ts", $"{entity}/api/{k}.api.spec.ts");
 
-        foreach (var (resource, outputPath) in templates)
+        yield return ("{{ module_name }}-form.component.ts", $"{entity}/components/{k}-form/{k}-form.component.ts");
+        yield return ("{{ module_name }}-form.component.html", $"{entity}/components/{k}-form/{k}-form.component.html");
+        yield return ("{{ module_name }}-form.component.scss", $"{entity}/components/{k}-form/{k}-form.component.scss");
+        yield return ("{{ module_name }}-form.component.spec.ts", $"{entity}/components/{k}-form/{k}-form.component.spec.ts");
+
+        if (m.IncludeStatus)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            files[outputPath] = engine.RenderFromResource(resource, model);
+            yield return ("{{ module_name }}-status-badge.component.ts", $"{entity}/components/{k}-status-badge/{k}-status-badge.component.ts");
+            yield return ("{{ module_name }}-status-badge.component.spec.ts", $"{entity}/components/{k}-status-badge/{k}-status-badge.component.spec.ts");
         }
 
-        await Task.CompletedTask;
-        return files;
-    }
+        yield return ("{{ module_name }}.constants.ts", $"{entity}/constants/{k}.constants.ts");
+        yield return ("{{ module_name }}.model.ts", $"{entity}/contracts/{k}.model.ts");
 
-    private static string ApiVersionFrom(ApiContract contract)
-    {
-        // Endpoint paths look like /api/v1/invoices; fall back to v1 when the path has no version segment.
-        var match = System.Text.RegularExpressions.Regex.Match(contract.Endpoints.First().Path, "^/api/(v\\d+)/");
-        return match.Success ? match.Groups[1].Value : "v1";
-    }
+        yield return ("{{ module_name }}-list.component.ts", $"{entity}/pages/{k}-list/{k}-list.component.ts");
+        yield return ("{{ module_name }}-list.component.html", $"{entity}/pages/{k}-list/{k}-list.component.html");
+        yield return ("{{ module_name }}-list.component.scss", $"{entity}/pages/{k}-list/{k}-list.component.scss");
+        yield return ("{{ module_name }}-list.component.spec.ts", $"{entity}/pages/{k}-list/{k}-list.component.spec.ts");
 
-    private static string ToPluralEnglish(string singular)
-    {
-        return singular.EndsWith("y") ? singular[..^1] + "ies" : singular + "s";
-    }
-
-    private static string ToPluralLowerKebabCase(string moduleName)
-    {
-        var plural = ToPluralEnglish(moduleName);
-        return ToKebabCase(plural);
-    }
-
-    private static string ToKebabCase(string pascalCase)
-    {
-        var sb = new StringBuilder();
-        for (int i = 0; i < pascalCase.Length; i++)
-        {
-            if (char.IsUpper(pascalCase[i]) && i > 0)
-                sb.Append('-');
-            sb.Append(char.ToLowerInvariant(pascalCase[i]));
-        }
-        return sb.ToString();
+        yield return ("{{ module_name }}.state.ts", $"{entity}/state/{k}.state.ts");
+        yield return ("{{ module_name }}.state.spec.ts", $"{entity}/state/{k}.state.spec.ts");
     }
 }

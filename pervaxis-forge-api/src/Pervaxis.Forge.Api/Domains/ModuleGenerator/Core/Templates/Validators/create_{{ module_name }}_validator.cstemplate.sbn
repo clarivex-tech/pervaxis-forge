@@ -1,28 +1,45 @@
 // Copyright Clarivex Technologies - All Rights Reserved.
 // Licensed under the Proprietary License v1.0
 // See LICENSE file at root of repository for license information.
-
+using System.Linq;
 using FluentValidation;
-using Perpaxis.Forge.Api.Domains.{{ module_name }}.Contracts;
+using {{ namespace }}.Contracts;
 
-namespace Perpaxis.Forge.Api.Domains.{{ module_name }}.Validators;
+namespace {{ namespace }}.Validators;
 
-/// <summary>
-/// Validator for Create{{ module_name }}Dto.
-/// </summary>
 public sealed class Create{{ module_name }}Validator : AbstractValidator<Create{{ module_name }}Dto>
 {
-	public Create{{ module_name }}Validator()
-	{
-		RuleFor(x => x.Name)
-			.NotEmpty().WithMessage("Name is required.")
-			.MinimumLength(2).WithMessage("Name must be at least 2 characters.")
-			.MaximumLength(255).WithMessage("Name must not exceed 255 characters.")
-			.Matches(@"^[a-zA-Z0-9\s\-_]*$").WithMessage("Name can only contain letters, numbers, spaces, hyphens, and underscores.");
+    public Create{{ module_name }}Validator()
+    {
+{%- for f in fields %}
+{%- if f.is_read_only == false and f.has_rules %}
 
-		RuleFor(x => x.Status)
-			.NotEmpty().WithMessage("Status is required.")
-			.Must(x => x == "active" || x == "inactive" || x == "pending")
-			.WithMessage("Status must be 'active', 'inactive', or 'pending'.");
-	}
+        RuleFor(x => x.{{ f.name }})
+{%- if f.is_string and f.is_required %}
+            .NotEmpty().WithMessage("{{ f.label }} is required.")
+{%- endif %}
+{%- if f.is_string %}
+            .MaximumLength({{ f.max_length }}).WithMessage("{{ f.label }} must not exceed {{ f.max_length }} characters.")
+{%- endif %}
+{%- if f.is_numeric and f.min_literal %}
+            .GreaterThanOrEqualTo({{ f.min_literal }}).WithMessage("{{ f.label }} must be at least {{ f.min_text }}.")
+{%- endif %}
+{%- if f.is_numeric and f.max_literal %}
+            .LessThanOrEqualTo({{ f.max_literal }}).WithMessage("{{ f.label }} must be at most {{ f.max_text }}.")
+{%- endif %}
+{%- if f.is_enum %}
+            .Must(v => v is null || new[] { {% for v in f.enum_values %}"{{ v }}"{% unless forloop.last %}, {% endunless %}{% endfor %} }.Contains(v)).WithMessage("{{ f.label }} has an invalid value.")
+{%- endif %}
+            ;
+{%- endif %}
+{%- endfor %}
+{%- if include_status %}
+
+        RuleFor(x => x.Status)
+            .NotEmpty().WithMessage("Status is required.")
+            .Must(x => x == "active" || x == "inactive" || x == "pending")
+            .WithMessage("Status must be 'active', 'inactive', or 'pending'.");
+{%- endif %}
+
+    }
 }

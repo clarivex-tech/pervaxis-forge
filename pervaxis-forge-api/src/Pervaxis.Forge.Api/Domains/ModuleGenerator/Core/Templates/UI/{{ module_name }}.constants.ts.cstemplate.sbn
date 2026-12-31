@@ -1,0 +1,15 @@
+// Copyright Clarivex Technologies - All Rights Reserved.
+// Licensed under the Proprietary License v1.0
+// See LICENSE file at root of repository for license information.
+export const {{ module_name_camel }}Constants = {
+  defaultPageSize: {{ page_size }},
+  maxPageSize: 100,
+{%- if include_status %}
+  statuses: ['active', 'inactive', 'pending'] as const,
+{%- endif %}
+  fields: {
+{%- for f in fields %}
+    {{ f.name_camel }}: { label: '{{ f.label }}', required: {{ f.is_required }}{% if f.is_string %}, maxLength: {{ f.max_length }}{% endif %} },
+{%- endfor %}
+  },
+} as const;

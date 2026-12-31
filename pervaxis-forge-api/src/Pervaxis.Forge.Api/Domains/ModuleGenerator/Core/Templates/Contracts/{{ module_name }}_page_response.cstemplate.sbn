@@ -4,7 +4,7 @@
 
 using System.Collections.Generic;
 
-namespace Perpaxis.Forge.Api.Domains.{{ module_name }}.Contracts;
+namespace {{ namespace }}.Contracts;
 
 /// <summary>
 /// Paginated response for {{ module_name }} list operations.

@@ -1,0 +1,4 @@
+.entity-form { display: grid; gap: 1rem; max-width: 32rem; margin-bottom: 1.5rem; }
+.form-field { display: grid; gap: 0.25rem; }
+.field-error { color: #b91c1c; }
+.form-actions { display: flex; gap: 0.5rem; }
