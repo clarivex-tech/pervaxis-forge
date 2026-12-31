@@ -7,7 +7,7 @@ using System.Text;
 using Scriban;
 using Scriban.Runtime;
 
-namespace Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates;
+namespace Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates;
 
 /// <summary>
 /// Scriban template engine for rendering module generation templates.
@@ -23,6 +23,12 @@ public sealed class ScribanTemplateEngine
     private const string AngularSwitchPlaceholder = " __NG_SWITCH__ ";
     private const string AngularOptionalChainPlaceholder = " __NG_OPTCHAIN__ ";
     private const string AngularNonNullPlaceholder = " __NG_NONNULL__ ";
+    private const string AngularInterpOpenPlaceholder = "__NG_OPEN__";
+    private const string AngularInterpClosePlaceholder = "__NG_CLOSE__";
+    // Only these names are bound from the model; any other {{ ... }} is Angular interpolation and must pass through.
+    private static readonly System.Text.RegularExpressions.Regex AngularInterpolation = new(
+        @"\{\{(?!\s*(?:module_name|module_name_plural|api_version|page_size|timestamp|namespace)\b)(?<expr>.*?)\}\}",
+        System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.Singleline);
 
     /// <summary>
     /// Render a Scriban template with the given model.
@@ -40,9 +46,8 @@ public sealed class ScribanTemplateEngine
         var escaped = EscapeAngularAndGithubSyntax(templateText);
 
         // Step 2: Parse and render with Scriban
-        var template = Template.Parse(escaped);
-        var context = new TemplateContext();
-        var result = template.Render(context, model);
+        var template = Template.ParseLiquid(escaped);
+        var result = template.Render(model);
 
         // Step 3: Restore Angular and GitHub syntax
         var restored = RestoreAngularAndGithubSyntax(result);
@@ -84,7 +89,7 @@ public sealed class ScribanTemplateEngine
         var allResources = assembly.GetManifestResourceNames();
 
         return allResources
-            .Where(r => r.StartsWith("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates", StringComparison.OrdinalIgnoreCase))
+            .Where(r => r.StartsWith("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates", StringComparison.OrdinalIgnoreCase))
             .Where(r => string.IsNullOrEmpty(pattern) || r.Contains(pattern, StringComparison.OrdinalIgnoreCase));
     }
 
@@ -94,7 +99,7 @@ public sealed class ScribanTemplateEngine
     /// </summary>
     private static string EscapeAngularAndGithubSyntax(string text)
     {
-        return text
+        var protectedText = text
             .Replace("${{", GitHubExprPlaceholder)
             .Replace("{{ '", AngularExprPlaceholder)
             .Replace("@if ", AngularIfPlaceholder)
@@ -102,6 +107,7 @@ public sealed class ScribanTemplateEngine
             .Replace("@switch ", AngularSwitchPlaceholder)
             .Replace("?.", AngularOptionalChainPlaceholder)
             .Replace(")!", AngularNonNullPlaceholder);
+        return AngularInterpolation.Replace(protectedText, m => AngularInterpOpenPlaceholder + m.Groups["expr"].Value + AngularInterpClosePlaceholder);
     }
 
     /// <summary>
@@ -116,6 +122,8 @@ public sealed class ScribanTemplateEngine
             .Replace(AngularForPlaceholder, "@for ")
             .Replace(AngularSwitchPlaceholder, "@switch ")
             .Replace(AngularOptionalChainPlaceholder, "?.")
-            .Replace(AngularNonNullPlaceholder, ")!");
+            .Replace(AngularNonNullPlaceholder, ")!")
+            .Replace(AngularInterpOpenPlaceholder, "{{")
+            .Replace(AngularInterpClosePlaceholder, "}}");
     }
 }

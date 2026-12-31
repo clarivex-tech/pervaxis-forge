@@ -2,7 +2,7 @@
 // Licensed under the Proprietary License v1.0
 // See LICENSE file at root of repository for license information.
 
-namespace Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates;
+namespace Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates;
 
 /// <summary>
 /// Model passed to Scriban templates for code generation.

@@ -32,6 +32,7 @@ using Octokit;
 using Pervaxis.Forge.Api.Data;
 using Pervaxis.Forge.Api.Data.Repositories;
 using Pervaxis.Forge.Api.Data.Repositories.Organization;
+using Pervaxis.Forge.Api.Domains.ModuleGenerator;
 using Pervaxis.Forge.Api.Infrastructure.Repositories;
 using Pervaxis.Forge.Api.Endpoints;
 using Pervaxis.Forge.Api.Endpoints.IdentityEndpoints;
@@ -165,6 +166,7 @@ builder.Services.AddSingleton<IGitHubStudioTokenProvider, GitHubStudioTokenProvi
 builder.Services.AddScoped<IPrintRepositoryService, PrintRepositoryService>();
 builder.Services.AddScoped<IGitHubDeploymentSettingsService, GitHubDeploymentSettingsService>();
 builder.Services.AddScoped<IGenerationService, GenerationService>();
+builder.Services.AddModuleGenerator();
 
 builder.Services.AddDefaultAWSOptions(builder.Configuration.GetAWSOptions());
 builder.Services.AddAWSService<IAmazonSecurityTokenService>();
@@ -375,6 +377,7 @@ if (!isRunningInLambda && app.Environment.IsDevelopment())
 
 app.MapVerticalEndpoints();
 app.MapGenerationEndpoints();
+app.MapModuleGeneratorEndpoints();
 app.MapModuleEndpoints();
 app.MapGitHubEndpoints();
 app.MapAgentCredentialEndpoints();

@@ -7,10 +7,10 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Contracts;
-using Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates;
+using Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Contracts;
+using Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates;
 
-namespace Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Services;
+namespace Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Services;
 
 /// <summary>
 /// Implementation of IBffModuleGeneratorService.
@@ -235,7 +235,7 @@ public sealed class BffModuleGeneratorService : IBffModuleGeneratorService
             }
         };
 
-        var options = new JsonSerializerOptions { WriteIndented = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
+        var options = new JsonSerializerOptions { WriteIndented = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
         return await Task.FromResult(JsonSerializer.Serialize(contract, options));
     }
 
@@ -255,7 +255,7 @@ public sealed class BffModuleGeneratorService : IBffModuleGeneratorService
             ApiVersion = request.ApiVersion,
             PageSize = request.PageSize,
             Timestamp = DateTime.UtcNow.ToString("O"),
-            Fields = request.Fields ?? Array.Empty<ModuleField>(),
+            Fields = (request.Fields ?? Array.Empty<ModuleField>()).ToList(),
             IncludeStatus = request.IncludeStatus
         };
 
@@ -263,55 +263,55 @@ public sealed class BffModuleGeneratorService : IBffModuleGeneratorService
         var templates = new[]
         {
             // Services (2 files)
-            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Services.I{{ module_name }}_service.cstemplate.sbn", 
+            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Services.I{{ module_name }}_service.cstemplate.sbn", 
              $"Services/I{request.ModuleName}Service.cs"),
-            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Services.{{ module_name }}_service.cstemplate.sbn", 
+            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Services.{{ module_name }}_service.cstemplate.sbn", 
              $"Services/{request.ModuleName}Service.cs"),
 
             // Data (3 files)
-            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Data.I{{ module_name }}_repository.cstemplate.sbn", 
+            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Data.I{{ module_name }}_repository.cstemplate.sbn", 
              $"Data/I{request.ModuleName}Repository.cs"),
-            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Data.{{ module_name }}_repository.cstemplate.sbn", 
+            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Data.{{ module_name }}_repository.cstemplate.sbn", 
              $"Data/{request.ModuleName}Repository.cs"),
-            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Data.{{ module_name }}_configuration.cstemplate.sbn", 
+            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Data.{{ module_name }}_configuration.cstemplate.sbn", 
              $"Data/{request.ModuleName}Configuration.cs"),
 
             // Models (2 files)
-            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Models.{{ module_name }}.cstemplate.sbn", 
+            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Models.{{ module_name }}.cstemplate.sbn", 
              $"Models/{request.ModuleName}.cs"),
-            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Models.{{ module_name }}_status.cstemplate.sbn", 
+            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Models.{{ module_name }}_status.cstemplate.sbn", 
              $"Models/{request.ModuleName}Status.cs"),
 
             // Contracts (5 files)
-            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Contracts.{{ module_name }}_dto.cstemplate.sbn", 
+            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Contracts.{{ module_name }}_dto.cstemplate.sbn", 
              $"Contracts/{request.ModuleName}Dto.cs"),
-            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Contracts.create_{{ module_name }}_dto.cstemplate.sbn", 
+            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Contracts.create_{{ module_name }}_dto.cstemplate.sbn", 
              $"Contracts/Create{request.ModuleName}Dto.cs"),
-            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Contracts.update_{{ module_name }}_dto.cstemplate.sbn", 
+            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Contracts.update_{{ module_name }}_dto.cstemplate.sbn", 
              $"Contracts/Update{request.ModuleName}Dto.cs"),
-            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Contracts.{{ module_name }}_page_response.cstemplate.sbn", 
+            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Contracts.{{ module_name }}_page_response.cstemplate.sbn", 
              $"Contracts/{request.ModuleName}PageResponse.cs"),
-            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Contracts.api_contract_model.cstemplate.sbn", 
+            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Contracts.api_contract_model.cstemplate.sbn", 
              $"Contracts/ApiContractModel.cs"),
 
             // Validators (3 files)
-            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Validators.create_{{ module_name }}_validator.cstemplate.sbn", 
+            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Validators.create_{{ module_name }}_validator.cstemplate.sbn", 
              $"Validators/Create{request.ModuleName}Validator.cs"),
-            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Validators.update_{{ module_name }}_validator.cstemplate.sbn", 
+            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Validators.update_{{ module_name }}_validator.cstemplate.sbn", 
              $"Validators/Update{request.ModuleName}Validator.cs"),
-            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Validators.list_{{ module_name }}_validator.cstemplate.sbn", 
+            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Validators.list_{{ module_name }}_validator.cstemplate.sbn", 
              $"Validators/List{request.ModuleName}Validator.cs"),
 
             // Mappings (1 file)
-            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Mappings.{{ module_name }}_mappings.cstemplate.sbn", 
+            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Mappings.{{ module_name }}_mappings.cstemplate.sbn", 
              $"Mappings/{request.ModuleName}MappingProfile.cs"),
 
             // Tools (1 file)
-            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Tools.{{ module_name }}_tools.cstemplate.sbn", 
+            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Tools.{{ module_name }}_tools.cstemplate.sbn", 
              $"Tools/{request.ModuleName}Tools.cs"),
 
             // Constants (1 file)
-            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Constants.{{ module_name }}_constants.cstemplate.sbn", 
+            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.Constants.{{ module_name }}_constants.cstemplate.sbn", 
              $"Constants/{request.ModuleName}Constants.cs")
         };
 

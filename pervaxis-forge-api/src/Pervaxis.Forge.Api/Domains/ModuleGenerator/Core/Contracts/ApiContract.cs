@@ -4,7 +4,7 @@
 
 using System.Collections.Generic;
 
-namespace Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Contracts;
+namespace Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Contracts;
 
 /// <summary>
 /// API contract for a generated module.
