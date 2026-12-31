@@ -166,6 +166,11 @@ jobs:
           user="$(jq -r .username <<< "$secret")"
           password="$(jq -r .password <<< "$secret")"
           echo "::add-mask::$password"
+          
+          # Clean up stale migration records from incomplete deployments (non-fatal if they don't exist)
+          PGPASSWORD="$password" psql "host=$host port=5432 dbname=forge user=$user sslmode=require" \
+            -v ON_ERROR_STOP=0 --quiet -c "DELETE FROM \"__EFMigrationsHistory\" WHERE \"MigrationId\" = '20261231001720_InitialCreate';" || true
+          
           PGPASSWORD="$password" psql "host=$host port=5432 dbname=forge user=$user sslmode=require" \
             -v ON_ERROR_STOP=1 --single-transaction --quiet -f "$RUNNER_TEMP/migrate.sql"
           echo "Migrations applied."
