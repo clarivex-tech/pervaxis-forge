@@ -238,7 +238,7 @@ describe('FrappeCloudFormComponent', () => {
 
 			setTimeout(() => {
 				expect(snackBarSpy).toHaveBeenCalledWith(
-					jasmine.stringContaining('successfully'),
+					expect.stringContaining('successfully'),
 					'Close',
 					jasmine.any(Object),
 				);

@@ -44,6 +44,21 @@ describe('ModuleGeneratorComponent', () => {
 		expect(component.verticals()).toContain('test-vertical');
 	});
 
+	it('enables Generate once the form is valid and a field is added', () => {
+		const component = create('test-vertical');
+		expect(component.canGenerate()).toBe(false);
+
+		component.moduleForm.patchValue({ moduleName: 'Invoice' });
+		expect(component.canGenerate()).toBe(false);
+
+		component.fieldForm.patchValue({ name: 'amount', type: 'decimal' });
+		component.addField();
+		expect(component.canGenerate()).toBe(true);
+
+		component.moduleForm.patchValue({ moduleName: '' });
+		expect(component.canGenerate()).toBe(false);
+	});
+
 	it('leaves the vertical empty when the route has no slug', () => {
 		const component = create(null);
 		expect(component.moduleForm.get('vertical')?.value).toBe('');

@@ -5,6 +5,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { API_BASE_URL } from '@core/auth/auth.config';
 import { GenerateModuleRequest } from '../models/module-field.model';
 
 @Injectable({
@@ -12,7 +13,7 @@ import { GenerateModuleRequest } from '../models/module-field.model';
 })
 export class ModuleGeneratorService {
   private readonly http = inject(HttpClient);
-  private readonly apiUrl = '/api/v1/module-generator';
+  private readonly apiUrl = `${inject(API_BASE_URL)}/module-generator`;
 
   async generateModule(request: GenerateModuleRequest): Promise<Blob> {
     try {

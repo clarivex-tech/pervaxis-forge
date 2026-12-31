@@ -65,9 +65,9 @@ export class ModuleGeneratorComponent implements OnInit {
   moduleFields = signal<ModuleField[]>([]);
 
   // Computed properties
-  canGenerate = computed(() =>
-    this.moduleForm.valid && this.moduleFields().length > 0
-  );
+  // Reactive Forms validity is not a signal, so mirror it; a computed over moduleForm.valid alone never updates.
+  private readonly formValid = signal(false);
+  canGenerate = computed(() => this.formValid() && this.moduleFields().length > 0);
 
   ngOnInit(): void {
     this.initializeFormControls();
@@ -79,6 +79,8 @@ export class ModuleGeneratorComponent implements OnInit {
       }
       this.moduleForm.patchValue({ vertical: slug });
     }
+    this.formValid.set(this.moduleForm.valid);
+    this.moduleForm.statusChanges.subscribe(() => this.formValid.set(this.moduleForm.valid));
   }
 
   private initializeFormControls(): void {
