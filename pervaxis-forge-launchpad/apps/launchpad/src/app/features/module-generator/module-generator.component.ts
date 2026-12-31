@@ -5,6 +5,7 @@
 import { Component, OnInit, inject, signal, computed } from '@angular/core';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
+import { ActivatedRoute } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -21,7 +22,7 @@ import { ModuleGeneratorState } from './state/module-generator.state';
 import { ModuleField } from './models/module-field.model';
 
 @Component({
-  selector: 'app-module-generator',
+  selector: 'forge-module-generator',
   standalone: true,
   imports: [
     CommonModule,
@@ -42,6 +43,7 @@ import { ModuleField } from './models/module-field.model';
   styleUrls: ['./module-generator.component.scss']
 })
 export class ModuleGeneratorComponent implements OnInit {
+  private readonly route = inject(ActivatedRoute);
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(ModuleGeneratorService);
   private readonly state = inject(ModuleGeneratorState);
@@ -69,6 +71,14 @@ export class ModuleGeneratorComponent implements OnInit {
 
   ngOnInit(): void {
     this.initializeFormControls();
+    // The workspace link carries the vertical slug; the dropdown list is static, so add it if missing.
+    const slug = this.route.snapshot.paramMap.get('slug');
+    if (slug) {
+      if (!this.verticals().includes(slug)) {
+        this.verticals.update((list) => [...list, slug]);
+      }
+      this.moduleForm.patchValue({ vertical: slug });
+    }
   }
 
   private initializeFormControls(): void {

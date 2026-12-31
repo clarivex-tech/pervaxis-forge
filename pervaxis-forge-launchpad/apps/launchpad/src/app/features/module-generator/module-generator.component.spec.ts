@@ -1,0 +1,51 @@
+/**
+ ************************************************************************
+ * Copyright (C) 2026 Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { ActivatedRoute } from '@angular/router';
+import { ModuleGeneratorComponent } from './module-generator.component';
+
+function create(slug: string | null): ModuleGeneratorComponent {
+	TestBed.configureTestingModule({
+		imports: [ModuleGeneratorComponent],
+		providers: [
+			provideNoopAnimations(),
+			provideHttpClient(),
+			provideHttpClientTesting(),
+			{ provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => slug } } } },
+		],
+	});
+	const fixture = TestBed.createComponent(ModuleGeneratorComponent);
+	fixture.detectChanges();
+	return fixture.componentInstance;
+}
+
+describe('ModuleGeneratorComponent', () => {
+	it('preselects the vertical from the route slug and lists it', () => {
+		const component = create('test-vertical');
+		expect(component.moduleForm.get('vertical')?.value).toBe('test-vertical');
+		expect(component.verticals()).toContain('test-vertical');
+	});
+
+	it('leaves the vertical empty when the route has no slug', () => {
+		const component = create(null);
+		expect(component.moduleForm.get('vertical')?.value).toBe('');
+	});
+});

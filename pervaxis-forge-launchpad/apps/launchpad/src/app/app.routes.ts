@@ -69,7 +69,23 @@ export const appRoutes: Routes = [
 								(m) => m.GenerationWizardV2Component
 							),
 					},
+					{
+						path: ':slug/module-generator',
+						data: { breadcrumb: 'Module Generator' },
+						loadComponent: () =>
+							import('./features/module-generator/module-generator.component').then(
+								(m) => m.ModuleGeneratorComponent
+							),
+					},
 				],
+			},
+			{
+				path: 'module-generator',
+				data: { breadcrumb: 'Module Generator' },
+				loadComponent: () =>
+					import('./features/module-generator/module-generator.component').then(
+						(m) => m.ModuleGeneratorComponent
+					),
 			},
 		],
 	},
