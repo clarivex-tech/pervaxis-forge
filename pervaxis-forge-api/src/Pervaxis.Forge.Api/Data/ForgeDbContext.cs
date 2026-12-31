@@ -273,7 +273,12 @@ public class ForgeDbContext(
             e.Property(t => t.CreatedAt).HasDefaultValueSql("NOW()");
             e.Property(t => t.UpdatedAt).HasDefaultValueSql("NOW()");
             e.Property(t => t.DeletedAt);
-            e.Property(t => t.Metadata).HasColumnType("jsonb");
+            e.Property(t => t.Metadata)
+                .HasColumnType("jsonb")
+                .HasConversion(
+                    new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<Dictionary<string, object>?, string?>(
+                        v => v == null ? null : System.Text.Json.JsonSerializer.Serialize(v),
+                        v => v == null ? null : System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object>>(v)));
 
             e.HasIndex(t => t.Slug).IsUnique().HasDatabaseName("idx_tenants_slug");
             e.HasIndex(t => t.Status).HasDatabaseName("idx_tenants_status");
@@ -307,7 +312,12 @@ public class ForgeDbContext(
             e.Property(u => u.CreatedAt).HasDefaultValueSql("NOW()");
             e.Property(u => u.UpdatedAt).HasDefaultValueSql("NOW()");
             e.Property(u => u.DeletedAt);
-            e.Property(u => u.Metadata).HasColumnType("jsonb");
+            e.Property(u => u.Metadata)
+                .HasColumnType("jsonb")
+                .HasConversion(
+                    new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<Dictionary<string, object>?, string?>(
+                        v => v == null ? null : System.Text.Json.JsonSerializer.Serialize(v),
+                        v => v == null ? null : System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object>>(v)));
 
             e.HasIndex(u => u.Email).IsUnique().HasDatabaseName("idx_press_users_email");
             e.HasIndex(u => u.CognitoSub).IsUnique().HasDatabaseName("idx_press_users_cognito_sub");
@@ -330,7 +340,12 @@ public class ForgeDbContext(
             e.HasKey(r => r.Id);
             e.Property(r => r.Id).HasDefaultValueSql("gen_random_uuid()");
             e.Property(r => r.Name).HasMaxLength(50).IsRequired();
-            e.Property(r => r.Permissions).HasColumnType("jsonb");
+            e.Property(r => r.Permissions)
+                .HasColumnType("jsonb")
+                .HasConversion(
+                    new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<List<string>?, string?>(
+                        v => v == null ? null : System.Text.Json.JsonSerializer.Serialize(v),
+                        v => v == null ? null : System.Text.Json.JsonSerializer.Deserialize<List<string>>(v)));
             e.Property(r => r.CreatedAt).HasDefaultValueSql("NOW()");
 
             e.HasIndex(r => r.TenantId).HasDatabaseName("idx_platform_roles_tenant_id");
@@ -356,7 +371,12 @@ public class ForgeDbContext(
             e.Property(m => m.Status).HasMaxLength(20).HasDefaultValue("active").IsRequired();
             e.Property(m => m.JoinedAt).HasDefaultValueSql("NOW()");
             e.Property(m => m.ActivatedBy).HasMaxLength(255);
-            e.Property(m => m.Metadata).HasColumnType("jsonb");
+            e.Property(m => m.Metadata)
+                .HasColumnType("jsonb")
+                .HasConversion(
+                    new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<Dictionary<string, object>?, string?>(
+                        v => v == null ? null : System.Text.Json.JsonSerializer.Serialize(v),
+                        v => v == null ? null : System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object>>(v)));
 
             e.HasIndex(m => new { m.UserId, m.TenantId }).IsUnique().HasDatabaseName("idx_user_tenant_memberships_user_tenant");
             e.HasIndex(m => m.TenantId).HasDatabaseName("idx_user_tenant_memberships_tenant_id");
@@ -479,7 +499,12 @@ public class ForgeDbContext(
             e.HasKey(r => r.Id);
             e.Property(r => r.Id).HasDefaultValueSql("gen_random_uuid()");
             e.Property(r => r.Name).HasMaxLength(100).IsRequired();
-            e.Property(r => r.Permissions).HasColumnType("jsonb");
+            e.Property(r => r.Permissions)
+                .HasColumnType("jsonb")
+                .HasConversion(
+                    new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<List<string>?, string?>(
+                        v => v == null ? null : System.Text.Json.JsonSerializer.Serialize(v),
+                        v => v == null ? null : System.Text.Json.JsonSerializer.Deserialize<List<string>>(v)));
             e.Property(r => r.CreatedAt).HasDefaultValueSql("NOW()");
             e.Property(r => r.UpdatedAt).HasDefaultValueSql("NOW()");
 
@@ -525,7 +550,12 @@ public class ForgeDbContext(
             e.ToTable("user_press_contexts");
             e.HasKey(c => c.Id);
             e.Property(c => c.Id).HasDefaultValueSql("gen_random_uuid()");
-            e.Property(c => c.Metadata).HasColumnType("jsonb");
+            e.Property(c => c.Metadata)
+                .HasColumnType("jsonb")
+                .HasConversion(
+                    new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<Dictionary<string, object>?, string?>(
+                        v => v == null ? null : System.Text.Json.JsonSerializer.Serialize(v),
+                        v => v == null ? null : System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object>>(v)));
             e.Property(c => c.CreatedAt).HasDefaultValueSql("NOW()");
             e.Property(c => c.UpdatedAt).HasDefaultValueSql("NOW()");
             e.Property(c => c.DeletedAt);
