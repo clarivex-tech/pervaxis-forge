@@ -107,7 +107,7 @@ import { FrappeSiteModalComponent } from './frappe-site-modal.component';
 						</div>
 						<div class="site-detail">
 							<span class="detail-label">Monthly Cost:</span>
-							<span class="detail-value">${{ currentSite()?.monthlyPrice }}</span>
+							<span class="detail-value">\${{ currentSite()?.monthlyPrice }}</span>
 						</div>
 					</div>
 				</div>
@@ -136,7 +136,7 @@ import { FrappeSiteModalComponent } from './frappe-site-modal.component';
 						<mat-select formControlName="planId">
 							@for (plan of availablePlans(); track plan.id) {
 								<mat-option [value]="plan.id">
-									{{ plan.name }} - ${{ plan.monthlyPrice }}/month
+									{{ plan.name }} - \${{ plan.monthlyPrice }}/month
 								</mat-option>
 							}
 						</mat-select>
@@ -160,7 +160,7 @@ import { FrappeSiteModalComponent } from './frappe-site-modal.component';
 									</li>
 									<li>
 										<mat-icon>attach_money</mat-icon>
-										${{ selectedPlan()?.monthlyPrice }}/month
+										\${{ selectedPlan()?.monthlyPrice }}/month
 									</li>
 								</ul>
 							</div>

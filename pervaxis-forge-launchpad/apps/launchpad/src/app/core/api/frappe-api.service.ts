@@ -34,7 +34,7 @@ import {
 	FrappeSiteIntegrationStatus,
 	FrappeSiteResponse,
 } from '@core/models/frappe.model';
-import { environment } from '@environments/environment';
+import { environment } from '@env/environment';
 
 export const FRAPPE_API_SERVICE = new InjectionToken<FrappeApiService>('FrappeApiService');
 
@@ -113,7 +113,7 @@ export class FrappeApiService {
 @Injectable({
 	providedIn: 'root',
 })
-export class MockFrappeApiService implements FrappeApiService {
+export class MockFrappeApiService implements Pick<FrappeApiService, keyof FrappeApiService> {
 	private mockSites = new Map<string, FrappeSiteResponse>();
 	private mockPlans: FrappeCloudPlan[] = [
 		{
