@@ -78,10 +78,7 @@ internal static class TenantEndpoints
 		CancellationToken cancellationToken)
 	{
 		var logger = loggerFactory.CreateLogger("TenantEndpoints");
-<<<<<<< HEAD
-=======
 		logger.LogInformation("Creating tenant with slug: {Slug}", request.Slug);
->>>>>>> origin/develop
 
 		try
 		{
@@ -113,10 +110,7 @@ internal static class TenantEndpoints
 		CancellationToken cancellationToken)
 	{
 		var logger = loggerFactory.CreateLogger("TenantEndpoints");
-<<<<<<< HEAD
-=======
 		logger.LogInformation("Fetching tenant: {TenantId}", tenantId);
->>>>>>> origin/develop
 
 		var tenant = await repository.GetByIdAsync(tenantId, cancellationToken);
 		if (tenant == null)
@@ -136,10 +130,7 @@ internal static class TenantEndpoints
 		CancellationToken cancellationToken = default)
 	{
 		var logger = loggerFactory.CreateLogger("TenantEndpoints");
-<<<<<<< HEAD
-=======
 		logger.LogInformation("Listing tenants: page={Page}, pageSize={PageSize}", page, pageSize);
->>>>>>> origin/develop
 
 		if (page < 1 || pageSize < 1 || pageSize > 100)
 		{
@@ -168,10 +159,7 @@ internal static class TenantEndpoints
 		CancellationToken cancellationToken)
 	{
 		var logger = loggerFactory.CreateLogger("TenantEndpoints");
-<<<<<<< HEAD
-=======
 		logger.LogInformation("Updating tenant: {TenantId}", tenantId);
->>>>>>> origin/develop
 
 		try
 		{
@@ -212,10 +200,7 @@ internal static class TenantEndpoints
 		CancellationToken cancellationToken)
 	{
 		var logger = loggerFactory.CreateLogger("TenantEndpoints");
-<<<<<<< HEAD
-=======
 		logger.LogInformation("Deleting tenant: {TenantId}", tenantId);
->>>>>>> origin/develop
 
 		try
 		{
@@ -251,3 +236,4 @@ public record ListTenantsResponse(
 	int PageSize,
 	int TotalPages
 );
+
