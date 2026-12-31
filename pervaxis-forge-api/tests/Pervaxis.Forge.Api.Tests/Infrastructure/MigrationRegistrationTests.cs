@@ -20,6 +20,7 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Pervaxis.Forge.Api.Data;
 using Xunit;
 
@@ -59,5 +60,27 @@ public sealed class MigrationRegistrationTests
 
         db.Database.GetMigrations().Should().HaveCount(MigrationTypes.Length);
         db.Database.GetMigrations().Should().Contain("20261217191000_AddVerticalLocalPort");
+    }
+
+    // The idempotent deploy script guards by migration ID, not by table existence, so a migration scaffolded against a
+    // stale snapshot re-creates existing tables and fails the deploy (issue #490).
+    [Fact]
+    public void No_two_migrations_create_the_same_table()
+    {
+        using var db = CreateContext();
+        var migrations = db.GetService<IMigrationsAssembly>();
+
+        var creators = migrations.Migrations
+            .OrderBy(pair => pair.Key, StringComparer.Ordinal)
+            .SelectMany(pair => migrations.CreateMigration(pair.Value, db.Database.ProviderName!).UpOperations
+                .OfType<CreateTableOperation>()
+                .Select(operation => (Table: operation.Name, Migration: pair.Key)))
+            .ToList();
+
+        creators.Should().NotBeEmpty();
+        creators.GroupBy(creator => creator.Table)
+            .Where(group => group.Count() > 1)
+            .Select(group => $"{group.Key}: {string.Join(", ", group.Select(creator => creator.Migration))}")
+            .Should().BeEmpty();
     }
 }
