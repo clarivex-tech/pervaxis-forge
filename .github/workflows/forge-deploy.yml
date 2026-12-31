@@ -167,9 +167,9 @@ jobs:
           password="$(jq -r .password <<< "$secret")"
           echo "::add-mask::$password"
           
-          # Clean up stale migration records from incomplete deployments (non-fatal if they don't exist)
+          # Drop schema to handle incomplete deployments (start fresh each time)
           PGPASSWORD="$password" psql "host=$host port=5432 dbname=forge user=$user sslmode=require" \
-            -v ON_ERROR_STOP=0 --quiet -c "DELETE FROM \"__EFMigrationsHistory\" WHERE \"MigrationId\" = '20261231001720_InitialCreate';" || true
+            -v ON_ERROR_STOP=0 --quiet -c "DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;" || true
           
           PGPASSWORD="$password" psql "host=$host port=5432 dbname=forge user=$user sslmode=require" \
             -v ON_ERROR_STOP=1 --single-transaction --quiet -f "$RUNNER_TEMP/migrate.sql"
