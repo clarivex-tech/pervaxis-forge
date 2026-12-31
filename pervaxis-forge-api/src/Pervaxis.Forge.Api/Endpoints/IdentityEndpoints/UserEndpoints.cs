@@ -16,6 +16,7 @@
  ************************************************************************
  */
 
+using Microsoft.AspNetCore.Mvc;
 using Pervaxis.Forge.Api.Data.Entities.Identity;
 using Pervaxis.Forge.Api.Infrastructure.Repositories;
 using Pervaxis.Forge.Api.Models.Requests;
@@ -29,8 +30,7 @@ internal static class UserEndpoints
 	{
 		var group = app.MapGroup("/api/v1/users")
 			.WithTags("Users")
-			.WithName("Users")
-			.WithOpenApi();
+			.WithName("Users");
 
 		group.MapPost("/", CreateUser)
 			.WithName("CreateUser")
@@ -74,9 +74,10 @@ internal static class UserEndpoints
 	private static async Task<IResult> CreateUser(
 		CreateUserRequest request,
 		IUserRepository repository,
-		ILogger<UserEndpoints> logger,
+		ILoggerFactory loggerFactory,
 		CancellationToken cancellationToken)
 	{
+		var logger = loggerFactory.CreateLogger("UserEndpoints");
 		logger.LogInformation("Creating user with email: {Email}", request.Email);
 
 		try
@@ -105,9 +106,10 @@ internal static class UserEndpoints
 	private static async Task<IResult> GetUser(
 		Guid userId,
 		IUserRepository repository,
-		ILogger<UserEndpoints> logger,
+		ILoggerFactory loggerFactory,
 		CancellationToken cancellationToken)
 	{
+		var logger = loggerFactory.CreateLogger("UserEndpoints");
 		logger.LogInformation("Fetching user: {UserId}", userId);
 
 		var user = await repository.GetByIdAsync(userId, cancellationToken);
@@ -124,9 +126,10 @@ internal static class UserEndpoints
 		[FromQuery] int page = 1,
 		[FromQuery] int pageSize = 20,
 		IUserRepository repository = default!,
-		ILogger<UserEndpoints> logger = default!,
+		ILoggerFactory loggerFactory = default!,
 		CancellationToken cancellationToken = default)
 	{
+		var logger = loggerFactory.CreateLogger("UserEndpoints");
 		logger.LogInformation("Listing users: page={Page}, pageSize={PageSize}", page, pageSize);
 
 		if (page < 1 || pageSize < 1 || pageSize > 100)
@@ -152,9 +155,10 @@ internal static class UserEndpoints
 		Guid userId,
 		UpdateUserRequest request,
 		IUserRepository repository,
-		ILogger<UserEndpoints> logger,
+		ILoggerFactory loggerFactory,
 		CancellationToken cancellationToken)
 	{
+		var logger = loggerFactory.CreateLogger("UserEndpoints");
 		logger.LogInformation("Updating user: {UserId}", userId);
 
 		try
@@ -189,9 +193,10 @@ internal static class UserEndpoints
 	private static async Task<IResult> DeleteUser(
 		Guid userId,
 		IUserRepository repository,
-		ILogger<UserEndpoints> logger,
+		ILoggerFactory loggerFactory,
 		CancellationToken cancellationToken)
 	{
+		var logger = loggerFactory.CreateLogger("UserEndpoints");
 		logger.LogInformation("Deleting user: {UserId}", userId);
 
 		try

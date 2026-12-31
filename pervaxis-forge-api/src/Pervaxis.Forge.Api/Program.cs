@@ -21,7 +21,6 @@ using Amazon.AspNetCore.DataProtection.SSM;
 using Amazon.SecretsManager;
 using Amazon.SecurityToken;
 using Microsoft.AspNetCore.DataProtection;
-using Microsoft.AspNetCore.OpenApi;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.AspNetCore.OutputCaching;

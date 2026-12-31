@@ -51,7 +51,7 @@ public static class PressRoleEndpoints
 			Id = Guid.NewGuid(),
 			TenantId = tenantId,
 			Name = req.Name,
-			Permissions = req.Permissions,
+			Permissions = req.Permissions.ToList(),
 			CreatedAt = DateTime.UtcNow,
 			UpdatedAt = DateTime.UtcNow
 		};

@@ -16,6 +16,7 @@
  ************************************************************************
  */
 
+using Microsoft.AspNetCore.Mvc;
 using Pervaxis.Forge.Api.Data.Entities.Identity;
 using Pervaxis.Forge.Api.Infrastructure.Repositories;
 using Pervaxis.Forge.Api.Models.Requests;
@@ -29,8 +30,7 @@ internal static class TenantEndpoints
 	{
 		var group = app.MapGroup("/api/v1/tenants")
 			.WithTags("Tenants")
-			.WithName("Tenants")
-			.WithOpenApi();
+			.WithName("Tenants");
 
 		group.MapPost("/", CreateTenant)
 			.WithName("CreateTenant")
@@ -74,9 +74,10 @@ internal static class TenantEndpoints
 	private static async Task<IResult> CreateTenant(
 		CreateTenantRequest request,
 		ITenantRepository repository,
-		ILogger<TenantEndpoints> logger,
+		ILoggerFactory loggerFactory,
 		CancellationToken cancellationToken)
 	{
+		var logger = loggerFactory.CreateLogger("TenantEndpoints");
 		logger.LogInformation("Creating tenant with slug: {Slug}", request.Slug);
 
 		try
@@ -105,9 +106,10 @@ internal static class TenantEndpoints
 	private static async Task<IResult> GetTenant(
 		Guid tenantId,
 		ITenantRepository repository,
-		ILogger<TenantEndpoints> logger,
+		ILoggerFactory loggerFactory,
 		CancellationToken cancellationToken)
 	{
+		var logger = loggerFactory.CreateLogger("TenantEndpoints");
 		logger.LogInformation("Fetching tenant: {TenantId}", tenantId);
 
 		var tenant = await repository.GetByIdAsync(tenantId, cancellationToken);
@@ -124,9 +126,10 @@ internal static class TenantEndpoints
 		[FromQuery] int page = 1,
 		[FromQuery] int pageSize = 20,
 		ITenantRepository repository = default!,
-		ILogger<TenantEndpoints> logger = default!,
+		ILoggerFactory loggerFactory = default!,
 		CancellationToken cancellationToken = default)
 	{
+		var logger = loggerFactory.CreateLogger("TenantEndpoints");
 		logger.LogInformation("Listing tenants: page={Page}, pageSize={PageSize}", page, pageSize);
 
 		if (page < 1 || pageSize < 1 || pageSize > 100)
@@ -152,9 +155,10 @@ internal static class TenantEndpoints
 		Guid tenantId,
 		UpdateTenantRequest request,
 		ITenantRepository repository,
-		ILogger<TenantEndpoints> logger,
+		ILoggerFactory loggerFactory,
 		CancellationToken cancellationToken)
 	{
+		var logger = loggerFactory.CreateLogger("TenantEndpoints");
 		logger.LogInformation("Updating tenant: {TenantId}", tenantId);
 
 		try
@@ -192,9 +196,10 @@ internal static class TenantEndpoints
 	private static async Task<IResult> DeleteTenant(
 		Guid tenantId,
 		ITenantRepository repository,
-		ILogger<TenantEndpoints> logger,
+		ILoggerFactory loggerFactory,
 		CancellationToken cancellationToken)
 	{
+		var logger = loggerFactory.CreateLogger("TenantEndpoints");
 		logger.LogInformation("Deleting tenant: {TenantId}", tenantId);
 
 		try

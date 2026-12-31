@@ -17,6 +17,7 @@
  */
 
 using System.ComponentModel.DataAnnotations;
+using Pervaxis.Forge.Api.Data.Entities.Organization;
 
 namespace Pervaxis.Forge.Api.Data.Entities.Identity;
 
