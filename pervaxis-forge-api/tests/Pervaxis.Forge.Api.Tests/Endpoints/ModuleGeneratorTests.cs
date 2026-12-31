@@ -89,6 +89,7 @@ public sealed class ModuleGeneratorTests
             var content = reader.ReadToEnd();
             content.Should().NotContain("{{ module_name", $"{entry.FullName} must not contain unrendered template tokens");
             content.Should().NotContain("__NG_", $"{entry.FullName} must not contain unrestored placeholders");
+            content.Should().NotContain("@@", $"{entry.FullName} must not contain doubled @ (broken Angular imports)");
         }
     }
 

@@ -1,10 +1,10 @@
-﻿// Copyright Clarivex Technologies - All Rights Reserved.
+// Copyright Clarivex Technologies - All Rights Reserved.
 // Licensed under the Proprietary License v1.0
 // See LICENSE file at root of repository for license information.
 
-import { Component, OnInit, inject } from '@@angular/core';
-import { CommonModule } from '@@angular/common';
-import { FormsModule } from '@@angular/forms';
+import { Component, OnInit, inject } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { DropdownModule } from 'primeng/dropdown';

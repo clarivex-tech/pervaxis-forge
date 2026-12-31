@@ -1,9 +1,9 @@
-﻿// Copyright Clarivex Technologies - All Rights Reserved.
+// Copyright Clarivex Technologies - All Rights Reserved.
 // Licensed under the Proprietary License v1.0
 // See LICENSE file at root of repository for license information.
 
-import { inject, Injectable } from '@@angular/core';
-import { HttpClient, HttpParams } from '@@angular/common/http';
+import { inject, Injectable } from '@angular/core';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { {{ module_name }}Dto, Create{{ module_name }}Dto, Update{{ module_name }}Dto, {{ module_name }}PageResponse } from '../contracts/{{ module_name | downcase }}.model';
 import domainConfig from '../../domain.config.json';

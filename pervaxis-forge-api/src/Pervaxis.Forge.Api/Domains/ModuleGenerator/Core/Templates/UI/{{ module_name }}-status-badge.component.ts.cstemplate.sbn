@@ -1,9 +1,9 @@
-﻿// Copyright Clarivex Technologies - All Rights Reserved.
+// Copyright Clarivex Technologies - All Rights Reserved.
 // Licensed under the Proprietary License v1.0
 // See LICENSE file at root of repository for license information.
 
-import { Component, Input } from '@@angular/core';
-import { CommonModule } from '@@angular/common';
+import { Component, Input } from '@angular/core';
+import { CommonModule } from '@angular/common';
 
 @Component({
   selector: 'app-{{ module_name | downcase }}-status-badge',
