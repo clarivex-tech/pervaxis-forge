@@ -156,7 +156,7 @@ jobs:
         run: |
           set -euo pipefail
           dotnet ef migrations script --idempotent --configuration Release \
-            --project src/Perpaxis.Forge.Api --output "$RUNNER_TEMP/migrate.sql"
+            --project src/Perpaxis.Forge.Api/Perpaxis.Forge.Api.csproj --output "$RUNNER_TEMP/migrate.sql"
           output() {
             aws cloudformation describe-stacks --stack-name PervaxisForge-Data \
               --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text
