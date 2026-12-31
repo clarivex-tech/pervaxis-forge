@@ -196,11 +196,12 @@ public class ForgeDbContext(
             e.HasKey(g => g.Id);
             e.Property(g => g.Id).HasDefaultValueSql("gen_random_uuid()");
             e.Property(g => g.Manifest)
-                .HasConversion(
-                    v => v.RootElement.GetRawText(),
-                    v => JsonDocument.Parse(v))
                 .HasColumnType("jsonb")
-                .IsRequired();
+                .IsRequired()
+                .HasConversion(
+                    new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<JsonDocument, string>(
+                        v => v.RootElement.GetRawText(),
+                        v => JsonDocument.Parse(v)));
             e.Property(g => g.InfrastructureDeployed).HasDefaultValue(false);
             e.Property(g => g.GitHubReposCreated).HasDefaultValue(false);
             e.Property(g => g.CreatedBy).HasMaxLength(255).IsRequired();
@@ -238,11 +239,12 @@ public class ForgeDbContext(
             e.Property(s => s.ServiceName).HasMaxLength(255).IsRequired();
             e.Property(s => s.ServiceType).HasMaxLength(50).IsRequired();
             e.Property(s => s.ManifestJson)
-                .HasConversion(
-                    v => v.RootElement.GetRawText(),
-                    v => JsonDocument.Parse(v))
                 .HasColumnType("jsonb")
-                .IsRequired();
+                .IsRequired()
+                .HasConversion(
+                    new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<JsonDocument, string>(
+                        v => v.RootElement.GetRawText(),
+                        v => JsonDocument.Parse(v)));
             e.Property(s => s.CloudProvider).HasMaxLength(50).IsRequired();
             e.Property(s => s.GeneratedAt).HasDefaultValueSql("NOW()");
             e.Property(s => s.GeneratedBy).HasMaxLength(255).IsRequired();
@@ -384,7 +386,12 @@ public class ForgeDbContext(
             e.HasKey(o => new { o.TenantId, o.EventId }).HasName("pk_outbox_tenant_event");
             e.Property(o => o.EventType).HasMaxLength(100).IsRequired();
             e.Property(o => o.IdempotencyKey).HasMaxLength(100).IsRequired();
-            e.Property(o => o.Payload).HasColumnType("jsonb");
+            e.Property(o => o.Payload)
+                .HasColumnType("jsonb")
+                .HasConversion(
+                    new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<JsonDocument?, string?>(
+                        v => v == null ? null : v.RootElement.GetRawText(),
+                        v => v == null ? null : JsonDocument.Parse(v)));
             e.Property(o => o.CreatedAt).HasDefaultValueSql("NOW()");
             e.Property(o => o.PublishAttempts).HasDefaultValue(0);
 
