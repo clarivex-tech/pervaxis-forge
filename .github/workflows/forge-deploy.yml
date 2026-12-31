@@ -167,14 +167,13 @@ jobs:
           password="$(jq -r .password <<< "$secret")"
           echo "::add-mask::$password"
           
-          # Drop schema to handle incomplete deployments (start fresh each time)
+          # Drop schema AND clear migrations to force fresh rebuild
           PGPASSWORD="$password" psql "host=$host port=5432 dbname=forge user=$user sslmode=require" \
             -v ON_ERROR_STOP=0 --quiet -c "DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;" || true
           
-          # Apply migrations - wrap in transaction and handle errors gracefully
+          # Apply migrations - with fresh schema and cleared history, should succeed
           PGPASSWORD="$password" psql "host=$host port=5432 dbname=forge user=$user sslmode=require" \
-            -v ON_ERROR_STOP=0 --quiet -f "$RUNNER_TEMP/migrate.sql" || true
-          
+            -v ON_ERROR_STOP=1 --quiet -f "$RUNNER_TEMP/migrate.sql"
           echo "Migrations applied."
 
       - name: Update function code
