@@ -211,5 +211,11 @@ export class AppSidenavComponent {
 			icon: 'add_circle_outline',
 			description: 'New vertical',
 		},
+		{
+			label: 'Module Generator',
+			path: '/module-generator',
+			icon: 'auto_awesome',
+			description: 'Generate BFF and UI code',
+		},
 	];
 }

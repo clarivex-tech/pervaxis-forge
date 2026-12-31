@@ -21,7 +21,7 @@ import { HttpClientTestingModule, HttpTestingController } from '@angular/common/
 
 import { FrappeApiService, MockFrappeApiService } from './frappe-api.service';
 import { CreateFrappeSiteRequest } from '@core/models/frappe.model';
-import { environment } from '@environments/environment';
+import { environment } from '@env/environment';
 
 describe('FrappeApiService', () => {
 	let service: FrappeApiService;

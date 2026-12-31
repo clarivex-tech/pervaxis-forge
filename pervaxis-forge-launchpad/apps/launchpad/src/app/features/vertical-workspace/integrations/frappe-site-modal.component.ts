@@ -80,7 +80,7 @@ export interface FrappeSiteModalData {
 							</div>
 							<div class="charge-item charge-total">
 								<span class="charge-label">Monthly Cost:</span>
-								<span class="charge-value">${{ data.monthlyPrice }}</span>
+								<span class="charge-value">\${{ data.monthlyPrice }}</span>
 							</div>
 						</div>
 						<p class="disclaimer-footer">

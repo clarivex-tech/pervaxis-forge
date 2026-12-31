@@ -5,6 +5,7 @@
 import { Component, OnInit, inject, signal, computed } from '@angular/core';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
+import { ActivatedRoute } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -20,8 +21,16 @@ import { ModuleGeneratorService } from './services/module-generator.service';
 import { ModuleGeneratorState } from './state/module-generator.state';
 import { ModuleField } from './models/module-field.model';
 
+const FIELD_DEFAULTS = {
+  type: 'string',
+  isRequired: false,
+  includeInList: true,
+  includeInForm: true,
+  isReadOnly: false
+};
+
 @Component({
-  selector: 'app-module-generator',
+  selector: 'forge-module-generator',
   standalone: true,
   imports: [
     CommonModule,
@@ -42,6 +51,7 @@ import { ModuleField } from './models/module-field.model';
   styleUrls: ['./module-generator.component.scss']
 })
 export class ModuleGeneratorComponent implements OnInit {
+  private readonly route = inject(ActivatedRoute);
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(ModuleGeneratorService);
   private readonly state = inject(ModuleGeneratorState);
@@ -63,12 +73,22 @@ export class ModuleGeneratorComponent implements OnInit {
   moduleFields = signal<ModuleField[]>([]);
 
   // Computed properties
-  canGenerate = computed(() =>
-    this.moduleForm.valid && this.moduleFields().length > 0
-  );
+  // Reactive Forms validity is not a signal, so mirror it; a computed over moduleForm.valid alone never updates.
+  private readonly formValid = signal(false);
+  canGenerate = computed(() => this.formValid() && this.moduleFields().length > 0);
 
   ngOnInit(): void {
     this.initializeFormControls();
+    // The workspace link carries the vertical slug; the dropdown list is static, so add it if missing.
+    const slug = this.route.snapshot.paramMap.get('slug');
+    if (slug) {
+      if (!this.verticals().includes(slug)) {
+        this.verticals.update((list) => [...list, slug]);
+      }
+      this.moduleForm.patchValue({ vertical: slug });
+    }
+    this.formValid.set(this.moduleForm.valid);
+    this.moduleForm.statusChanges.subscribe(() => this.formValid.set(this.moduleForm.valid));
   }
 
   private initializeFormControls(): void {
@@ -103,7 +123,15 @@ export class ModuleGeneratorComponent implements OnInit {
       return;
     }
 
-    const newField: ModuleField = this.fieldForm.value;
+    const raw = this.fieldForm.value;
+    // The API binds these to non-nullable booleans; a null (e.g. after form.reset) is rejected with 400.
+    const newField: ModuleField = {
+      ...raw,
+      isRequired: raw.isRequired ?? false,
+      includeInList: raw.includeInList ?? true,
+      includeInForm: raw.includeInForm ?? true,
+      isReadOnly: raw.isReadOnly ?? false
+    };
     const fields = this.moduleFields();
     
     if (fields.some(f => f.name.toLowerCase() === newField.name.toLowerCase())) {
@@ -112,7 +140,7 @@ export class ModuleGeneratorComponent implements OnInit {
     }
 
     this.moduleFields.set([...fields, newField]);
-    this.fieldForm.reset({ type: 'string' });
+    this.fieldForm.reset(FIELD_DEFAULTS);
     this.snackBar.open('Field added successfully', 'Close', { duration: 2000 });
   }
 
@@ -170,7 +198,7 @@ export class ModuleGeneratorComponent implements OnInit {
       apiVersion: 'v1'
     });
     this.moduleFields.set([]);
-    this.fieldForm.reset({ type: 'string' });
+    this.fieldForm.reset(FIELD_DEFAULTS);
   }
 
   private toKebabCase(str: string): string {
