@@ -32,6 +32,7 @@ using Octokit;
 using Pervaxis.Forge.Api.Data;
 using Pervaxis.Forge.Api.Data.Repositories;
 using Pervaxis.Forge.Api.Data.Repositories.Organization;
+using Pervaxis.Forge.Api.Infrastructure.Repositories;
 using Pervaxis.Forge.Api.Endpoints;
 using Pervaxis.Forge.Api.Endpoints.IdentityEndpoints;
 using Pervaxis.Forge.Api.Endpoints.Organization;

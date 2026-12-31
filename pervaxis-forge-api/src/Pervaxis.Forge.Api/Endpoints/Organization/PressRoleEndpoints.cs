@@ -51,7 +51,7 @@ public static class PressRoleEndpoints
 			Id = Guid.NewGuid(),
 			TenantId = tenantId,
 			Name = req.Name,
-			Permissions = req.Permissions,
+			Permissions = req.Permissions.ToList(),
 			CreatedAt = DateTime.UtcNow,
 			UpdatedAt = DateTime.UtcNow
 		};
@@ -99,7 +99,7 @@ public static class PressRoleEndpoints
 		if (!string.IsNullOrEmpty(req.Name))
 			role.Name = req.Name;
 		if (req.Permissions != null)
-			role.Permissions = req.Permissions;
+			role.Permissions = req.Permissions.ToList();
 
 		role.UpdatedAt = DateTime.UtcNow;
 		await repo.UpdateAsync(role, ct);
@@ -126,7 +126,7 @@ public static class PressRoleEndpoints
 			Id = role.Id,
 			TenantId = role.TenantId,
 			Name = role.Name,
-			Permissions = role.Permissions ?? [],
+			Permissions = (role.Permissions ?? []).AsReadOnly(),
 			CreatedAt = role.CreatedAt,
 			UpdatedAt = role.UpdatedAt
 		};

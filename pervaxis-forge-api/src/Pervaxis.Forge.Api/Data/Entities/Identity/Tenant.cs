@@ -17,6 +17,7 @@
  */
 
 using System.ComponentModel.DataAnnotations;
+using Pervaxis.Forge.Api.Data.Entities.Organization;
 
 namespace Pervaxis.Forge.Api.Data.Entities.Identity;
 
@@ -94,4 +95,9 @@ public class Tenant
 	// Navigation properties
 	public ICollection<UserTenantMembership> Memberships { get; set; } = new List<UserTenantMembership>();
 	public ICollection<PlatformRole> Roles { get; set; } = new List<PlatformRole>();
+	public ICollection<Department> Departments { get; set; } = new List<Department>();
+	public ICollection<PressRole> PressRoles { get; set; } = new List<PressRole>();
+	public ICollection<PressGroup> PressGroups { get; set; } = new List<PressGroup>();
+	public ICollection<UserPressContext> UserContexts { get; set; } = new List<UserPressContext>();
+	public ICollection<UserPressGroup> UserGroups { get; set; } = new List<UserPressGroup>();
 }

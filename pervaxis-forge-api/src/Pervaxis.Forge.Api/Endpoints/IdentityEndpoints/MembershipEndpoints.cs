@@ -30,8 +30,7 @@ internal static class MembershipEndpoints
 	{
 		var group = app.MapGroup("/api/v1/memberships")
 			.WithTags("Memberships")
-			.WithName("Memberships")
-			.WithOpenApi();
+			.WithName("Memberships");
 
 		group.MapPost("/", CreateMembership)
 			.WithName("CreateMembership")
@@ -100,6 +99,10 @@ internal static class MembershipEndpoints
 		CancellationToken cancellationToken)
 	{
 		var logger = loggerFactory.CreateLogger("MembershipEndpoints");
+<<<<<<< HEAD
+=======
+		logger.LogInformation("Creating membership: user {UserId}, tenant {TenantId}, role {RoleId}", request.UserId, request.TenantId, request.RoleId);
+>>>>>>> origin/develop
 
 		try
 		{
@@ -135,6 +138,10 @@ internal static class MembershipEndpoints
 		CancellationToken cancellationToken)
 	{
 		var logger = loggerFactory.CreateLogger("MembershipEndpoints");
+<<<<<<< HEAD
+=======
+		logger.LogInformation("Fetching membership: {MembershipId}", membershipId);
+>>>>>>> origin/develop
 
 		var membership = await repository.GetByIdAsync(membershipId, cancellationToken);
 		if (membership == null)
@@ -155,6 +162,10 @@ internal static class MembershipEndpoints
 		CancellationToken cancellationToken = default)
 	{
 		var logger = loggerFactory.CreateLogger("MembershipEndpoints");
+<<<<<<< HEAD
+=======
+		logger.LogInformation("Listing memberships for user {UserId}: page={Page}, pageSize={PageSize}", userId, page, pageSize);
+>>>>>>> origin/develop
 
 		if (page < 1 || pageSize < 1 || pageSize > 100)
 		{
@@ -184,6 +195,10 @@ internal static class MembershipEndpoints
 		CancellationToken cancellationToken = default)
 	{
 		var logger = loggerFactory.CreateLogger("MembershipEndpoints");
+<<<<<<< HEAD
+=======
+		logger.LogInformation("Listing memberships for tenant {TenantId}: page={Page}, pageSize={PageSize}", tenantId, page, pageSize);
+>>>>>>> origin/develop
 
 		if (page < 1 || pageSize < 1 || pageSize > 100)
 		{
@@ -212,6 +227,10 @@ internal static class MembershipEndpoints
 		CancellationToken cancellationToken)
 	{
 		var logger = loggerFactory.CreateLogger("MembershipEndpoints");
+<<<<<<< HEAD
+=======
+		logger.LogInformation("Updating membership: {MembershipId}", membershipId);
+>>>>>>> origin/develop
 
 		try
 		{
@@ -243,6 +262,10 @@ internal static class MembershipEndpoints
 		CancellationToken cancellationToken)
 	{
 		var logger = loggerFactory.CreateLogger("MembershipEndpoints");
+<<<<<<< HEAD
+=======
+		logger.LogInformation("Suspending membership: {MembershipId}", membershipId);
+>>>>>>> origin/develop
 
 		try
 		{
@@ -263,6 +286,10 @@ internal static class MembershipEndpoints
 		CancellationToken cancellationToken)
 	{
 		var logger = loggerFactory.CreateLogger("MembershipEndpoints");
+<<<<<<< HEAD
+=======
+		logger.LogInformation("Revoking membership: {MembershipId}", membershipId);
+>>>>>>> origin/develop
 
 		try
 		{
@@ -283,6 +310,10 @@ internal static class MembershipEndpoints
 		CancellationToken cancellationToken)
 	{
 		var logger = loggerFactory.CreateLogger("MembershipEndpoints");
+<<<<<<< HEAD
+=======
+		logger.LogInformation("Restoring membership: {MembershipId}", membershipId);
+>>>>>>> origin/develop
 
 		try
 		{

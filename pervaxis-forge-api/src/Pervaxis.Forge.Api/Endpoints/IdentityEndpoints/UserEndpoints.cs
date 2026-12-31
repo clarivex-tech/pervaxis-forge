@@ -30,8 +30,7 @@ internal static class UserEndpoints
 	{
 		var group = app.MapGroup("/api/v1/users")
 			.WithTags("Users")
-			.WithName("Users")
-			.WithOpenApi();
+			.WithName("Users");
 
 		group.MapPost("/", CreateUser)
 			.WithName("CreateUser")
@@ -79,6 +78,10 @@ internal static class UserEndpoints
 		CancellationToken cancellationToken)
 	{
 		var logger = loggerFactory.CreateLogger("UserEndpoints");
+<<<<<<< HEAD
+=======
+		logger.LogInformation("Creating user with email: {Email}", request.Email);
+>>>>>>> origin/develop
 
 		try
 		{
@@ -110,6 +113,10 @@ internal static class UserEndpoints
 		CancellationToken cancellationToken)
 	{
 		var logger = loggerFactory.CreateLogger("UserEndpoints");
+<<<<<<< HEAD
+=======
+		logger.LogInformation("Fetching user: {UserId}", userId);
+>>>>>>> origin/develop
 
 		var user = await repository.GetByIdAsync(userId, cancellationToken);
 		if (user == null)
@@ -129,6 +136,10 @@ internal static class UserEndpoints
 		CancellationToken cancellationToken = default)
 	{
 		var logger = loggerFactory.CreateLogger("UserEndpoints");
+<<<<<<< HEAD
+=======
+		logger.LogInformation("Listing users: page={Page}, pageSize={PageSize}", page, pageSize);
+>>>>>>> origin/develop
 
 		if (page < 1 || pageSize < 1 || pageSize > 100)
 		{
@@ -157,6 +168,10 @@ internal static class UserEndpoints
 		CancellationToken cancellationToken)
 	{
 		var logger = loggerFactory.CreateLogger("UserEndpoints");
+<<<<<<< HEAD
+=======
+		logger.LogInformation("Updating user: {UserId}", userId);
+>>>>>>> origin/develop
 
 		try
 		{
@@ -194,6 +209,10 @@ internal static class UserEndpoints
 		CancellationToken cancellationToken)
 	{
 		var logger = loggerFactory.CreateLogger("UserEndpoints");
+<<<<<<< HEAD
+=======
+		logger.LogInformation("Deleting user: {UserId}", userId);
+>>>>>>> origin/develop
 
 		try
 		{
