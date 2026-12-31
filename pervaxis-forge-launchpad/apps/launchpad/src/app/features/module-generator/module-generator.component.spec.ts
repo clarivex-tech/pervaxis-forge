@@ -59,6 +59,21 @@ describe('ModuleGeneratorComponent', () => {
 		expect(component.canGenerate()).toBe(false);
 	});
 
+	it('sends non-null booleans for fields added after the form was reset', () => {
+		const component = create('test-vertical');
+		component.fieldForm.patchValue({ name: 'first', type: 'string' });
+		component.addField();
+		component.fieldForm.patchValue({ name: 'second', type: 'decimal' });
+		component.addField();
+
+		for (const field of component.moduleFields()) {
+			expect(field.isRequired).toBe(false);
+			expect(field.includeInList).toBe(true);
+			expect(field.includeInForm).toBe(true);
+			expect(field.isReadOnly).toBe(false);
+		}
+	});
+
 	it('leaves the vertical empty when the route has no slug', () => {
 		const component = create(null);
 		expect(component.moduleForm.get('vertical')?.value).toBe('');

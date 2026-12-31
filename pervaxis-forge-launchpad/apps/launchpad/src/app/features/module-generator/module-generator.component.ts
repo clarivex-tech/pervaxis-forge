@@ -21,6 +21,14 @@ import { ModuleGeneratorService } from './services/module-generator.service';
 import { ModuleGeneratorState } from './state/module-generator.state';
 import { ModuleField } from './models/module-field.model';
 
+const FIELD_DEFAULTS = {
+  type: 'string',
+  isRequired: false,
+  includeInList: true,
+  includeInForm: true,
+  isReadOnly: false
+};
+
 @Component({
   selector: 'forge-module-generator',
   standalone: true,
@@ -115,7 +123,15 @@ export class ModuleGeneratorComponent implements OnInit {
       return;
     }
 
-    const newField: ModuleField = this.fieldForm.value;
+    const raw = this.fieldForm.value;
+    // The API binds these to non-nullable booleans; a null (e.g. after form.reset) is rejected with 400.
+    const newField: ModuleField = {
+      ...raw,
+      isRequired: raw.isRequired ?? false,
+      includeInList: raw.includeInList ?? true,
+      includeInForm: raw.includeInForm ?? true,
+      isReadOnly: raw.isReadOnly ?? false
+    };
     const fields = this.moduleFields();
     
     if (fields.some(f => f.name.toLowerCase() === newField.name.toLowerCase())) {
@@ -124,7 +140,7 @@ export class ModuleGeneratorComponent implements OnInit {
     }
 
     this.moduleFields.set([...fields, newField]);
-    this.fieldForm.reset({ type: 'string' });
+    this.fieldForm.reset(FIELD_DEFAULTS);
     this.snackBar.open('Field added successfully', 'Close', { duration: 2000 });
   }
 
@@ -182,7 +198,7 @@ export class ModuleGeneratorComponent implements OnInit {
       apiVersion: 'v1'
     });
     this.moduleFields.set([]);
-    this.fieldForm.reset({ type: 'string' });
+    this.fieldForm.reset(FIELD_DEFAULTS);
   }
 
   private toKebabCase(str: string): string {
