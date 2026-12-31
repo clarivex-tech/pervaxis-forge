@@ -432,7 +432,7 @@ public class ForgeDbContext(
 
             e.HasOne(p => p.Outbox)
                 .WithMany()
-                .HasForeignKey(p => p.EventId)
+                .HasForeignKey(p => new { p.TenantId, p.EventId })
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
