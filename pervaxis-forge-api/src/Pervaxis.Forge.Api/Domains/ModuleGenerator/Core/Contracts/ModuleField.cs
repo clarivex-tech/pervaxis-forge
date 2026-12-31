@@ -2,7 +2,7 @@
 // Licensed under the Proprietary License v1.0
 // See LICENSE file at root of repository for license information.
 
-namespace Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Contracts;
+namespace Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Contracts;
 
 /// <summary>
 /// Represents a single field definition for module generation.

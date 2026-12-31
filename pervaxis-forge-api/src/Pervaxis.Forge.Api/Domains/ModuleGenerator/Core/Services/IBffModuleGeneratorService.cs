@@ -2,9 +2,9 @@
 // Licensed under the Proprietary License v1.0
 // See LICENSE file at root of repository for license information.
 
-using Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Contracts;
+using Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Contracts;
 
-namespace Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Services;
+namespace Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Services;
 
 /// <summary>
 /// Service for generating BFF (C# backend) module code.

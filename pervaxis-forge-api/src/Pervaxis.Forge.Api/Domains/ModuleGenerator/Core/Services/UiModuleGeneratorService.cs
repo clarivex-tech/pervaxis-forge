@@ -5,9 +5,10 @@
 using System.Collections.Generic;
 using System.IO.Compression;
 using System.Text;
-using Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Contracts;
+using Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Contracts;
+using Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates;
 
-namespace Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Services;
+namespace Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Services;
 
 /// <summary>
 /// Implementation of IUiModuleGeneratorService.
@@ -80,26 +81,49 @@ public sealed class UiModuleGeneratorService : IUiModuleGeneratorService
         CancellationToken cancellationToken = default)
     {
         var files = new Dictionary<string, string>();
+        var engine = new ScribanTemplateEngine();
+        var entity = ToKebabCase(moduleName);
 
-        // TODO: Call Scriban templates for each file type
-        // For now, return placeholder structure
-        // This would normally:
-        // 1. Load .sbn templates from embedded resources
-        // 2. Build TemplateModel with module metadata and contract
-        // 3. Render each template to get file content
-        // 4. Return dictionary of filename -> content
+        var model = new TemplateModel
+        {
+            ModuleName = moduleName,
+            ModuleNamePlural = ToPluralEnglish(moduleName),
+            Namespace = $"app.domains.{moduleName.ToLowerInvariant()}",
+            ApiVersion = ApiVersionFrom(contract),
+            PageSize = contract.Pagination.DefaultPageSize,
+            Timestamp = DateTime.UtcNow.ToString("O"),
+            Fields = fields.ToList(),
+            IncludeStatus = true,
+        };
 
-        // Placeholder files to show structure:
-        // - domain.json
-        // - domain.config.json
-        // - routes.ts
-        // - api/{moduleName}.api.ts
-        // - api/{moduleName}.api.spec.ts
-        // - components/{moduleName}-form/{moduleName}-form.component.ts
-        // - etc.
+        const string prefix = "Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.UI.";
+        var templates = new (string Resource, string OutputPath)[]
+        {
+            ($"{prefix}domain.json.cstemplate.sbn", "domain.json"),
+            ($"{prefix}domain.config.json.cstemplate.sbn", "domain.config.json"),
+            ($"{prefix}routes.ts.cstemplate.sbn", "routes.ts"),
+            ($"{prefix}{{{{ module_name }}}}.api.ts.cstemplate.sbn", $"{entity}/api/{entity}.api.ts"),
+            ($"{prefix}{{{{ module_name }}}}.model.ts.cstemplate.sbn", $"{entity}/contracts/{entity}.model.ts"),
+            ($"{prefix}{{{{ module_name }}}}.state.ts.cstemplate.sbn", $"{entity}/state/{entity}.state.ts"),
+            ($"{prefix}{{{{ module_name }}}}-list.component.ts.cstemplate.sbn", $"{entity}/pages/{entity}-list/{entity}-list.component.ts"),
+            ($"{prefix}{{{{ module_name }}}}-status-badge.component.ts.cstemplate.sbn", $"{entity}/components/{entity}-status-badge/{entity}-status-badge.component.ts"),
+        };
+
+        foreach (var (resource, outputPath) in templates)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            files[outputPath] = engine.RenderFromResource(resource, model);
+        }
 
         await Task.CompletedTask;
         return files;
+    }
+
+    private static string ApiVersionFrom(ApiContract contract)
+    {
+        // Endpoint paths look like /api/v1/invoices; fall back to v1 when the path has no version segment.
+        var match = System.Text.RegularExpressions.Regex.Match(contract.Endpoints.First().Path, "^/api/(v\\d+)/");
+        return match.Success ? match.Groups[1].Value : "v1";
     }
 
     private static string ToPluralEnglish(string singular)

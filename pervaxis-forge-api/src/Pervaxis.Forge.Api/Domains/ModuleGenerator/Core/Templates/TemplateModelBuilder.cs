@@ -3,9 +3,9 @@
 // See LICENSE file at root of repository for license information.
 
 using System.Text;
-using Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Contracts;
+using Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Contracts;
 
-namespace Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates;
+namespace Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates;
 
 /// <summary>
 /// Builds TemplateModel from GenerateModuleRequest.

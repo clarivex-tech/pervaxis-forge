@@ -9,10 +9,10 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Contracts;
-using Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates;
+using Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Contracts;
+using Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates;
 
-namespace Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Services;
+namespace Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Services;
 
 /// <summary>
 /// Orchestrates complete module generation (BFF + UI + SQL).
@@ -113,22 +113,22 @@ public sealed class ModuleGeneratorOrchestrator
             ApiVersion = request.ApiVersion,
             PageSize = request.PageSize,
             Timestamp = DateTime.UtcNow.ToString("O"),
-            Fields = request.Fields ?? Array.Empty<ModuleField>(),
+            Fields = (request.Fields ?? Array.Empty<ModuleField>()).ToList(),
             IncludeStatus = request.IncludeStatus
         };
 
         // UI templates to render
         var uiTemplates = new[]
         {
-            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.UI.domain.json.cstemplate.sbn", "domain.json"),
-            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.UI.domain.config.json.cstemplate.sbn", "domain.config.json"),
-            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.UI.routes.ts.cstemplate.sbn", "routes.ts"),
-            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.UI.{{ module_name }}.model.ts.cstemplate.sbn", $"{request.ModuleName.ToLower()}.model.ts"),
-            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.UI.{{ module_name }}.state.ts.cstemplate.sbn", $"{request.ModuleName.ToLower()}.state.ts"),
-            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.UI.{{ module_name }}.api.ts.cstemplate.sbn", $"{request.ModuleName.ToLower()}.api.ts"),
-            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.UI.{{ module_name }}-list.component.ts.cstemplate.sbn", $"{request.ModuleName.ToLower()}-list.component.ts"),
-            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.UI.{{ module_name }}-form.component.ts.cstemplate.sbn", $"{request.ModuleName.ToLower()}-form.component.ts"),
-            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.UI.{{ module_name }}-status-badge.component.ts.cstemplate.sbn", $"{request.ModuleName.ToLower()}-status-badge.component.ts"),
+            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.UI.domain.json.cstemplate.sbn", "domain.json"),
+            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.UI.domain.config.json.cstemplate.sbn", "domain.config.json"),
+            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.UI.routes.ts.cstemplate.sbn", "routes.ts"),
+            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.UI.{{ module_name }}.model.ts.cstemplate.sbn", $"{request.ModuleName.ToLower()}.model.ts"),
+            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.UI.{{ module_name }}.state.ts.cstemplate.sbn", $"{request.ModuleName.ToLower()}.state.ts"),
+            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.UI.{{ module_name }}.api.ts.cstemplate.sbn", $"{request.ModuleName.ToLower()}.api.ts"),
+            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.UI.{{ module_name }}-list.component.ts.cstemplate.sbn", $"{request.ModuleName.ToLower()}-list.component.ts"),
+            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.UI.{{ module_name }}-form.component.ts.cstemplate.sbn", $"{request.ModuleName.ToLower()}-form.component.ts"),
+            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.UI.{{ module_name }}-status-badge.component.ts.cstemplate.sbn", $"{request.ModuleName.ToLower()}-status-badge.component.ts"),
         };
 
         foreach (var (resourceName, outputName) in uiTemplates)
@@ -158,13 +158,15 @@ public sealed class ModuleGeneratorOrchestrator
         {
             ModuleName = request.ModuleName,
             ModuleNamePlural = ToPluralEnglish(request.ModuleName),
+            Namespace = $"app.domains.{request.ModuleName.ToLower()}",
+            ApiVersion = request.ApiVersion,
             Timestamp = DateTime.UtcNow.ToString("O"),
         };
 
         var sqlTemplates = new[]
         {
-            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.SQL.001_create_module.sql.cstemplate.sbn", "001_create_{0}.sql"),
-            ("Perpaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.SQL.001_rollback_module.sql.cstemplate.sbn", "001_rollback_{0}.sql"),
+            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.SQL.001_create_module.sql.cstemplate.sbn", "001_create_{0}.sql"),
+            ("Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.SQL.001_rollback_module.sql.cstemplate.sbn", "001_rollback_{0}.sql"),
         };
 
         foreach (var (resourceName, filenamePlaceholder) in sqlTemplates)
@@ -269,7 +271,7 @@ public sealed class ModuleGeneratorOrchestrator
             throw new ArgumentException("ModuleName is required.", nameof(request.ModuleName));
         if (string.IsNullOrWhiteSpace(request.Vertical))
             throw new ArgumentException("Vertical is required.", nameof(request.Vertical));
-        if (request.Fields == null || request.Fields.Count == 0)
+        if (request.Fields == null || !request.Fields.Any())
             throw new ArgumentException("At least one field is required.", nameof(request.Fields));
     }
 

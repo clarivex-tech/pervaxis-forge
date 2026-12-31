@@ -4,7 +4,7 @@
 
 import { Routes } from '@angular/router';
 
-export const {{ module_name | pascal_case }}ROUTES: Routes = [
+export const {{ module_name }}ROUTES: Routes = [
   {
     path: 'list',
     loadComponent: () =>
