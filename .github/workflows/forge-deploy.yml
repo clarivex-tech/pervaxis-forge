@@ -171,8 +171,9 @@ jobs:
           PGPASSWORD="$password" psql "host=$host port=5432 dbname=forge user=$user sslmode=require" \
             -v ON_ERROR_STOP=0 --quiet -c "DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;" || true
           
+          # Apply migrations without single-transaction (each statement is independent)
           PGPASSWORD="$password" psql "host=$host port=5432 dbname=forge user=$user sslmode=require" \
-            -v ON_ERROR_STOP=1 --single-transaction --quiet -f "$RUNNER_TEMP/migrate.sql"
+            -v ON_ERROR_STOP=1 --quiet -f "$RUNNER_TEMP/migrate.sql"
           echo "Migrations applied."
 
       - name: Update function code
