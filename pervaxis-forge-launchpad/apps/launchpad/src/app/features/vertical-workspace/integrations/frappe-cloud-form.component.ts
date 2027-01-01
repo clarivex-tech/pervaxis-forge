@@ -27,6 +27,7 @@ import {
 	inject,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -393,10 +394,11 @@ export class FrappeCloudFormComponent {
 		planId: ['basic', Validators.required],
 	});
 
-	readonly selectedPlan = computed(() => {
-		const planId = this.createForm.get('planId')?.value;
-		return this.availablePlans().find((p) => p.id === planId) || null;
+	// The form value is not a signal, so mirror it; a computed over createForm.get('planId')?.value never updates.
+	private readonly planId = toSignal(this.createForm.controls.planId.valueChanges, {
+		initialValue: this.createForm.controls.planId.value,
 	});
+	readonly selectedPlan = computed(() => this.availablePlans().find((p) => p.id === this.planId()) ?? null);
 
 	constructor() {
 		effect(() => {

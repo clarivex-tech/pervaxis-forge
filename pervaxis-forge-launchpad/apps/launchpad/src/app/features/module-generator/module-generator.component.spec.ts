@@ -20,6 +20,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { ActivatedRoute } from '@angular/router';
+import { of } from 'rxjs';
+import { VERTICAL_API_SERVICE } from '@core/api/vertical-api.service';
 import { ModuleGeneratorComponent } from './module-generator.component';
 
 function create(slug: string | null): ModuleGeneratorComponent {
@@ -30,6 +32,7 @@ function create(slug: string | null): ModuleGeneratorComponent {
 			provideHttpClient(),
 			provideHttpClientTesting(),
 			{ provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => slug } } } },
+			{ provide: VERTICAL_API_SERVICE, useValue: { listVerticals: () => of([{ slug: 'alpha' }, { slug: 'beta' }]) } },
 		],
 	});
 	const fixture = TestBed.createComponent(ModuleGeneratorComponent);
@@ -72,6 +75,11 @@ describe('ModuleGeneratorComponent', () => {
 			expect(field.includeInForm).toBe(true);
 			expect(field.isReadOnly).toBe(false);
 		}
+	});
+
+	it('fills the vertical dropdown from the API and keeps the route slug', () => {
+		const component = create('test-vertical');
+		expect(component.verticals()).toEqual(['test-vertical', 'alpha', 'beta']);
 	});
 
 	it('leaves the vertical empty when the route has no slug', () => {

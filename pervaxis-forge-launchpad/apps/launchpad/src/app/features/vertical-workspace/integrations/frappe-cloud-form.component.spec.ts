@@ -29,8 +29,8 @@ describe('FrappeCloudFormComponent', () => {
 	let component: FrappeCloudFormComponent;
 	let fixture: ComponentFixture<FrappeCloudFormComponent>;
 	let frappeApiService: MockFrappeApiService;
-	let dialogSpy: jasmine.Spy;
-	let snackBarSpy: jasmine.Spy;
+	let dialogSpy: jest.Mock;
+	let snackBarSpy: jest.Mock;
 
 	const mockPlans: FrappeCloudPlan[] = [
 		{
@@ -52,20 +52,30 @@ describe('FrappeCloudFormComponent', () => {
 	];
 
 	beforeEach(async () => {
+		dialogSpy = jest.fn();
+		snackBarSpy = jest.fn();
 		await TestBed.configureTestingModule({
 			imports: [FrappeCloudFormComponent],
 			providers: [
 				{ provide: FRAPPE_API_SERVICE, useClass: MockFrappeApiService },
-				{ provide: MatDialog, useValue: { open: jasmine.createSpy('open') } },
-				{ provide: MatSnackBar, useValue: { open: jasmine.createSpy('open') } },
+				{ provide: MatDialog, useValue: { open: dialogSpy } },
+				{ provide: MatSnackBar, useValue: { open: snackBarSpy } },
 			],
-		}).compileComponents();
+		})
+			// The component imports MatDialogModule, which provides a real MatDialog at component level and would shadow the stubs above.
+			.overrideComponent(FrappeCloudFormComponent, {
+				add: {
+					providers: [
+						{ provide: MatDialog, useValue: { open: dialogSpy } },
+						{ provide: MatSnackBar, useValue: { open: snackBarSpy } },
+					],
+				},
+			})
+			.compileComponents();
 
 		fixture = TestBed.createComponent(FrappeCloudFormComponent);
 		component = fixture.componentInstance;
 		frappeApiService = TestBed.inject(FRAPPE_API_SERVICE) as any;
-		dialogSpy = spyOn(TestBed.inject(MatDialog), 'open');
-		snackBarSpy = spyOn(TestBed.inject(MatSnackBar), 'open');
 	});
 
 	describe('Initialization', () => {
@@ -154,6 +164,8 @@ describe('FrappeCloudFormComponent', () => {
 			fixture.componentRef.setInput('verticalId', 'test-vertical');
 			fixture.componentRef.setInput('verticalName', 'Test');
 			fixture.detectChanges();
+			// The mock API answers after a delay; seed the plans so these tests do not depend on timing.
+			component.availablePlans.set(mockPlans);
 		});
 
 		it('should compute selected plan based on form value', (done) => {
@@ -185,6 +197,8 @@ describe('FrappeCloudFormComponent', () => {
 			fixture.componentRef.setInput('verticalId', 'test-vertical');
 			fixture.componentRef.setInput('verticalName', 'Test');
 			fixture.detectChanges();
+			// The mock API answers after a delay; seed the plans so these tests do not depend on timing.
+			component.availablePlans.set(mockPlans);
 		});
 
 		it('should open disclaimer modal on create click', () => {
@@ -195,7 +209,7 @@ describe('FrappeCloudFormComponent', () => {
 			const modalRefMock = {
 				afterClosed: () => of(true),
 			};
-			dialogSpy.and.returnValue(modalRefMock as any);
+			dialogSpy.mockReturnValue(modalRefMock as any);
 
 			component.onCreateClick();
 
@@ -214,7 +228,7 @@ describe('FrappeCloudFormComponent', () => {
 			const modalRefMock = {
 				afterClosed: () => of(true),
 			};
-			dialogSpy.and.returnValue(modalRefMock as any);
+			dialogSpy.mockReturnValue(modalRefMock as any);
 
 			component.onCreateClick();
 
@@ -232,7 +246,7 @@ describe('FrappeCloudFormComponent', () => {
 			const modalRefMock = {
 				afterClosed: () => of(true),
 			};
-			dialogSpy.and.returnValue(modalRefMock as any);
+			dialogSpy.mockReturnValue(modalRefMock as any);
 
 			component.onCreateClick();
 
@@ -240,7 +254,7 @@ describe('FrappeCloudFormComponent', () => {
 				expect(snackBarSpy).toHaveBeenCalledWith(
 					expect.stringContaining('successfully'),
 					'Close',
-					jasmine.any(Object),
+					expect.any(Object),
 				);
 				done();
 			}, 1000);
@@ -253,7 +267,7 @@ describe('FrappeCloudFormComponent', () => {
 			const modalRefMock = {
 				afterClosed: () => of(true),
 			};
-			dialogSpy.and.returnValue(modalRefMock as any);
+			dialogSpy.mockReturnValue(modalRefMock as any);
 
 			component.onCreateClick();
 

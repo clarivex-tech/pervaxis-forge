@@ -30,6 +30,7 @@ import { errorInterceptor } from '@core/http/interceptors/error.interceptor';
 import { loadingInterceptor } from '@core/http/interceptors/loading.interceptor';
 import { requestLoggingInterceptor } from '@core/http/interceptors/request-logging.interceptor';
 import { appRoutes } from './app.routes';
+import { FRAPPE_API_SERVICE, FrappeApiService, MockFrappeApiService } from '@core/api/frappe-api.service';
 import { VERTICAL_API_SERVICE, VerticalApiService } from '@core/api/vertical-api.service';
 import { MockVerticalApiService } from '@core/api/mock-vertical-api.service';
 import { GENERATION_API_SERVICE, GenerationApiService } from '@core/api/generation-api.service';
@@ -75,6 +76,10 @@ export const appConfig: ApplicationConfig = {
 		{
 			provide: STARTER_APPS_API_SERVICE,
 			useClass: environment.useMockApi ? MockStarterAppsApiService : StarterAppsApiService,
+		},
+		{
+			provide: FRAPPE_API_SERVICE,
+			useClass: environment.useMockApi ? MockFrappeApiService : FrappeApiService,
 		},
 	],
 };

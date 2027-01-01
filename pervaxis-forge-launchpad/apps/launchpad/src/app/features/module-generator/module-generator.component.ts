@@ -2,9 +2,10 @@
 // Licensed under the Proprietary License v1.0
 // See LICENSE file at root of repository for license information.
 
-import { Component, OnInit, inject, signal, computed } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, computed } from '@angular/core';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -17,6 +18,7 @@ import { MatCardModule } from '@angular/material/card';
 import { MatTableModule } from '@angular/material/table';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
+import { VERTICAL_API_SERVICE } from '@core/api/vertical-api.service';
 import { ModuleGeneratorService } from './services/module-generator.service';
 import { ModuleGeneratorState } from './state/module-generator.state';
 import { ModuleField } from './models/module-field.model';
@@ -52,6 +54,8 @@ const FIELD_DEFAULTS = {
 })
 export class ModuleGeneratorComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
+  private readonly verticalApi = inject(VERTICAL_API_SERVICE);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(ModuleGeneratorService);
   private readonly state = inject(ModuleGeneratorState);
@@ -63,7 +67,7 @@ export class ModuleGeneratorComponent implements OnInit {
 
   // State signals
   isLoading = signal(false);
-  verticals = signal<string[]>(['fiat-punto', 'fit-vertical']);
+  verticals = signal<string[]>([]);
   fieldTypes = signal(['string', 'int', 'decimal', 'boolean', 'date', 'datetime', 'enum']);
 
   // Fields table display
@@ -79,7 +83,7 @@ export class ModuleGeneratorComponent implements OnInit {
 
   ngOnInit(): void {
     this.initializeFormControls();
-    // The workspace link carries the vertical slug; the dropdown list is static, so add it if missing.
+    // The workspace link carries the vertical slug; keep it selectable even if the list has not loaded yet.
     const slug = this.route.snapshot.paramMap.get('slug');
     if (slug) {
       if (!this.verticals().includes(slug)) {
@@ -89,6 +93,18 @@ export class ModuleGeneratorComponent implements OnInit {
     }
     this.formValid.set(this.moduleForm.valid);
     this.moduleForm.statusChanges.subscribe(() => this.formValid.set(this.moduleForm.valid));
+    this.loadVerticals();
+  }
+
+  private loadVerticals(): void {
+    this.verticalApi
+      .listVerticals()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (list) =>
+          this.verticals.update((current) => [...new Set([...current, ...list.map((vertical) => vertical.slug)])]),
+        error: () => this.snackBar.open('Could not load verticals', 'Close', { duration: 3000 })
+      });
   }
 
   private initializeFormControls(): void {
