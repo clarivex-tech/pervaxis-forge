@@ -1,70 +1,63 @@
-// Copyright Clarivex Technologies - All Rights Reserved.
-// Licensed under the Proprietary License v1.0
-// See LICENSE file at root of repository for license information.
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+/**
+ ************************************************************************
+ * Copyright (C) 2027 Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
+{%- if has_date_column %}
+import { DatePipe } from '@angular/common';
+{%- endif %}
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
-import { InputTextModule } from 'primeng/inputtext';
-import { TableModule } from 'primeng/table';
-{%- if include_status %}
-import { SelectModule } from 'primeng/select';
-{%- endif %}
-import { {{ module_name }}Dto } from '../../contracts/{{ module_name_kebab }}.model';
-import { {{ module_name }}StateService } from '../../state/{{ module_name_kebab }}.state';
 import { {{ module_name }}FormComponent } from '../../components/{{ module_name_kebab }}-form/{{ module_name_kebab }}-form.component';
 {%- if include_status %}
-import { {{ module_name }}StatusBadgeComponent } from '../../components/{{ module_name_kebab }}-status-badge/{{ module_name_kebab }}-status-badge.component';
+import { {{ module_name_camel }}Statuses } from '../../constants/{{ module_name_kebab }}.constants';
+import { {{ module_name }}Draft, {{ module_name }}Status } from '../../contracts/{{ module_name_kebab }}.model';
+{%- else %}
+import { {{ module_name }}Draft } from '../../contracts/{{ module_name_kebab }}.model';
 {%- endif %}
+import { {{ module_name }}State } from '../../state/{{ module_name_kebab }}.state';
 
 @Component({
-  selector: 'app-{{ module_name_kebab }}-list',
+  selector: 'domain-{{ module_name_kebab }}-list',
   standalone: true,
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, ButtonModule, InputTextModule, TableModule, {% if include_status %}SelectModule, {{ module_name }}StatusBadgeComponent, {% endif %}{{ module_name }}FormComponent],
+  imports: [{% if has_date_column %}DatePipe, {% endif %}FormsModule, ButtonModule, {{ module_name }}FormComponent],
   templateUrl: './{{ module_name_kebab }}-list.component.html',
   styleUrl: './{{ module_name_kebab }}-list.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class {{ module_name }}ListComponent implements OnInit {
-  private readonly stateService = inject({{ module_name }}StateService);
+  readonly state = inject({{ module_name }}State);
+{%- if include_status %}
+  readonly statuses = {{ module_name_camel }}Statuses;
+{%- endif %}
 
-  protected readonly state = this.stateService.state;
-  protected readonly editing = signal<{{ module_name }}Dto | null>(null);
-  protected readonly formOpen = signal(false);
-
-  protected search = '';
-  protected status: string | null = null;
-  protected readonly statusOptions = [
-    { label: 'Active', value: 'active' },
-    { label: 'Inactive', value: 'inactive' },
-    { label: 'Pending', value: 'pending' },
-  ];
+  search = '';
+{%- if include_status %}
+  status: {{ module_name }}Status | '' = '';
+{%- endif %}
 
   ngOnInit(): void {
-    void this.stateService.loadList();
+    void this.state.load();
   }
 
-  protected onSearch(): void {
-    void this.stateService.loadList(1, this.search, this.status);
+  applyFilter(): void {
+    void this.state.applyFilter({ status: {% if include_status %}this.status === '' ? null : this.status{% else %}null{% endif %}, search: this.search });
   }
 
-  protected openCreate(): void {
-    this.editing.set(null);
-    this.formOpen.set(true);
-  }
-
-  protected openEdit(item: {{ module_name }}Dto): void {
-    this.editing.set(item);
-    this.formOpen.set(true);
-  }
-
-  protected closeForm(): void {
-    this.formOpen.set(false);
-    this.editing.set(null);
-  }
-
-  protected async onDelete(item: {{ module_name }}Dto): Promise<void> {
-    if (globalThis.confirm('Delete this {{ module_name }}?')) {
-      await this.stateService.delete(item.id);
-    }
+  save(draft: {{ module_name }}Draft): void {
+    void this.state.save(draft);
   }
 }

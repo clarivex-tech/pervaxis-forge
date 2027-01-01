@@ -1,0 +1,65 @@
+/*
+ ************************************************************************
+ * Copyright (C) 2027 Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+using Pervaxis.Core.Data.EntityFrameworkCore;
+
+namespace {{ namespace }}.Data.Entities;
+
+/// <summary>A tenant-owned {{ module_name }}. The platform sets and enforces TenantId.</summary>
+public sealed class {{ module_name }} : TenantEntity<Guid>
+{
+    private {{ module_name }}() { }
+
+    internal {{ module_name }}({% for f in write_fields %}{{ f.cs_declared_type }} {{ f.name_camel }}, {% endfor %}{% if include_status %}string status, {% endif %}DateTime now)
+    {
+        Id = Guid.NewGuid();
+{%- for f in write_fields %}
+        {{ f.name }} = {{ f.name_camel }};
+{%- endfor %}
+{%- if include_status %}
+        Status = status;
+{%- endif %}
+        CreatedAt = now;
+        UpdatedAt = now;
+        Version = Guid.NewGuid();
+    }
+{%- for f in fields %}
+{%- if f.description %}
+
+    /// <summary>{{ f.description }}</summary>
+{%- endif %}
+    public {{ f.cs_declared_type }} {{ f.name }} { get; private set; }{% if f.is_required and f.is_string %} = string.Empty;{% endif %}
+{%- endfor %}
+{%- if include_status %}
+    public string Status { get; private set; } = "active";
+{%- endif %}
+    public DateTime CreatedAt { get; private set; }
+    public DateTime UpdatedAt { get; private set; }
+    public Guid Version { get; private set; }
+
+    internal void Edit({% for f in write_fields %}{{ f.cs_declared_type }} {{ f.name_camel }}, {% endfor %}{% if include_status %}string status, {% endif %}DateTime now)
+    {
+{%- for f in write_fields %}
+        {{ f.name }} = {{ f.name_camel }};
+{%- endfor %}
+{%- if include_status %}
+        Status = status;
+{%- endif %}
+        UpdatedAt = now;
+        Version = Guid.NewGuid();
+    }
+}

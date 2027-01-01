@@ -1,52 +1,34 @@
-// Copyright Clarivex Technologies - All Rights Reserved.
-// Licensed under the Proprietary License v1.0
-// See LICENSE file at root of repository for license information.
-
-using System;
-using System.Collections.Generic;
-using System.Threading;
-using System.Threading.Tasks;
-using {{ namespace }}.Contracts;
+/*
+ ************************************************************************
+ * Copyright (C) 2027 Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+using {{ namespace }}.Contracts.Requests;
+using {{ namespace }}.Contracts.Responses;
 
 namespace {{ namespace }}.Services;
 
-/// <summary>
-/// Service contract for {{ module_name }} CRUD operations.
-/// </summary>
 public interface I{{ module_name }}Service
 {
-	/// <summary>
-	/// Get paginated list of {{ module_name_plural }}.
-	/// </summary>
-	Task<{{ module_name }}PageResponse> GetAsync(
-		int page = 1,
-		int pageSize = 20,
-		string? search = null,
-		string? status = null,
-		CancellationToken cancellationToken = default);
+    Task<{{ module_name }}Response> CreateAsync(Create{{ module_name }}Request request, CancellationToken cancellationToken);
 
-	/// <summary>
-	/// Get single {{ module_name }} by ID.
-	/// </summary>
-	Task<{{ module_name }}Dto> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<{{ module_name }}PageResponse> ListAsync(List{{ module_name_plural }}Request request, CancellationToken cancellationToken);
 
-	/// <summary>
-	/// Create new {{ module_name }}.
-	/// </summary>
-	Task<{{ module_name }}Dto> CreateAsync(
-		Create{{ module_name }}Dto request,
-		CancellationToken cancellationToken = default);
+    Task<{{ module_name }}Response?> GetAsync(Guid id, CancellationToken cancellationToken);
 
-	/// <summary>
-	/// Update existing {{ module_name }}.
-	/// </summary>
-	Task<{{ module_name }}Dto> UpdateAsync(
-		Guid id,
-		Update{{ module_name }}Dto request,
-		CancellationToken cancellationToken = default);
+    Task<{{ module_name }}Response?> UpdateAsync(Guid id, Guid expectedVersion, Update{{ module_name }}Request request, CancellationToken cancellationToken);
 
-	/// <summary>
-	/// Delete {{ module_name }} by ID.
-	/// </summary>
-	Task DeleteAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<bool> DeleteAsync(Guid id, Guid expectedVersion, CancellationToken cancellationToken);
 }

@@ -1,15 +1,20 @@
-// Copyright Clarivex Technologies - All Rights Reserved.
-// Licensed under the Proprietary License v1.0
-// See LICENSE file at root of repository for license information.
-export const {{ module_name_camel }}Constants = {
-  defaultPageSize: {{ page_size }},
-  maxPageSize: 100,
-{%- if include_status %}
-  statuses: ['active', 'inactive', 'pending'] as const,
-{%- endif %}
-  fields: {
-{%- for f in fields %}
-    {{ f.name_camel }}: { label: '{{ f.label }}', required: {{ f.is_required }}{% if f.is_string %}, maxLength: {{ f.max_length }}{% endif %} },
-{%- endfor %}
-  },
-} as const;
+/**
+ ************************************************************************
+ * Copyright (C) 2027 Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+export const {{ module_name_camel }}PageSize = {{ page_size }};
+export const {{ module_name_camel }}MaxPage = 10_000;
+export const {{ module_name_camel }}Statuses = ['active', 'inactive', 'pending'] as const;

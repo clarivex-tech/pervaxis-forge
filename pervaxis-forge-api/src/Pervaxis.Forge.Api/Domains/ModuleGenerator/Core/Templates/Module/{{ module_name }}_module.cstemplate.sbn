@@ -1,27 +1,42 @@
-// Copyright Clarivex Technologies - All Rights Reserved.
-// Licensed under the Proprietary License v1.0
-// See LICENSE file at root of repository for license information.
+/*
+ ************************************************************************
+ * Copyright (C) 2027 Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using {{ namespace }}.Data;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Pervaxis.Forge.Contracts.V1;
+using {{ namespace }}.Controllers;
+using {{ namespace }}.Data.Repositories;
 using {{ namespace }}.Services;
 using {{ namespace }}.Validators;
 
 namespace {{ namespace }};
 
-/// <summary>
-/// Registers the {{ module_name }} services. The repository needs a <c>Microsoft.EntityFrameworkCore.DbContext</c>;
-/// if your context is registered by its own type, add
-/// <c>services.AddScoped&lt;DbContext&gt;(sp =&gt; sp.GetRequiredService&lt;YourDbContext&gt;());</c>.
-/// </summary>
-public static class {{ module_name }}Module
+/// <summary>Registers the {{ module_name }} slice. The Intake-style host finds this module automatically.</summary>
+public sealed class {{ module_name_plural }}Module : IDomainModule
 {
-    public static IServiceCollection Add{{ module_name_plural }}Module(this IServiceCollection services)
+    public void Register(IServiceCollection services, IConfiguration configuration)
     {
-        services.AddScoped<I{{ module_name }}Repository, {{ module_name }}Repository>();
+        services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<I{{ module_name }}Service, {{ module_name }}Service>();
+        services.AddScoped<I{{ module_name }}Repository, {{ module_name }}Repository>();
+        services.AddScoped<{{ module_name }}RequestFilter>();
         services.AddScoped<Create{{ module_name }}Validator>();
         services.AddScoped<Update{{ module_name }}Validator>();
-        services.AddScoped<List{{ module_name }}QueryValidator>();
-        return services;
+        services.AddScoped<List{{ module_name_plural }}Validator>();
     }
 }

@@ -1,242 +1,118 @@
-// Copyright Clarivex Technologies - All Rights Reserved.
-// Licensed under the Proprietary License v1.0
-// See LICENSE file at root of repository for license information.
-
-using System;
-using System.Collections.Generic;
-using System.Threading;
-using System.Threading.Tasks;
+/*
+ ************************************************************************
+ * Copyright (C) 2027 Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using {{ namespace }}.Constants;
 using {{ namespace }}.Contracts;
+using {{ namespace }}.Contracts.Requests;
+using {{ namespace }}.Contracts.Responses;
 using {{ namespace }}.Services;
-using {{ namespace }}.Validators;
 
 namespace {{ namespace }}.Controllers;
 
-/// <summary>
-/// REST API controller for {{ module_name }} CRUD operations.
-/// Provides endpoints for managing {{ module_name_plural }}.
-/// </summary>
 [ApiController]
-[Route("api/{{ api_version }}/{{ module_name_plural_kebab }}")]
-[Produces("application/json")]
-public sealed class {{ module_name }}Controller : ControllerBase
+[Route({{ module_name }}Constants.Route)]
+[Authorize]
+[ServiceFilter(typeof({{ module_name }}RequestFilter))]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+public sealed class {{ module_name_plural }}Controller(I{{ module_name }}Service service) : ControllerBase
 {
-	private readonly I{{ module_name }}Service _service;
-	private readonly Create{{ module_name }}Validator _createValidator;
-	private readonly Update{{ module_name }}Validator _updateValidator;
-	private readonly List{{ module_name }}QueryValidator _listValidator;
+    [HttpPost]
+    [ProducesResponseType(typeof({{ module_name }}Response), StatusCodes.Status201Created)]
+    public async Task<IActionResult> CreateAsync([FromBody] Create{{ module_name }}Request request, CancellationToken cancellationToken)
+    {
+        if (Request.Query.Count != 0) return InvalidQuery();
+        var result = await service.CreateAsync(request, cancellationToken);
+        SetEtag(result);
+        return Created("/" + {{ module_name }}Constants.Route + "/" + result.Id.ToString("D"), result);
+    }
 
-	public {{ module_name }}Controller(
-		I{{ module_name }}Service service,
-		Create{{ module_name }}Validator createValidator,
-		Update{{ module_name }}Validator updateValidator,
-		List{{ module_name }}QueryValidator listValidator)
-	{
-		_service = service ?? throw new ArgumentNullException(nameof(service));
-		_createValidator = createValidator ?? throw new ArgumentNullException(nameof(createValidator));
-		_updateValidator = updateValidator ?? throw new ArgumentNullException(nameof(updateValidator));
-		_listValidator = listValidator ?? throw new ArgumentNullException(nameof(listValidator));
-	}
+    [HttpGet]
+    [ProducesResponseType(typeof({{ module_name }}PageResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ListAsync([FromQuery] List{{ module_name_plural }}Request request, CancellationToken cancellationToken)
+    {
+        if (Request.Query.Any(pair => pair.Key is not ("page" or "pageSize" or "status" or "search") || pair.Value.Count != 1)) return InvalidQuery();
+        return Ok(await service.ListAsync(request, cancellationToken));
+    }
 
-	/// <summary>
-	/// Get paginated list of {{ module_name_plural }}.
-	/// </summary>
-	/// <param name="page">Page number (default: 1)</param>
-	/// <param name="pageSize">Items per page (default: 20, max: 100)</param>
-	/// <param name="search">Search term for name field</param>
-	/// <param name="status">Filter by status (active, inactive, pending)</param>
-	/// <param name="cancellationToken">Cancellation token</param>
-	/// <response code="200">List of {{ module_name_plural }} returned successfully</response>
-	/// <response code="400">Invalid query parameters</response>
-	/// <response code="500">Internal server error</response>
-	[HttpGet]
-	[ProducesResponseType(typeof({{ module_name }}PageResponse), 200)]
-	[ProducesResponseType(400)]
-	[ProducesResponseType(500)]
-	public async Task<ActionResult<{{ module_name }}PageResponse>> List(
-		[FromQuery] int page = 1,
-		[FromQuery] int pageSize = 20,
-		[FromQuery] string? search = null,
-		[FromQuery] string? status = null,
-		CancellationToken cancellationToken = default)
-	{
-		// Validate query parameters
-		var query = new List{{ module_name }}Query(page, pageSize, search, status);
-		var validationResult = await _listValidator.ValidateAsync(query, cancellationToken);
-		
-		if (!validationResult.IsValid)
-		{
-			return BadRequest(new { errors = validationResult.Errors });
-		}
+    [HttpGet("{id:guid}")]
+    [ProducesResponseType(typeof({{ module_name }}Response), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetAsync(Guid id, CancellationToken cancellationToken)
+    {
+        if (Request.Query.Count != 0) return InvalidQuery();
+        var result = await service.GetAsync(id, cancellationToken);
+        if (result is null) return Missing();
+        SetEtag(result);
+        return Ok(result);
+    }
 
-		// Get paginated results
-		var result = await _service.GetAsync(page, pageSize, search, status, cancellationToken);
-		return Ok(result);
-	}
+    [HttpPut("{id:guid}")]
+    [ProducesResponseType(typeof({{ module_name }}Response), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status412PreconditionFailed)]
+    [ProducesResponseType(428)]
+    public async Task<IActionResult> UpdateAsync(Guid id, [FromBody] Update{{ module_name }}Request request, CancellationToken cancellationToken)
+    {
+        if (Request.Query.Count != 0) return InvalidQuery();
+        var error = ReadVersion(out var version);
+        if (error is not null) return error;
+        try
+        {
+            var result = await service.UpdateAsync(id, version, request, cancellationToken);
+            if (result is null) return Missing();
+            SetEtag(result);
+            return Ok(result);
+        }
+        catch ({{ module_name }}PreconditionException) { return Stale(); }
+    }
 
-	/// <summary>
-	/// Get single {{ module_name }} by ID.
-	/// </summary>
-	/// <param name="id">{{ module_name }} ID (UUID)</param>
-	/// <param name="cancellationToken">Cancellation token</param>
-	/// <response code="200">{{ module_name }} returned successfully</response>
-	/// <response code="404">{{ module_name }} not found</response>
-	/// <response code="500">Internal server error</response>
-	[HttpGet("{id}")]
-	[ProducesResponseType(typeof({{ module_name }}Dto), 200)]
-	[ProducesResponseType(404)]
-	[ProducesResponseType(500)]
-	public async Task<ActionResult<{{ module_name }}Dto>> GetById(
-		[FromRoute] Guid id,
-		CancellationToken cancellationToken = default)
-	{
-		if (id == Guid.Empty)
-		{
-			return BadRequest(new { error = "ID cannot be empty" });
-		}
+    [HttpDelete("{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status412PreconditionFailed)]
+    [ProducesResponseType(428)]
+    public async Task<IActionResult> DeleteAsync(Guid id, CancellationToken cancellationToken)
+    {
+        if (Request.Query.Count != 0) return InvalidQuery();
+        var error = ReadVersion(out var version);
+        if (error is not null) return error;
+        try { return await service.DeleteAsync(id, version, cancellationToken) ? NoContent() : Missing(); }
+        catch ({{ module_name }}PreconditionException) { return Stale(); }
+    }
 
-		try
-		{
-			var result = await _service.GetByIdAsync(id, cancellationToken);
-			return Ok(result);
-		}
-		catch (KeyNotFoundException)
-		{
-			return NotFound(new { error = $"{{ module_name }} with ID {id} not found" });
-		}
-	}
+    private ObjectResult? ReadVersion(out Guid version)
+    {
+        version = default;
+        if (!Request.Headers.TryGetValue("If-Match", out var headers))
+            return Problem(statusCode: 428, title: "If-Match is required.");
+        var value = headers.Count == 1 ? headers[0] : null;
+        if (value is null || value.Length != 38 || value[0] != '"' || value[^1] != '"'
+            || !Guid.TryParseExact(value[1..^1], "D", out version) || version == Guid.Empty)
+            return Problem(statusCode: 400, title: "If-Match must contain one strong version ETag.");
+        return null;
+    }
 
-	/// <summary>
-	/// Create new {{ module_name }}.
-	/// </summary>
-	/// <param name="request">Create request with required fields</param>
-	/// <param name="cancellationToken">Cancellation token</param>
-	/// <response code="201">{{ module_name }} created successfully</response>
-	/// <response code="400">Invalid request data</response>
-	/// <response code="409">Duplicate {{ module_name }}</response>
-	/// <response code="500">Internal server error</response>
-	[HttpPost]
-	[ProducesResponseType(typeof({{ module_name }}Dto), 201)]
-	[ProducesResponseType(400)]
-	[ProducesResponseType(409)]
-	[ProducesResponseType(500)]
-	public async Task<ActionResult<{{ module_name }}Dto>> Create(
-		[FromBody] Create{{ module_name }}Dto request,
-		CancellationToken cancellationToken = default)
-	{
-		if (request == null)
-		{
-			return BadRequest(new { error = "Request body is required" });
-		}
+    private void SetEtag({{ module_name }}Response result) => Response.Headers.ETag = "\"" + result.Version.ToString("D") + "\"";
 
-		// Validate request
-		var validationResult = await _createValidator.ValidateAsync(request, cancellationToken);
-		if (!validationResult.IsValid)
-		{
-			return BadRequest(new { errors = validationResult.Errors });
-		}
+    private ObjectResult Missing() => Problem(statusCode: 404, title: "Not Found", detail: "The requested {{ module_name }} was not found.");
 
-		try
-		{
-			var result = await _service.CreateAsync(request, cancellationToken);
-			return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
-		}
-		catch (InvalidOperationException ex)
-		{
-			return Conflict(new { error = ex.Message });
-		}
-	}
+    private ObjectResult Stale() => Problem(statusCode: 412, title: "Precondition Failed", detail: "The {{ module_name }} changed. Reload it before retrying.");
 
-	/// <summary>
-	/// Update existing {{ module_name }}.
-	/// </summary>
-	/// <param name="id">{{ module_name }} ID (UUID)</param>
-	/// <param name="request">Update request with required fields and version</param>
-	/// <param name="cancellationToken">Cancellation token</param>
-	/// <response code="200">{{ module_name }} updated successfully</response>
-	/// <response code="400">Invalid request data</response>
-	/// <response code="404">{{ module_name }} not found</response>
-	/// <response code="409">Conflict (duplicate)</response>
-	/// <response code="412">Precondition failed (version mismatch)</response>
-	/// <response code="500">Internal server error</response>
-	[HttpPut("{id}")]
-	[ProducesResponseType(typeof({{ module_name }}Dto), 200)]
-	[ProducesResponseType(400)]
-	[ProducesResponseType(404)]
-	[ProducesResponseType(409)]
-	[ProducesResponseType(412)]
-	[ProducesResponseType(500)]
-	public async Task<ActionResult<{{ module_name }}Dto>> Update(
-		[FromRoute] Guid id,
-		[FromBody] Update{{ module_name }}Dto request,
-		CancellationToken cancellationToken = default)
-	{
-		if (id == Guid.Empty)
-		{
-			return BadRequest(new { error = "ID cannot be empty" });
-		}
-
-		if (request == null)
-		{
-			return BadRequest(new { error = "Request body is required" });
-		}
-
-		// Validate request
-		var validationResult = await _updateValidator.ValidateAsync(request, cancellationToken);
-		if (!validationResult.IsValid)
-		{
-			return BadRequest(new { errors = validationResult.Errors });
-		}
-
-		try
-		{
-			var result = await _service.UpdateAsync(id, request, cancellationToken);
-			return Ok(result);
-		}
-		catch (KeyNotFoundException)
-		{
-			return NotFound(new { error = $"{{ module_name }} with ID {id} not found" });
-		}
-		catch (InvalidOperationException ex) when (ex.Message.Contains("Version mismatch"))
-		{
-			return StatusCode(412, new { error = "Precondition failed: version mismatch" });
-		}
-		catch (InvalidOperationException ex)
-		{
-			return Conflict(new { error = ex.Message });
-		}
-	}
-
-	/// <summary>
-	/// Delete {{ module_name }}.
-	/// </summary>
-	/// <param name="id">{{ module_name }} ID (UUID)</param>
-	/// <param name="cancellationToken">Cancellation token</param>
-	/// <response code="204">{{ module_name }} deleted successfully</response>
-	/// <response code="404">{{ module_name }} not found</response>
-	/// <response code="500">Internal server error</response>
-	[HttpDelete("{id}")]
-	[ProducesResponseType(204)]
-	[ProducesResponseType(404)]
-	[ProducesResponseType(500)]
-	public async Task<IActionResult> Delete(
-		[FromRoute] Guid id,
-		CancellationToken cancellationToken = default)
-	{
-		if (id == Guid.Empty)
-		{
-			return BadRequest(new { error = "ID cannot be empty" });
-		}
-
-		try
-		{
-			await _service.DeleteAsync(id, cancellationToken);
-			return NoContent();
-		}
-		catch (KeyNotFoundException)
-		{
-			return NotFound(new { error = $"{{ module_name }} with ID {id} not found" });
-		}
-	}
+    private ObjectResult InvalidQuery() => Problem(statusCode: 400, title: "Unsupported query parameters.");
 }

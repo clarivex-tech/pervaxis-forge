@@ -68,40 +68,32 @@ public sealed class UiModuleGeneratorService : IUiModuleGeneratorService
         return true;
     }
 
-    /// <summary>The 20-file domain blueprint (18 when the module has no status field).</summary>
+    /// <summary>The UI contract v1 domain: four registration files plus api, state, list page, form and specs.</summary>
     private static IEnumerable<(string Template, string OutputPath)> Templates(TemplateModel m)
     {
         var k = m.ModuleNameKebab;
-        var entity = $"{k}";
 
         yield return ("domain.json", "domain.json");
         yield return ("domain.config.json", "domain.config.json");
         yield return ("routes.ts", "routes.ts");
         yield return ("README.md", "README.md");
 
-        yield return ("{{ module_name }}.api.ts", $"{entity}/api/{k}.api.ts");
-        yield return ("{{ module_name }}.api.spec.ts", $"{entity}/api/{k}.api.spec.ts");
+        yield return ("{{ module_name }}.constants.ts", $"{k}/constants/{k}.constants.ts");
+        yield return ("{{ module_name }}.model.ts", $"{k}/contracts/{k}.model.ts");
 
-        yield return ("{{ module_name }}-form.component.ts", $"{entity}/components/{k}-form/{k}-form.component.ts");
-        yield return ("{{ module_name }}-form.component.html", $"{entity}/components/{k}-form/{k}-form.component.html");
-        yield return ("{{ module_name }}-form.component.scss", $"{entity}/components/{k}-form/{k}-form.component.scss");
-        yield return ("{{ module_name }}-form.component.spec.ts", $"{entity}/components/{k}-form/{k}-form.component.spec.ts");
+        yield return ("{{ module_name }}.api.ts", $"{k}/api/{k}.api.ts");
+        yield return ("{{ module_name }}.api.spec.ts", $"{k}/api/{k}.api.spec.ts");
 
-        if (m.IncludeStatus)
-        {
-            yield return ("{{ module_name }}-status-badge.component.ts", $"{entity}/components/{k}-status-badge/{k}-status-badge.component.ts");
-            yield return ("{{ module_name }}-status-badge.component.spec.ts", $"{entity}/components/{k}-status-badge/{k}-status-badge.component.spec.ts");
-        }
+        yield return ("{{ module_name }}.state.ts", $"{k}/state/{k}.state.ts");
+        yield return ("{{ module_name }}.state.spec.ts", $"{k}/state/{k}.state.spec.ts");
 
-        yield return ("{{ module_name }}.constants.ts", $"{entity}/constants/{k}.constants.ts");
-        yield return ("{{ module_name }}.model.ts", $"{entity}/contracts/{k}.model.ts");
+        yield return ("{{ module_name }}-form.component.ts", $"{k}/components/{k}-form/{k}-form.component.ts");
+        yield return ("{{ module_name }}-form.component.html", $"{k}/components/{k}-form/{k}-form.component.html");
+        yield return ("{{ module_name }}-form.component.scss", $"{k}/components/{k}-form/{k}-form.component.scss");
+        yield return ("{{ module_name }}-form.component.spec.ts", $"{k}/components/{k}-form/{k}-form.component.spec.ts");
 
-        yield return ("{{ module_name }}-list.component.ts", $"{entity}/pages/{k}-list/{k}-list.component.ts");
-        yield return ("{{ module_name }}-list.component.html", $"{entity}/pages/{k}-list/{k}-list.component.html");
-        yield return ("{{ module_name }}-list.component.scss", $"{entity}/pages/{k}-list/{k}-list.component.scss");
-        yield return ("{{ module_name }}-list.component.spec.ts", $"{entity}/pages/{k}-list/{k}-list.component.spec.ts");
-
-        yield return ("{{ module_name }}.state.ts", $"{entity}/state/{k}.state.ts");
-        yield return ("{{ module_name }}.state.spec.ts", $"{entity}/state/{k}.state.spec.ts");
+        yield return ("{{ module_name }}-list.component.ts", $"{k}/pages/{k}-list/{k}-list.component.ts");
+        yield return ("{{ module_name }}-list.component.html", $"{k}/pages/{k}-list/{k}-list.component.html");
+        yield return ("{{ module_name }}-list.component.scss", $"{k}/pages/{k}-list/{k}-list.component.scss");
     }
 }

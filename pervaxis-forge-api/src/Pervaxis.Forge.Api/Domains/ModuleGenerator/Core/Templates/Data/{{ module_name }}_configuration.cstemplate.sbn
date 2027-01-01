@@ -1,40 +1,50 @@
-// Copyright Clarivex Technologies - All Rights Reserved.
-// Licensed under the Proprietary License v1.0
-// See LICENSE file at root of repository for license information.
-using System;
+/*
+ ************************************************************************
+ * Copyright (C) 2027 Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using {{ namespace }}.Models;
+using {{ namespace }}.Data.Entities;
+{%- if include_status %}
+using {{ namespace }}.Constants;
+{%- endif %}
 
-namespace {{ namespace }}.Data;
+namespace {{ namespace }}.Data.Configurations;
 
-/// <summary>Call <c>modelBuilder.ApplyConfiguration(new {{ module_name }}Configuration())</c> from your DbContext.</summary>
 public sealed class {{ module_name }}Configuration : IEntityTypeConfiguration<{{ module_name }}>
 {
     public void Configure(EntityTypeBuilder<{{ module_name }}> builder)
     {
-        ArgumentNullException.ThrowIfNull(builder);
-
-        builder.ToTable("{{ table_name }}").HasKey(x => x.Id);
-
-        builder.Property(x => x.Id).HasColumnName("id").HasColumnType("uuid").ValueGeneratedNever();
+        builder.ToTable("{{ table_name }}");
+        builder.Property(row => row.Id).ValueGeneratedNever();
 {%- for f in fields %}
-
-        builder.Property(x => x.{{ f.name }})
-            .HasColumnName("{{ f.column_name }}")
-            .HasColumnType("{{ f.sql_type }}"){% if f.is_required %}
-            .IsRequired(){% endif %};
+{%- if f.is_string %}
+        builder.Property(row => row.{{ f.name }}){% if f.is_required %}.IsRequired(){% endif %}.HasMaxLength({{ f.max_length }});
+{%- elsif f.cs_type == "decimal" %}
+        builder.Property(row => row.{{ f.name }}).HasColumnType("numeric(18,2)");
+{%- elsif f.is_date_only %}
+        builder.Property(row => row.{{ f.name }}).HasColumnType("date");
+{%- endif %}
 {%- endfor %}
 {%- if include_status %}
-
-        builder.Property(x => x.Status).HasColumnName("status").HasColumnType("varchar(50)").HasDefaultValue("active");
-        builder.HasIndex(x => x.Status);
+        builder.Property(row => row.Status).IsRequired().HasMaxLength({{ module_name }}Constants.StatusLength);
 {%- endif %}
-
-        builder.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp with time zone");
-        builder.Property(x => x.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamp with time zone");
-        builder.Property(x => x.Version).HasColumnName("version").HasColumnType("integer").IsConcurrencyToken().HasDefaultValue(1);
-
-        builder.HasIndex(x => x.CreatedAt);
+        builder.Property(row => row.CreatedAt).Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Throw);
+        builder.Property(row => row.Version).IsConcurrencyToken();
+        builder.HasIndex("TenantId", nameof({{ module_name }}.CreatedAt), nameof({{ module_name }}.Id)).HasDatabaseName("IX_{{ table_name }}_tenant_created_id");
     }
 }

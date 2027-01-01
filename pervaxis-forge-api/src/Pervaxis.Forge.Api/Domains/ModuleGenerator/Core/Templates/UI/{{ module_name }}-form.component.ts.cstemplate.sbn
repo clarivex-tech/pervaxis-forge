@@ -1,87 +1,91 @@
-// Copyright Clarivex Technologies - All Rights Reserved.
-// Licensed under the Proprietary License v1.0
-// See LICENSE file at root of repository for license information.
-import { ChangeDetectionStrategy, Component, effect, inject, input, output } from '@angular/core';
+/**
+ ************************************************************************
+ * Copyright (C) 2027 Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
-import { CheckboxModule } from 'primeng/checkbox';
-import { InputNumberModule } from 'primeng/inputnumber';
-import { InputTextModule } from 'primeng/inputtext';
-import { SelectModule } from 'primeng/select';
-import { Create{{ module_name }}Dto, Update{{ module_name }}Dto, {{ module_name }}Dto } from '../../contracts/{{ module_name_kebab }}.model';
-import { {{ module_name }}StateService } from '../../state/{{ module_name_kebab }}.state';
+{%- if include_status %}
+import { {{ module_name_camel }}Statuses } from '../../constants/{{ module_name_kebab }}.constants';
+import { {{ module_name }}, {{ module_name }}Draft, {{ module_name }}Status } from '../../contracts/{{ module_name_kebab }}.model';
+{%- else %}
+import { {{ module_name }}, {{ module_name }}Draft } from '../../contracts/{{ module_name_kebab }}.model';
+{%- endif %}
 
 @Component({
-  selector: 'app-{{ module_name_kebab }}-form',
+  selector: 'domain-{{ module_name_kebab }}-form',
   standalone: true,
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, ButtonModule, CheckboxModule, InputNumberModule, InputTextModule, SelectModule],
+  imports: [ReactiveFormsModule, ButtonModule],
   templateUrl: './{{ module_name_kebab }}-form.component.html',
   styleUrl: './{{ module_name_kebab }}-form.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class {{ module_name }}FormComponent {
-  private readonly stateService = inject({{ module_name }}StateService);
+export class {{ module_name }}FormComponent implements OnChanges {
+  @Input() record: {{ module_name }} | null = null;
+  @Input() busy = false;
+  @Output() readonly saveDraft = new EventEmitter<{{ module_name }}Draft>();
+  @Output() readonly cancelled = new EventEmitter<void>();
+{%- if include_status %}
 
-  /** The record being edited, or null to create a new one. */
-  readonly item = input<{{ module_name }}Dto | null>(null);
-  readonly saved = output<{{ module_name }}Dto>();
-  readonly cancelled = output<void>();
-
+  readonly statuses = {{ module_name_camel }}Statuses;
+{%- endif %}
 {%- for f in form_fields %}
 {%- if f.is_enum %}
 
-  protected readonly {{ f.name_camel }}Options = [{% for v in f.enum_values %}'{{ v }}'{% unless forloop.last %}, {% endunless %}{% endfor %}];
+  readonly {{ f.name_camel }}Options: readonly string[] = [{% for v in f.enum_values %}'{{ v }}'{% unless forloop.last %}, {% endunless %}{% endfor %}];
 {%- endif %}
 {%- endfor %}
-{%- if include_status %}
-
-  protected readonly statusOptions = ['active', 'inactive', 'pending'];
-{%- endif %}
 
   readonly form = new FormGroup({
 {%- for f in form_fields %}
-{%- if f.is_bool %}
-    {{ f.name_camel }}: new FormControl<boolean>(false, { nonNullable: true }),
-{%- else %}
-    {{ f.name_camel }}: new FormControl<{{ f.ts_type }} | null>(null, {
-      validators: [{% if f.is_required %}Validators.required{% if f.is_string or f.min_text or f.max_text %}, {% endif %}{% endif %}{% if f.is_string %}Validators.maxLength({{ f.max_length }}){% if f.min_text or f.max_text %}, {% endif %}{% endif %}{% if f.min_text %}Validators.min({{ f.min_text }}){% if f.max_text %}, {% endif %}{% endif %}{% if f.max_text %}Validators.max({{ f.max_text }}){% endif %}],
-    }),
-{%- endif %}
+    {{ f.name_camel }}: {{ f.ts_form_control }},
 {%- endfor %}
 {%- if include_status %}
-    status: new FormControl<'active' | 'inactive' | 'pending'>('active', { nonNullable: true }),
+    status: new FormControl<{{ module_name }}Status>('active', { nonNullable: true }),
 {%- endif %}
   });
 
-  constructor() {
-    effect(() => {
-      const current = this.item();
-      if (current) {
-        this.form.patchValue(current);
-      } else {
-        this.form.reset();
-      }
-    });
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['record']) {
+      this.form.reset({
+{%- for f in form_fields %}
+        {{ f.name_camel }}: {{ f.ts_form_initial }},
+{%- endfor %}
+{%- if include_status %}
+        status: this.record?.status ?? 'active',
+{%- endif %}
+      });
+    }
   }
 
-  protected async onSubmit(): Promise<void> {
-    if (this.form.invalid) {
-      this.form.markAllAsTouched();
-      return;
-    }
-
+  submit(): void {
+    this.form.markAllAsTouched();
+    if (this.form.invalid || this.busy) return;
     const value = this.form.getRawValue();
-    const current = this.item();
-    const result = current
-      ? await this.stateService.update(current.id, { ...value, version: current.version } as Update{{ module_name }}Dto)
-      : await this.stateService.create(value as Create{{ module_name }}Dto);
-
-    if (result) {
-      this.saved.emit(result);
-    }
-  }
-
-  protected onCancel(): void {
-    this.cancelled.emit();
+    this.saveDraft.emit({
+{%- for f in write_fields %}
+{%- if f.include_in_form %}
+      {{ f.name_camel }}: {{ f.ts_submit_expr }},
+{%- else %}
+      {{ f.name_camel }}: {% if f.is_required %}{% if f.is_numeric %}0{% elsif f.is_bool %}false{% else %}''{% endif %}{% else %}null{% endif %},
+{%- endif %}
+{%- endfor %}
+{%- if include_status %}
+      status: value.status,
+{%- endif %}
+    });
   }
 }

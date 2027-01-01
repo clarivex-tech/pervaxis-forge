@@ -1,45 +1,61 @@
-// Copyright Clarivex Technologies - All Rights Reserved.
-// Licensed under the Proprietary License v1.0
-// See LICENSE file at root of repository for license information.
-using System.Linq;
+/*
+ ************************************************************************
+ * Copyright (C) 2027 Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
 using FluentValidation;
-using {{ namespace }}.Contracts;
+using {{ namespace }}.Constants;
+using {{ namespace }}.Contracts.Requests;
 
 namespace {{ namespace }}.Validators;
 
-public sealed class Create{{ module_name }}Validator : AbstractValidator<Create{{ module_name }}Dto>
+public sealed class Create{{ module_name }}Validator : AbstractValidator<Create{{ module_name }}Request>
 {
     public Create{{ module_name }}Validator()
     {
-{%- for f in fields %}
-{%- if f.is_read_only == false and f.has_rules %}
-
-        RuleFor(x => x.{{ f.name }})
+{%- for f in write_fields %}
+{%- if f.has_rules %}
+        RuleFor(request => request.{{ f.name }})
 {%- if f.is_string and f.is_required %}
-            .NotEmpty().WithMessage("{{ f.label }} is required.")
+            .NotEmpty()
 {%- endif %}
 {%- if f.is_string %}
-            .MaximumLength({{ f.max_length }}).WithMessage("{{ f.label }} must not exceed {{ f.max_length }} characters.")
+            .MaximumLength({{ f.max_length }})
+{%- endif %}
+{%- if f.is_date and f.is_required %}
+            .NotEmpty()
+{%- endif %}
+{%- if f.cs_type == "decimal" %}
+            .PrecisionScale(18, 2, false)
 {%- endif %}
 {%- if f.is_numeric and f.min_literal %}
-            .GreaterThanOrEqualTo({{ f.min_literal }}).WithMessage("{{ f.label }} must be at least {{ f.min_text }}.")
+            .GreaterThanOrEqualTo({{ f.min_literal }})
 {%- endif %}
 {%- if f.is_numeric and f.max_literal %}
-            .LessThanOrEqualTo({{ f.max_literal }}).WithMessage("{{ f.label }} must be at most {{ f.max_text }}.")
+            .LessThanOrEqualTo({{ f.max_literal }})
 {%- endif %}
 {%- if f.is_enum %}
-            .Must(v => v is null || new[] { {% for v in f.enum_values %}"{{ v }}"{% unless forloop.last %}, {% endunless %}{% endfor %} }.Contains(v)).WithMessage("{{ f.label }} has an invalid value.")
+            .Must(value => value is null || new[] { {% for v in f.enum_values %}"{{ v }}"{% unless forloop.last %}, {% endunless %}{% endfor %} }.Contains(value))
+            .WithMessage("{{ f.label }} has an invalid value.")
 {%- endif %}
             ;
 {%- endif %}
 {%- endfor %}
 {%- if include_status %}
-
-        RuleFor(x => x.Status)
-            .NotEmpty().WithMessage("Status is required.")
-            .Must(x => x == "active" || x == "inactive" || x == "pending")
+        RuleFor(request => request.Status).Must(status => {{ module_name }}Constants.Statuses.Contains(status))
             .WithMessage("Status must be 'active', 'inactive', or 'pending'.");
 {%- endif %}
-
     }
 }

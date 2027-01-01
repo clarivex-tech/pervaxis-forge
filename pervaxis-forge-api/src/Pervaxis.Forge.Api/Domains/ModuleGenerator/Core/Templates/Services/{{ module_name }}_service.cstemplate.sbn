@@ -1,119 +1,115 @@
-// Copyright Clarivex Technologies - All Rights Reserved.
-// Licensed under the Proprietary License v1.0
-// See LICENSE file at root of repository for license information.
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
-using Microsoft.EntityFrameworkCore;
-using {{ namespace }}.Contracts;
-using {{ namespace }}.Data;
+/*
+ ************************************************************************
+ * Copyright (C) 2027 Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+using FluentValidation;
+using Pervaxis.Core.Abstractions.Data;
+using {{ namespace }}.Contracts.Requests;
+using {{ namespace }}.Contracts.Responses;
+using {{ namespace }}.Data.Repositories;
 using {{ namespace }}.Mappings;
+using {{ namespace }}.Validators;
 
 namespace {{ namespace }}.Services;
 
-public sealed class {{ module_name }}Service : I{{ module_name }}Service
+public sealed class {{ module_name }}Service(
+    I{{ module_name }}Repository repository, IUnitOfWork unitOfWork, TimeProvider clock,
+    Create{{ module_name }}Validator createValidator, Update{{ module_name }}Validator updateValidator,
+    List{{ module_name_plural }}Validator listValidator) : I{{ module_name }}Service
 {
-    private readonly I{{ module_name }}Repository _repository;
-
-    public {{ module_name }}Service(I{{ module_name }}Repository repository)
+    public async Task<{{ module_name }}Response> CreateAsync(Create{{ module_name }}Request request, CancellationToken cancellationToken)
     {
-        _repository = repository ?? throw new ArgumentNullException(nameof(repository));
+        try
+        {
+            await createValidator.ValidateAndThrowAsync(request, cancellationToken);
+            var entity = await repository.CreateAsync({% for f in write_fields %}{{ f.request_expr }}, {% endfor %}{% if include_status %}request.Status, {% endif %}
+                clock.GetUtcNow().UtcDateTime, cancellationToken);
+            await unitOfWork.CommitAsync(cancellationToken);
+            return entity.ToResponse();
+        }
+        catch
+        {
+            await unitOfWork.RollbackAsync(CancellationToken.None);
+            throw;
+        }
     }
 
-    public async Task<{{ module_name }}PageResponse> GetAsync(
-        int page = 1,
-        int pageSize = 20,
-        string? search = null,
-        string? status = null,
-        CancellationToken cancellationToken = default)
+    public async Task<{{ module_name }}PageResponse> ListAsync(List{{ module_name_plural }}Request request, CancellationToken cancellationToken)
     {
-        if (page < 1) page = 1;
-        if (pageSize < 1) pageSize = 20;
-        if (pageSize > 100) pageSize = 100;
-
-        var query = _repository.Query();
-{%- if search_fields.size > 0 %}
-
-        if (!string.IsNullOrWhiteSpace(search))
+        await listValidator.ValidateAndThrowAsync(request, cancellationToken);
+        var rows = await repository.ListAsync(request.Page, request.PageSize, request.Status, request.Search?.Trim(), cancellationToken);
+        return new {{ module_name }}PageResponse
         {
-            query = query.Where(x =>{% for f in search_fields %} (x.{{ f.name }} != null && x.{{ f.name }}.Contains(search)){% unless forloop.last %} ||{% endunless %}{% endfor %});
+            Items = rows.Take(request.PageSize).Select(row => row.ToResponse()).ToArray(),
+            Page = request.Page,
+            PageSize = request.PageSize,
+            HasMore = rows.Count > request.PageSize,
+        };
+    }
+
+    public async Task<{{ module_name }}Response?> GetAsync(Guid id, CancellationToken cancellationToken)
+        => (await repository.GetAsync(id, cancellationToken))?.ToResponse();
+
+    public async Task<{{ module_name }}Response?> UpdateAsync(Guid id, Guid expectedVersion, Update{{ module_name }}Request request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await updateValidator.ValidateAndThrowAsync(request, cancellationToken);
+            var entity = await repository.UpdateAsync(id, expectedVersion, {% for f in write_fields %}{{ f.request_expr }}, {% endfor %}{% if include_status %}request.Status, {% endif %}
+                clock.GetUtcNow().UtcDateTime, cancellationToken);
+            if (entity is null)
+            {
+                await unitOfWork.RollbackAsync(CancellationToken.None);
+                return null;
+            }
+
+            await unitOfWork.CommitAsync(cancellationToken);
+            return entity.ToResponse();
         }
+        catch
+        {
+            await unitOfWork.RollbackAsync(CancellationToken.None);
+            throw;
+        }
+    }
+
+    public async Task<bool> DeleteAsync(Guid id, Guid expectedVersion, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var deleted = await repository.DeleteAsync(id, expectedVersion, cancellationToken);
+            if (deleted)
+                await unitOfWork.CommitAsync(cancellationToken);
+            return deleted;
+        }
+        catch
+        {
+            await unitOfWork.RollbackAsync(CancellationToken.None);
+            throw;
+        }
+    }
+{%- if has_optional_string %}
+
+    private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 {%- endif %}
-{%- if include_status %}
+{%- if has_date_time %}
 
-        if (!string.IsNullOrWhiteSpace(status))
-        {
-            query = query.Where(x => x.Status == status);
-        }
+    /// <summary>Npgsql only writes UTC values to timestamptz, so an unspecified kind is treated as UTC.</summary>
+    private static DateTime AsUtc(DateTime value) => value.Kind == DateTimeKind.Unspecified
+        ? DateTime.SpecifyKind(value, DateTimeKind.Utc)
+        : value.ToUniversalTime();
 {%- endif %}
-
-        var totalCount = await query.CountAsync(cancellationToken);
-        var totalPages = (totalCount + pageSize - 1) / pageSize;
-
-        var items = await query
-            .OrderByDescending(x => x.CreatedAt)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .ToListAsync(cancellationToken);
-
-        return new {{ module_name }}PageResponse(items.Select(x => x.ToDto()).ToList(), page, pageSize, totalCount, totalPages);
-    }
-
-    public async Task<{{ module_name }}Dto> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
-    {
-        if (id == Guid.Empty)
-        {
-            throw new ArgumentException("ID cannot be empty.", nameof(id));
-        }
-
-        var entity = await _repository.GetByIdAsync(id, cancellationToken)
-            ?? throw new KeyNotFoundException($"{{ module_name }} with ID {id} not found.");
-        return entity.ToDto();
-    }
-
-    public async Task<{{ module_name }}Dto> CreateAsync(Create{{ module_name }}Dto request, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-
-        var entity = request.ToEntity(DateTime.UtcNow);
-        await _repository.AddAsync(entity, cancellationToken);
-        await _repository.SaveChangesAsync(cancellationToken);
-        return entity.ToDto();
-    }
-
-    public async Task<{{ module_name }}Dto> UpdateAsync(Guid id, Update{{ module_name }}Dto request, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        if (id == Guid.Empty)
-        {
-            throw new ArgumentException("ID cannot be empty.", nameof(id));
-        }
-
-        var entity = await _repository.GetByIdAsync(id, cancellationToken)
-            ?? throw new KeyNotFoundException($"{{ module_name }} with ID {id} not found.");
-
-        if (request.Version != entity.Version)
-        {
-            throw new InvalidOperationException("Version mismatch. The record has been modified by another user.");
-        }
-
-        request.Apply(entity, DateTime.UtcNow);
-        await _repository.SaveChangesAsync(cancellationToken);
-        return entity.ToDto();
-    }
-
-    public async Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
-    {
-        if (id == Guid.Empty)
-        {
-            throw new ArgumentException("ID cannot be empty.", nameof(id));
-        }
-
-        var entity = await _repository.GetByIdAsync(id, cancellationToken)
-            ?? throw new KeyNotFoundException($"{{ module_name }} with ID {id} not found.");
-        await _repository.DeleteAsync(entity, cancellationToken);
-        await _repository.SaveChangesAsync(cancellationToken);
-    }
 }

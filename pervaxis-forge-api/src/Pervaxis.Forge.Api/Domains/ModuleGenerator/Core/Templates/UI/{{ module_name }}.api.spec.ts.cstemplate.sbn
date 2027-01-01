@@ -1,37 +1,78 @@
-// Copyright Clarivex Technologies - All Rights Reserved.
-// Licensed under the Proprietary License v1.0
-// See LICENSE file at root of repository for license information.
+/**
+ ************************************************************************
+ * Copyright (C) 2027 Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { {{ module_name }}Api } from './{{ module_name_kebab }}.api';
+import { firstValueFrom, of } from 'rxjs';
+import { DOMAIN_HTTP, DOMAIN_OPTIONS, DomainHttpResponseV1 } from '@forge/ui-contracts/v1';
+import { {{ module_name }}Api, {{ module_name }}ProtocolError } from './{{ module_name_kebab }}.api';
+import { {{ module_name }} } from '../contracts/{{ module_name_kebab }}.model';
+
+const recordId = '123e4567-e89b-12d3-a456-426614174000';
+const version = '223e4567-e89b-12d3-a456-426614174000';
+const record: {{ module_name }} = {
+  id: recordId,
+{%- for f in fields %}
+  {{ f.name_camel }}: {{ f.ts_sample }},
+{%- endfor %}
+{%- if include_status %}
+  status: 'active',
+{%- endif %}
+  createdAt: '2027-01-01T00:00:00Z',
+  updatedAt: '2027-01-01T00:00:00Z',
+  version,
+};
+
+function response<T>(body: T | null, status: number): DomainHttpResponseV1<T> {
+  return { body, status, header: () => null };
+}
 
 describe('{{ module_name }}Api', () => {
   let api: {{ module_name }}Api;
-  let http: HttpTestingController;
+  let http: { getResponse: jasmine.Spy; postResponse: jasmine.Spy; putResponse: jasmine.Spy; deleteResponse: jasmine.Spy };
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    http = {
+      getResponse: jasmine.createSpy('getResponse'),
+      postResponse: jasmine.createSpy('postResponse'),
+      putResponse: jasmine.createSpy('putResponse'),
+      deleteResponse: jasmine.createSpy('deleteResponse'),
+    };
+    TestBed.configureTestingModule({ providers: [
+      {{ module_name }}Api,
+      { provide: DOMAIN_HTTP, useValue: http },
+      { provide: DOMAIN_OPTIONS, useValue: { apiPath: '/api/{{ api_version }}/{{ module_name_plural_kebab }}' } },
+    ] });
     api = TestBed.inject({{ module_name }}Api);
-    http = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => http.verify());
-
-  it('lists with paging parameters', () => {
-    api.list(2, 10, 'abc').subscribe();
-    const req = http.expectOne((r) => r.url === '/api/{{ api_version }}/{{ module_name_plural_kebab }}');
-    expect(req.request.method).toBe('GET');
-    expect(req.request.params.get('page')).toBe('2');
-    expect(req.request.params.get('pageSize')).toBe('10');
-    expect(req.request.params.get('search')).toBe('abc');
-    req.flush({ items: [], page: 2, pageSize: 10, totalCount: 0, totalPages: 0 });
+  it('lists with page and page size and validates the page shape', async () => {
+    http.getResponse.and.returnValue(of(response({ items: [record], page: 1, pageSize: {{ page_size }}, hasMore: false }, 200)));
+    const result = await firstValueFrom(api.list(1, { status: null, search: '' }));
+    expect(http.getResponse).toHaveBeenCalledOnceWith('/api/{{ api_version }}/{{ module_name_plural_kebab }}', { page: '1', pageSize: '{{ page_size }}' });
+    expect(result.items.length).toBe(1);
   });
 
-  it('deletes by id', () => {
-    api.delete('abc').subscribe();
-    const req = http.expectOne('/api/{{ api_version }}/{{ module_name_plural_kebab }}/abc');
-    expect(req.request.method).toBe('DELETE');
-    req.flush(null);
+  it('rejects a page outside the supported range', () => {
+    expect(() => api.list(0, { status: null, search: '' })).toThrowError({{ module_name }}ProtocolError);
+  });
+
+  it('sends the strong version as If-Match on delete', async () => {
+    http.deleteResponse.and.returnValue(of(response(null, 204)));
+    await firstValueFrom(api.delete(record));
+    expect(http.deleteResponse).toHaveBeenCalledOnceWith('/api/{{ api_version }}/{{ module_name_plural_kebab }}/' + recordId, { 'If-Match': '"' + version + '"' });
   });
 });
