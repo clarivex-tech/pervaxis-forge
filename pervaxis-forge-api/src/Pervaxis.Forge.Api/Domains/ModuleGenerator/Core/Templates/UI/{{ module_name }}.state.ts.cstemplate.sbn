@@ -1,43 +1,38 @@
-// Copyright Clarivex Technologies - All Rights Reserved.
-// Licensed under the Proprietary License v1.0
-// See LICENSE file at root of repository for license information.
+/**
+ ************************************************************************
+ * Copyright (C) 2027 Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
 import { HttpErrorResponse } from '@angular/common/http';
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { {{ module_name }}Api } from '../api/{{ module_name_kebab }}.api';
-import { Create{{ module_name }}Dto, Update{{ module_name }}Dto, {{ module_name }}Dto } from '../contracts/{{ module_name_kebab }}.model';
-import domainConfig from '../../domain.config.json';
+import { DOMAIN_SESSION_STATE } from '@forge/ui-contracts/v1';
+import { {{ module_name }}Api, {{ module_name }}ProtocolError } from '../api/{{ module_name_kebab }}.api';
+import { {{ module_name_camel }}MaxPage } from '../constants/{{ module_name_kebab }}.constants';
+import { {{ module_name }}, {{ module_name }}Draft, {{ module_name }}Filter } from '../contracts/{{ module_name_kebab }}.model';
 
-export interface {{ module_name }}State {
-  items: {{ module_name }}Dto[];
-  page: number;
-  pageSize: number;
-  totalCount: number;
-  totalPages: number;
-  search: string;
-  status: string | null;
-  loading: boolean;
-  error: string | null;
-}
+const emptyFilter: {{ module_name }}Filter = { status: null, search: '' };
 
-const initialState: {{ module_name }}State = {
-  items: [],
-  page: 1,
-  pageSize: domainConfig.pageSize,
-  totalCount: 0,
-  totalPages: 0,
-  search: '',
-  status: null,
-  loading: false,
-  error: null,
-};
-
-/** Maps an HTTP failure to a message the user can act on. */
+/** Maps a failed request to a message the user can act on. */
 export function {{ module_name_camel }}ErrorMessage(error: unknown): string {
-  if (!(error instanceof HttpErrorResponse)) {
-    return error instanceof Error ? error.message : 'Something went wrong.';
-  }
+  if (error instanceof {{ module_name }}ProtocolError) return 'The service returned an unexpected response.';
+  if (!(error instanceof HttpErrorResponse)) return 'Something went wrong. Try again.';
   switch (error.status) {
+    case 400:
+    case 422:
+      return 'The request was rejected. Check the values and try again.';
     case 401:
       return 'Your session has expired. Sign in again.';
     case 403:
@@ -46,87 +41,145 @@ export function {{ module_name_camel }}ErrorMessage(error: unknown): string {
       return 'The record was not found. It may have been deleted.';
     case 412:
     case 428:
-      return 'The record was changed by someone else. Reload it and try again.';
+      return 'The record was changed by someone else. Reload the list and try again.';
     default:
-      return error.status >= 500 ? 'The server had a problem. Try again later.' : 'The request was rejected.';
+      return error.status >= 500 ? 'The server had a problem. Try again later.' : 'The request failed.';
   }
 }
 
-@Injectable({ providedIn: 'root' })
-export class {{ module_name }}StateService {
+@Injectable()
+export class {{ module_name }}State {
   private readonly api = inject({{ module_name }}Api);
-  private readonly stateSignal = signal<{{ module_name }}State>(initialState);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly sessionState = inject(DOMAIN_SESSION_STATE);
 
-  readonly state = this.stateSignal.asReadonly();
-  readonly items = computed(() => this.state().items);
-  readonly loading = computed(() => this.state().loading);
-  readonly error = computed(() => this.state().error);
+  readonly items = signal<readonly {{ module_name }}[]>([]);
+  readonly page = signal(1);
+  readonly hasMore = signal(false);
+  readonly loading = signal(false);
+  readonly mutating = signal(false);
+  readonly filter = signal<{{ module_name }}Filter>(emptyFilter);
+  readonly editorOpen = signal(false);
+  readonly editing = signal<{{ module_name }} | null>(null);
+  readonly deleteConfirmationId = signal<string | null>(null);
+  readonly errorMessage = signal<string | null>(null);
+  readonly notice = signal<string | null>(null);
 
-  async loadList(page = 1, search?: string, status?: string | null): Promise<void> {
-    this.stateSignal.update((s) => ({ ...s, loading: true, error: null }));
+  constructor() {
+    this.sessionState.registerUntilDestroyed(this.destroyRef, () => this.reset());
+  }
+
+  async load(page = this.page()): Promise<void> {
+    if (this.loading() || this.mutating() || page < 1 || page > {{ module_name_camel }}MaxPage) return;
+    this.loading.set(true);
+    this.errorMessage.set(null);
     try {
-      const response = await firstValueFrom(this.api.list(page, this.state().pageSize, search, status ?? undefined));
-      this.stateSignal.update((s) => ({
-        ...s,
-        items: response.items,
-        page: response.page,
-        totalCount: response.totalCount,
-        totalPages: response.totalPages,
-        search: search ?? '',
-        status: status ?? null,
-        loading: false,
-      }));
+      const result = await firstValueFrom(this.api.list(page, this.filter()));
+      this.items.set(result.items);
+      this.page.set(result.page);
+      this.hasMore.set(result.hasMore);
     } catch (error) {
-      this.fail(error);
+      this.errorMessage.set({{ module_name_camel }}ErrorMessage(error));
+    } finally {
+      this.loading.set(false);
     }
   }
 
-  async create(request: Create{{ module_name }}Dto): Promise<{{ module_name }}Dto | null> {
-    return this.mutate(async () => {
-      const created = await firstValueFrom(this.api.create(request));
-      this.stateSignal.update((s) => ({ ...s, items: [created, ...s.items], totalCount: s.totalCount + 1 }));
-      return created;
-    });
+  applyFilter(filter: {{ module_name }}Filter): Promise<void> {
+    this.filter.set(filter);
+    this.page.set(1);
+    return this.load(1);
   }
 
-  async update(id: string, request: Update{{ module_name }}Dto): Promise<{{ module_name }}Dto | null> {
-    return this.mutate(async () => {
-      const updated = await firstValueFrom(this.api.update(id, request));
-      this.stateSignal.update((s) => ({ ...s, items: s.items.map((item) => (item.id === id ? updated : item)) }));
-      return updated;
-    });
+  nextPage(): Promise<void> {
+    return this.hasMore() ? this.load(this.page() + 1) : Promise.resolve();
   }
 
-  async delete(id: string): Promise<boolean> {
-    const result = await this.mutate(async () => {
-      await firstValueFrom(this.api.delete(id));
-      this.stateSignal.update((s) => ({ ...s, items: s.items.filter((item) => item.id !== id), totalCount: Math.max(0, s.totalCount - 1) }));
-      return true;
-    });
-    return result === true;
+  previousPage(): Promise<void> {
+    return this.page() > 1 ? this.load(this.page() - 1) : Promise.resolve();
   }
 
-  clearError(): void {
-    this.stateSignal.update((s) => ({ ...s, error: null }));
+  openCreate(): void {
+    if (this.busy()) return;
+    this.editing.set(null);
+    this.deleteConfirmationId.set(null);
+    this.errorMessage.set(null);
+    this.notice.set(null);
+    this.editorOpen.set(true);
   }
 
-  reset(): void {
-    this.stateSignal.set(initialState);
+  openEdit(record: {{ module_name }}): void {
+    if (this.busy()) return;
+    this.editing.set(record);
+    this.deleteConfirmationId.set(null);
+    this.errorMessage.set(null);
+    this.notice.set(null);
+    this.editorOpen.set(true);
   }
 
-  private async mutate<T>(action: () => Promise<T>): Promise<T | null> {
-    this.stateSignal.update((s) => ({ ...s, loading: true, error: null }));
+  cancelEdit(): void {
+    if (this.mutating()) return;
+    this.editorOpen.set(false);
+    this.editing.set(null);
+  }
+
+  async save(draft: {{ module_name }}Draft): Promise<void> {
+    if (this.busy()) return;
+    const current = this.editing();
+    this.mutating.set(true);
+    this.errorMessage.set(null);
     try {
-      const result = await action();
-      this.stateSignal.update((s) => ({ ...s, loading: false }));
-      return result;
+      await firstValueFrom(current ? this.api.update(current, draft) : this.api.create(draft));
+      this.editorOpen.set(false);
+      this.editing.set(null);
+      this.notice.set(current ? '{{ module_name }} updated.' : '{{ module_name }} created.');
     } catch (error) {
-      this.fail(error);
-      return null;
+      this.errorMessage.set({{ module_name_camel }}ErrorMessage(error));
+      this.mutating.set(false);
+      return;
     }
+    this.mutating.set(false);
+    await this.load(this.page());
   }
 
-  private fail(error: unknown): void {
-    this.stateSignal.update((s) => ({ ...s, loading: false, error: {{ module_name_camel }}ErrorMessage(error) }));
+  requestDelete(record: {{ module_name }}): void {
+    if (!this.busy()) this.deleteConfirmationId.set(record.id);
+  }
+
+  cancelDelete(): void {
+    this.deleteConfirmationId.set(null);
+  }
+
+  async confirmDelete(record: {{ module_name }}): Promise<void> {
+    if (this.busy()) return;
+    this.mutating.set(true);
+    this.errorMessage.set(null);
+    try {
+      await firstValueFrom(this.api.delete(record));
+      this.deleteConfirmationId.set(null);
+      this.notice.set('{{ module_name }} deleted.');
+    } catch (error) {
+      this.errorMessage.set({{ module_name_camel }}ErrorMessage(error));
+      this.mutating.set(false);
+      return;
+    }
+    this.mutating.set(false);
+    await this.load(this.page());
+  }
+
+  private busy(): boolean {
+    return this.loading() || this.mutating();
+  }
+
+  private reset(): void {
+    this.items.set([]);
+    this.page.set(1);
+    this.hasMore.set(false);
+    this.filter.set(emptyFilter);
+    this.editorOpen.set(false);
+    this.editing.set(null);
+    this.deleteConfirmationId.set(null);
+    this.errorMessage.set(null);
+    this.notice.set(null);
   }
 }

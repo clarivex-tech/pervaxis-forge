@@ -1,51 +1,91 @@
-// Copyright Clarivex Technologies - All Rights Reserved.
-// Licensed under the Proprietary License v1.0
-// See LICENSE file at root of repository for license information.
-using System;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
+/*
+ ************************************************************************
+ * Copyright (C) 2027 Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
 using Microsoft.EntityFrameworkCore;
-using {{ namespace }}.Models;
+using Pervaxis.Core.Abstractions.MultiTenancy;
+using Pervaxis.Forge.Contracts.V1;
+using {{ namespace }}.Constants;
+using {{ namespace }}.Contracts;
+using {{ namespace }}.Data.Entities;
 
-namespace {{ namespace }}.Data;
+namespace {{ namespace }}.Data.Repositories;
 
-/// <summary>Works on whichever <see cref="DbContext"/> your project registers; see the README for the registration line.</summary>
-public sealed class {{ module_name }}Repository : I{{ module_name }}Repository
+public sealed class {{ module_name }}Repository(IDomainSession session, ITenantContext tenant) : I{{ module_name }}Repository
 {
-    private readonly DbContext _context;
-
-    public {{ module_name }}Repository(DbContext context)
+    private void RequireActiveTenant()
     {
-        _context = context ?? throw new ArgumentNullException(nameof(context));
+        if (!tenant.IsResolved || tenant.Status != TenantStatus.Active)
+            throw new UnauthorizedAccessException("An active tenant is required.");
     }
 
-    public IQueryable<{{ module_name }}> Query() => _context.Set<{{ module_name }}>().AsNoTracking();
-
-    public async Task<{{ module_name }}?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    private IQueryable<{{ module_name }}> TenantQuery()
     {
-        if (id == Guid.Empty)
-        {
+        RequireActiveTenant();
+        var tenantId = tenant.TenantId;
+        return session.Query<{{ module_name }}>().Where(row => row.TenantId == tenantId);
+    }
+
+    public Task<{{ module_name }}> CreateAsync({% for f in write_fields %}{{ f.cs_declared_type }} {{ f.name_camel }}, {% endfor %}{% if include_status %}string status, {% endif %}DateTime now, CancellationToken cancellationToken)
+    {
+        RequireActiveTenant();
+        var entity = new {{ module_name }}({% for f in write_fields %}{{ f.name_camel }}, {% endfor %}{% if include_status %}status, {% endif %}now);
+        session.Add(entity);
+        return Task.FromResult(entity);
+    }
+
+    public async Task<IReadOnlyList<{{ module_name }}>> ListAsync(int page, int pageSize, string? status, string? search, CancellationToken cancellationToken)
+    {
+        if (page is < 1 or > {{ module_name }}Constants.MaximumPage || pageSize is < 1 or > {{ module_name }}Constants.MaximumPageSize)
+            throw new ArgumentOutOfRangeException(nameof(page));
+        var query = TenantQuery();
+{%- if include_status %}
+        if (!string.IsNullOrWhiteSpace(status))
+            query = query.Where(row => row.Status == status);
+{%- endif %}
+{%- if search_fields.size > 0 %}
+        if (!string.IsNullOrWhiteSpace(search))
+            query = query.Where(row => {% for f in search_fields %}(row.{{ f.name }} != null && row.{{ f.name }}.Contains(search)){% unless forloop.last %} || {% endunless %}{% endfor %});
+{%- endif %}
+        return await query.AsNoTracking().OrderByDescending(row => row.CreatedAt).ThenBy(row => row.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize + 1).ToListAsync(cancellationToken);
+    }
+
+    public async Task<{{ module_name }}?> GetAsync(Guid id, CancellationToken cancellationToken)
+        => await TenantQuery().SingleOrDefaultAsync(row => row.Id == id, cancellationToken);
+
+    public async Task<{{ module_name }}?> UpdateAsync(Guid id, Guid expectedVersion, {% for f in write_fields %}{{ f.cs_declared_type }} {{ f.name_camel }}, {% endfor %}{% if include_status %}string status, {% endif %}DateTime now, CancellationToken cancellationToken)
+    {
+        var entity = await GetAsync(id, cancellationToken);
+        if (entity is null)
             return null;
-        }
-
-        // Tracked on purpose: UpdateAsync mutates this instance and saves it.
-        return await _context.Set<{{ module_name }}>().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        if (entity.Version != expectedVersion)
+            throw new {{ module_name }}PreconditionException();
+        entity.Edit({% for f in write_fields %}{{ f.name_camel }}, {% endfor %}{% if include_status %}status, {% endif %}now);
+        return entity;
     }
 
-    public Task AddAsync({{ module_name }} entity, CancellationToken cancellationToken = default)
+    public async Task<bool> DeleteAsync(Guid id, Guid expectedVersion, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(entity);
-        _context.Set<{{ module_name }}>().Add(entity);
-        return Task.CompletedTask;
+        var entity = await GetAsync(id, cancellationToken);
+        if (entity is null)
+            return false;
+        if (entity.Version != expectedVersion)
+            throw new {{ module_name }}PreconditionException();
+        session.Remove(entity);
+        return true;
     }
-
-    public Task DeleteAsync({{ module_name }} entity, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(entity);
-        _context.Set<{{ module_name }}>().Remove(entity);
-        return Task.CompletedTask;
-    }
-
-    public Task SaveChangesAsync(CancellationToken cancellationToken = default) => _context.SaveChangesAsync(cancellationToken);
 }

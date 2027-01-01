@@ -1,36 +1,37 @@
-// Copyright Clarivex Technologies - All Rights Reserved.
-// Licensed under the Proprietary License v1.0
-// See LICENSE file at root of repository for license information.
+/*
+ ************************************************************************
+ * Copyright (C) 2027 Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
 using FluentValidation;
+using {{ namespace }}.Constants;
+using {{ namespace }}.Contracts.Requests;
 
 namespace {{ namespace }}.Validators;
 
-public sealed class List{{ module_name }}QueryValidator : AbstractValidator<List{{ module_name }}Query>
+public sealed class List{{ module_name_plural }}Validator : AbstractValidator<List{{ module_name_plural }}Request>
 {
-    public List{{ module_name }}QueryValidator()
+    public List{{ module_name_plural }}Validator()
     {
-        RuleFor(x => x.Page)
-            .GreaterThanOrEqualTo(1).WithMessage("Page must be greater than or equal to 1.");
-
-        RuleFor(x => x.PageSize)
-            .GreaterThanOrEqualTo(1).WithMessage("PageSize must be greater than or equal to 1.")
-            .LessThanOrEqualTo(100).WithMessage("PageSize must not exceed 100.");
-
-        RuleFor(x => x.Search)
-            .MaximumLength(255).WithMessage("Search must not exceed 255 characters.")
-            .When(x => !string.IsNullOrEmpty(x.Search));
+        RuleFor(request => request.Page).InclusiveBetween(1, {{ module_name }}Constants.MaximumPage);
+        RuleFor(request => request.PageSize).InclusiveBetween(1, {{ module_name }}Constants.MaximumPageSize);
+        RuleFor(request => request.Search).MaximumLength(255);
 {%- if include_status %}
-
-        RuleFor(x => x.Status)
-            .Must(x => x == "active" || x == "inactive" || x == "pending")
-            .WithMessage("Status must be empty, 'active', 'inactive', or 'pending'.")
-            .When(x => !string.IsNullOrEmpty(x.Status));
+        RuleFor(request => request.Status).Must(status => {{ module_name }}Constants.Statuses.Contains(status))
+            .When(request => !string.IsNullOrEmpty(request.Status))
+            .WithMessage("Status must be 'active', 'inactive', or 'pending'.");
 {%- endif %}
     }
 }
-
-public sealed record List{{ module_name }}Query(
-    int Page = 1,
-    int PageSize = 20,
-    string? Search = null,
-    string? Status = null);

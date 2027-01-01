@@ -45,7 +45,19 @@ public sealed record TemplateModel
     /// <summary>Fields shown in the create and edit form.</summary>
     public required IReadOnlyList<TemplateField> FormFields { get; init; }
 
+    /// <summary>Fields written by the create and update requests (everything except read-only fields).</summary>
+    public required IReadOnlyList<TemplateField> WriteFields { get; init; }
+
     public required bool IncludeStatus { get; init; }
+
+    /// <summary>True when any writable field is a date-time, so the service needs the UTC helper.</summary>
+    public bool HasDateTime { get; init; }
+
+    /// <summary>True when any writable field is an optional string, so the service needs the normalize helper.</summary>
+    public bool HasOptionalString { get; init; }
+
+    /// <summary>True when a list column is a date, so the list page needs the date pipe.</summary>
+    public bool HasDateColumn { get; init; }
 
     public int PageSize { get; init; } = 20;
 
@@ -98,6 +110,9 @@ public sealed record TemplateField
     /// <summary>True for a date without a time part.</summary>
     public bool IsDateOnly { get; init; }
 
+    /// <summary>True for a date with a time part.</summary>
+    public bool IsDateTime { get; init; }
+
     public bool IsEnum { get; init; }
 
     /// <summary>Length limit for string columns and validators.</summary>
@@ -128,4 +143,25 @@ public sealed record TemplateField
 
     /// <summary>For enum fields: the allowed values.</summary>
     public IReadOnlyList<string> EnumValues { get; init; } = [];
+
+    /// <summary>C# expression that turns the request value into the value stored, for example "request.Name.Trim()".</summary>
+    public string RequestExpr { get; init; } = string.Empty;
+
+    /// <summary>TypeScript check of the raw API value, for example "typeof value['name'] === 'string'".</summary>
+    public string TsCheck { get; init; } = string.Empty;
+
+    /// <summary>TypeScript Angular Forms control declaration.</summary>
+    public string TsFormControl { get; init; } = string.Empty;
+
+    /// <summary>TypeScript expression that fills the form control from the edited record.</summary>
+    public string TsFormInitial { get; init; } = string.Empty;
+
+    /// <summary>TypeScript expression that turns the form value into the draft value.</summary>
+    public string TsSubmitExpr { get; init; } = string.Empty;
+
+    /// <summary>Angular expression shown in a list cell (variable "item").</summary>
+    public string CellExpr { get; init; } = string.Empty;
+
+    /// <summary>TypeScript literal used as a sample value in generated specs.</summary>
+    public string TsSample { get; init; } = string.Empty;
 }

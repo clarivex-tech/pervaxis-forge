@@ -1,17 +1,26 @@
-// Copyright Clarivex Technologies - All Rights Reserved.
-// Licensed under the Proprietary License v1.0
-// See LICENSE file at root of repository for license information.
+/*
+ ************************************************************************
+ * Copyright (C) 2027 Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+namespace {{ namespace }}.Contracts.Responses;
 
-using System.Collections.Generic;
-
-namespace {{ namespace }}.Contracts;
-
-/// <summary>
-/// Paginated response for {{ module_name }} list operations.
-/// </summary>
-public sealed record {{ module_name }}PageResponse(
-	IReadOnlyList<{{ module_name }}Dto> Items,
-	int Page,
-	int PageSize,
-	int TotalCount,
-	int TotalPages);
+public sealed record {{ module_name }}PageResponse
+{
+    public required IReadOnlyList<{{ module_name }}Response> Items { get; init; }
+    public required int Page { get; init; }
+    public required int PageSize { get; init; }
+    public required bool HasMore { get; init; }
+}

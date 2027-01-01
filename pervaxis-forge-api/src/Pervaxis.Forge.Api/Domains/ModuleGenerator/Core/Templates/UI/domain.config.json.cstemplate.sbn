@@ -1,6 +1,3 @@
 {
-  "apiPath": "/api/{{ api_version }}/{{ module_name_plural_kebab }}",
-  "pageSize": {{ page_size }},
-  "entityName": "{{ module_name }}",
-  "entityNamePlural": "{{ module_name_plural }}"
+  "apiPath": "/api/{{ api_version }}/{{ module_name_plural_kebab }}"
 }

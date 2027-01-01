@@ -2,14 +2,12 @@
 
 Generated {{ timestamp }} for the {{ vertical }} vertical.
 
-## Structure
-- `domain.json`, `domain.config.json`, `routes.ts`: domain registration. `apiPath` is `/api/{{ api_version }}/{{ module_name_plural_kebab }}`.
-- `{{ module_name_kebab }}/api`: HTTP service and its spec.
-- `{{ module_name_kebab }}/contracts`: DTO types that mirror the BFF contract.
-- `{{ module_name_kebab }}/state`: signal-based state, with HTTP errors 401, 403, 404, 412, 428 and 5xx mapped to messages.
-- `{{ module_name_kebab }}/components`: form{% if include_status %} and status badge{% endif %}.
-- `{{ module_name_kebab }}/pages`: list page.
+Copy this folder into `apps/<ui>/src/app/domains/` unchanged, then run `npm run domains:prepare` and `npm start`.
 
-## Notes
-- Components use PrimeNG (`primeng/select`, `primeng/inputnumber`, `primeng/checkbox`). Adjust imports if your PrimeNG version differs.
-- The API service uses `HttpClient` and `domain.config.json`. Swap in your vertical's `DOMAIN_HTTP` provider if it uses one.
+- `domain.json`, `domain.config.json`, `routes.ts`: the UI contract v1 registration. `apiPath` is `/api/{{ api_version }}/{{ module_name_plural_kebab }}`.
+- `{{ module_name_kebab }}/api`: HTTP calls through `DOMAIN_HTTP`, with strong `If-Match` versions for update and delete.
+- `{{ module_name_kebab }}/state`: signal state; HTTP 401, 403, 404, 412, 428 and 5xx become readable messages.
+- `{{ module_name_kebab }}/components`: the create and edit form.
+- `{{ module_name_kebab }}/pages`: the list page with search, paging, edit and delete.
+
+The matching BFF slice needs the `{{ table_name }}` table; see the BFF README.

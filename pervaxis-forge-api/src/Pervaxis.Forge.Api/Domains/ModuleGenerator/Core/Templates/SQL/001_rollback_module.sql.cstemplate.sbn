@@ -1,7 +1,7 @@
 -- Copyright Clarivex Technologies - All Rights Reserved.
 -- Licensed under the Proprietary License v1.0
 -- See LICENSE file at root of repository for license information.
--- Rollback: drop {{ table_name }}
+-- Rollback for the review script above.
 -- Generated: {{ timestamp }}
 
 DROP TABLE IF EXISTS {{ table_name }};

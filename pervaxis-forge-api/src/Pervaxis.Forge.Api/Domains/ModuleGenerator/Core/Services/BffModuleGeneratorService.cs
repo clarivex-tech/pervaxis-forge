@@ -104,7 +104,7 @@ public sealed class BffModuleGeneratorService : IBffModuleGeneratorService
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(contract);
 
-        var root = $"bff/domains/{model.ModuleNamePluralKebab}";
+        var root = $"bff/Domains/{model.ModuleNamePlural}";
         var engine = new ScribanTemplateEngine();
         var files = new List<(string Path, string Content)>();
 
@@ -142,36 +142,39 @@ public sealed class BffModuleGeneratorService : IBffModuleGeneratorService
     private static IEnumerable<(string Folder, string File, string OutputPath)> Templates(TemplateModel m)
     {
         var name = m.ModuleName;
+        var plural = m.ModuleNamePlural;
         var table = m.TableName;
         const string suffix = ".cstemplate.sbn";
 
-        yield return ("Module", "{{ module_name }}_module" + suffix, $"{name}Module.cs");
-        yield return ("Controllers", "{{ module_name }}_controller" + suffix, $"Controllers/{name}Controller.cs");
-        yield return ("Services", "I{{ module_name }}_service" + suffix, $"Services/I{name}Service.cs");
-        yield return ("Services", "{{ module_name }}_service" + suffix, $"Services/{name}Service.cs");
-        yield return ("Data", "I{{ module_name }}_repository" + suffix, $"Data/I{name}Repository.cs");
-        yield return ("Data", "{{ module_name }}_repository" + suffix, $"Data/{name}Repository.cs");
-        yield return ("Data", "{{ module_name }}_configuration" + suffix, $"Data/{name}Configuration.cs");
-        yield return ("Models", "{{ module_name }}" + suffix, $"Models/{name}.cs");
-        if (m.IncludeStatus)
-        {
-            yield return ("Models", "{{ module_name }}_status" + suffix, $"Models/{name}Status.cs");
-        }
+        yield return ("Module", "{{ module_name }}_module" + suffix, $"{plural}Module.cs");
+        yield return ("Constants", "{{ module_name }}_constants" + suffix, $"Constants/{name}Constants.cs");
 
-        yield return ("Contracts", "{{ module_name }}_dto" + suffix, $"Contracts/{name}Dto.cs");
-        yield return ("Contracts", "create_{{ module_name }}_dto" + suffix, $"Contracts/Create{name}Dto.cs");
-        yield return ("Contracts", "update_{{ module_name }}_dto" + suffix, $"Contracts/Update{name}Dto.cs");
-        yield return ("Contracts", "{{ module_name }}_page_response" + suffix, $"Contracts/{name}PageResponse.cs");
+        yield return ("Data", "{{ module_name }}_entity" + suffix, $"Data/Entities/{name}.cs");
+        yield return ("Data", "{{ module_name }}_configuration" + suffix, $"Data/Configurations/{name}Configuration.cs");
+        yield return ("Data", "I{{ module_name }}_repository" + suffix, $"Data/Repositories/I{name}Repository.cs");
+        yield return ("Data", "{{ module_name }}_repository" + suffix, $"Data/Repositories/{name}Repository.cs");
+
+        yield return ("Contracts", "{{ module_name }}_precondition_exception" + suffix, $"Contracts/{name}PreconditionException.cs");
+        yield return ("Contracts", "create_{{ module_name }}_request" + suffix, $"Contracts/Requests/Create{name}Request.cs");
+        yield return ("Contracts", "update_{{ module_name }}_request" + suffix, $"Contracts/Requests/Update{name}Request.cs");
+        yield return ("Contracts", "list_{{ module_name }}_request" + suffix, $"Contracts/Requests/List{plural}Request.cs");
+        yield return ("Contracts", "{{ module_name }}_response" + suffix, $"Contracts/Responses/{name}Response.cs");
+        yield return ("Contracts", "{{ module_name }}_page_response" + suffix, $"Contracts/Responses/{name}PageResponse.cs");
+
         yield return ("Validators", "create_{{ module_name }}_validator" + suffix, $"Validators/Create{name}Validator.cs");
         yield return ("Validators", "update_{{ module_name }}_validator" + suffix, $"Validators/Update{name}Validator.cs");
-        yield return ("Validators", "list_{{ module_name }}_validator" + suffix, $"Validators/List{name}Validator.cs");
+        yield return ("Validators", "list_{{ module_name }}_validator" + suffix, $"Validators/List{plural}Validator.cs");
+
         yield return ("Mappings", "{{ module_name }}_mappings" + suffix, $"Mappings/{name}Mappings.cs");
-        yield return ("Tools", "{{ module_name }}_tools" + suffix, $"Tools/{name}Tools.cs");
-        yield return ("Constants", "{{ module_name }}_constants" + suffix, $"Constants/{name}Constants.cs");
+        yield return ("Services", "I{{ module_name }}_service" + suffix, $"Services/I{name}Service.cs");
+        yield return ("Services", "{{ module_name }}_service" + suffix, $"Services/{name}Service.cs");
+
+        yield return ("Controllers", "{{ module_name }}_controller" + suffix, $"Controllers/{plural}Controller.cs");
+        yield return ("Controllers", "{{ module_name }}_request_filter" + suffix, $"Controllers/{name}RequestFilter.cs");
+
         yield return ("SQL", "001_create_module.sql" + suffix, $"Sql/001_create_{table}.sql");
         yield return ("SQL", "001_rollback_module.sql" + suffix, $"Sql/001_rollback_{table}.sql");
     }
-
     private static Dictionary<string, string> ReadShape(TemplateModel m)
     {
         var shape = new Dictionary<string, string> { ["id"] = "UUID" };
@@ -269,17 +272,17 @@ public sealed class BffModuleGeneratorService : IBffModuleGeneratorService
         Vertical: {m.Vertical}
 
         ## Merge
-        1. Copy `bff/domains/{m.ModuleNamePluralKebab}/` into your BFF project's `Domains/` folder.
-        2. Copy `ui/domains/{m.ModuleNamePluralKebab}/` into your UI project's `src/app/domains/` folder.
-        3. Run `bff/domains/{m.ModuleNamePluralKebab}/Sql/001_create_{m.TableName}.sql` against your database, or add an EF migration.
-        4. In `Program.cs` call `builder.Services.Add{m.ModuleNamePlural}Module();` and map controllers.
-        5. Register `Microsoft.EntityFrameworkCore.DbContext` to resolve your own context, and apply the
-           `{m.ModuleName}Configuration` in `OnModelCreating`.
+        1. Copy `bff/Domains/{m.ModuleNamePlural}/` into the service's `src/<Service>/Domains/` folder. It is a self-contained slice: the host finds the module, controller, validators and EF configuration automatically.
+        2. Copy `ui/domains/{m.ModuleNamePluralKebab}/` into the UI's `apps/<ui>/src/app/domains/` folder, then run `npm run domains:prepare`.
+        3. Add the database table with an EF migration, for example `dotnet ef migrations add Add{m.ModuleNamePlural} --project src/<Service>`. Keep the existing migration chain and review the SQL before applying it. `bff/Domains/{m.ModuleNamePlural}/Sql/001_create_{m.TableName}.sql` shows the expected table. Startup never applies migrations.
+        4. Build and run the tests.
 
-        ## Packages the BFF code needs
-        Microsoft.EntityFrameworkCore.Relational (or a provider such as Npgsql.EntityFrameworkCore.PostgreSQL) and FluentValidation, plus the ASP.NET Core shared framework.
+        ## What the slice needs from the host
+        A Forge-generated, tenant-ready service: `Pervaxis.Forge.Contracts.V1` (`IDomainModule`, `IDomainSession`), `Pervaxis.Core.Data.EntityFrameworkCore` (`TenantEntity<Guid>`), `Pervaxis.Core.Abstractions` (`ITenantContext`, `IUnitOfWork`) and FluentValidation.
 
-        ## Namespace
-        `{m.Namespace}` is derived from the vertical name. Change it if your project uses another root namespace.
+        ## Conventions
+        - Namespace `{m.Namespace}` comes from the vertical name. Keep it stable once published.
+        - Route `api/{m.ApiVersion}/{m.ModuleNamePluralKebab}`. Updates and deletes need a strong `If-Match` version.
+        - Rows belong to the caller's tenant; the platform sets and filters `TenantId`.
         """;
 }

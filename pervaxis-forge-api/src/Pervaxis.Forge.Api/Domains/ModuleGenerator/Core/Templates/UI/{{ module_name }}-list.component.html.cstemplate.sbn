@@ -1,56 +1,96 @@
-<div class="list-page">
-  <div class="list-header">
-    <h1>{{ module_name_plural }}</h1>
-    <button pButton type="button" label="New {{ module_name }}" icon="pi pi-plus" (click)="openCreate()"></button>
-  </div>
+<section class="records" aria-labelledby="{{ module_name_kebab }}-heading" [attr.aria-busy]="state.loading() || state.mutating()">
+  <header class="page-header">
+    <div>
+      <h1 id="{{ module_name_kebab }}-heading" tabindex="-1">{{ module_name_plural }}</h1>
+{%- if description %}
+      <p class="intro">{{ description }}</p>
+{%- endif %}
+    </div>
+    <p-button label="New {{ module_name }}" icon="pi pi-plus" [disabled]="state.loading() || state.mutating()" (onClick)="state.openCreate()" />
+  </header>
 
-  @if (state().error) {
-    <p class="list-error" role="alert">{{ state().error }}</p>
+  @if (state.notice(); as notice) {
+    <p class="notice" role="status" [textContent]="notice"></p>
   }
 
-  <div class="list-filters">
-    <input pInputText type="text" [(ngModel)]="search" placeholder="Search" (keyup.enter)="onSearch()" />
-{%- if include_status %}
-    <p-select [(ngModel)]="status" [options]="statusOptions" optionLabel="label" optionValue="value" placeholder="Status" [showClear]="true" />
-{%- endif %}
-    <button pButton type="button" label="Search" (click)="onSearch()"></button>
-  </div>
-
-  @if (formOpen()) {
-    <app-{{ module_name_kebab }}-form [item]="editing()" (saved)="closeForm()" (cancelled)="closeForm()" />
+  @if (state.errorMessage(); as message) {
+    <div class="error-panel" role="alert">
+      <p [textContent]="message"></p>
+      <p-button label="Reload" severity="secondary" [outlined]="true" [disabled]="state.loading() || state.mutating()" (onClick)="state.load()" />
+    </div>
   }
 
-  <p-table [value]="state().items" [loading]="state().loading">
-    <ng-template #header>
-      <tr>
+  @if (state.editorOpen()) {
+    <section class="editor-panel" aria-label="{{ module_name }} editor">
+      <domain-{{ module_name_kebab }}-form [record]="state.editing()" [busy]="state.mutating()"
+                           (saveDraft)="save($event)" (cancelled)="state.cancelEdit()" />
+    </section>
+  }
+
+  <form class="filters" (ngSubmit)="applyFilter()">
+    <input type="search" name="search" placeholder="Search" aria-label="Search {{ module_name_plural }}" [(ngModel)]="search" />
+{%- if include_status %}
+    <select name="status" aria-label="Filter by status" [(ngModel)]="status">
+      <option value="">All statuses</option>
+      @for (option of statuses; track option) {
+        <option [value]="option" [textContent]="option"></option>
+      }
+    </select>
+{%- endif %}
+    <p-button type="submit" label="Search" severity="secondary" [outlined]="true" [disabled]="state.loading() || state.mutating()" />
+  </form>
+
+  @if (state.loading() && state.items().length === 0) {
+    <p class="status" role="status">Loading...</p>
+  } @else if (state.items().length === 0 && !state.errorMessage()) {
+    <div class="empty-state">
+      <h2>No {{ module_name_plural }} yet</h2>
+      <p>Create one to get started.</p>
+    </div>
+  } @else if (state.items().length > 0) {
+    <table class="record-table">
+      <thead>
+        <tr>
 {%- for f in list_fields %}
-        <th>{{ f.label }}</th>
+          <th scope="col">{{ f.label }}</th>
 {%- endfor %}
 {%- if include_status %}
-        <th>Status</th>
+          <th scope="col">Status</th>
 {%- endif %}
-        <th>Created</th>
-        <th></th>
-      </tr>
-    </ng-template>
-    <ng-template #body let-item>
-      <tr>
+          <th scope="col"><span class="visually-hidden">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (item of state.items(); track item.id) {
+          <tr>
 {%- for f in list_fields %}
-{%- if f.is_bool %}
-        <td>__NG_OPEN__ item.{{ f.name_camel }} ? 'Yes' : 'No' __NG_CLOSE__</td>
-{%- else %}
-        <td>__NG_OPEN__ item.{{ f.name_camel }} __NG_CLOSE__</td>
-{%- endif %}
+            <td>__NG_OPEN__ {{ f.cell_expr }} __NG_CLOSE__</td>
 {%- endfor %}
 {%- if include_status %}
-        <td><app-{{ module_name_kebab }}-status-badge [status]="item.status" /></td>
+            <td><span class="status-pill" [textContent]="item.status"></span></td>
 {%- endif %}
-        <td>{{ item.createdAt | date: 'short' }}</td>
-        <td>
-          <button pButton type="button" icon="pi pi-pencil" class="p-button-text" aria-label="Edit" (click)="openEdit(item)"></button>
-          <button pButton type="button" icon="pi pi-trash" class="p-button-text p-button-danger" aria-label="Delete" (click)="onDelete(item)"></button>
-        </td>
-      </tr>
-    </ng-template>
-  </p-table>
-</div>
+            <td class="row-actions">
+              <p-button label="Edit" severity="secondary" [outlined]="true" [disabled]="state.loading() || state.mutating()"
+                        ariaLabel="Edit" (onClick)="state.openEdit(item)" />
+              @if (state.deleteConfirmationId() === item.id) {
+                <span class="delete-confirmation" role="group" aria-label="Confirm deletion">
+                  <p-button label="Confirm delete" severity="danger" [disabled]="state.loading() || state.mutating()" (onClick)="state.confirmDelete(item)" />
+                  <p-button label="Cancel" severity="secondary" [outlined]="true" [disabled]="state.mutating()" (onClick)="state.cancelDelete()" />
+                </span>
+              } @else {
+                <p-button label="Delete" severity="danger" [outlined]="true" [disabled]="state.loading() || state.mutating()"
+                          ariaLabel="Delete" (onClick)="state.requestDelete(item)" />
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+
+    <nav class="pager" aria-label="Pages">
+      <p-button label="Previous" severity="secondary" [outlined]="true" [disabled]="state.page() <= 1 || state.loading() || state.mutating()" (onClick)="state.previousPage()" />
+      <span [textContent]="'Page ' + state.page()"></span>
+      <p-button label="Next" severity="secondary" [outlined]="true" [disabled]="!state.hasMore() || state.loading() || state.mutating()" (onClick)="state.nextPage()" />
+    </nav>
+  }
+</section>

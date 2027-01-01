@@ -1,50 +1,58 @@
-// Copyright Clarivex Technologies - All Rights Reserved.
-// Licensed under the Proprietary License v1.0
-// See LICENSE file at root of repository for license information.
+/**
+ ************************************************************************
+ * Copyright (C) 2027 Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
 {%- if include_status %}
 export type {{ module_name }}Status = 'active' | 'inactive' | 'pending';
 
 {%- endif %}
-export interface {{ module_name }}Dto {
-  id: string;
+export interface {{ module_name }} {
+  readonly id: string;
 {%- for f in fields %}
-  {{ f.name_camel }}: {{ f.ts_declared_type }};
+  readonly {{ f.name_camel }}: {{ f.ts_declared_type }};
 {%- endfor %}
 {%- if include_status %}
-  status: {{ module_name }}Status;
+  readonly status: {{ module_name }}Status;
 {%- endif %}
-  createdAt: string;
-  updatedAt: string;
-  version: number;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly version: string;
 }
 
-export interface Create{{ module_name }}Dto {
-{%- for f in fields %}
-{%- if f.is_read_only == false %}
-  {{ f.name_camel }}{% if f.is_required == false %}?{% endif %}: {{ f.ts_declared_type }};
-{%- endif %}
+export interface {{ module_name }}Page {
+  readonly items: readonly {{ module_name }}[];
+  readonly page: number;
+  readonly pageSize: number;
+  readonly hasMore: boolean;
+}
+
+export interface {{ module_name }}Draft {
+{%- for f in write_fields %}
+  readonly {{ f.name_camel }}: {{ f.ts_declared_type }};
 {%- endfor %}
 {%- if include_status %}
-  status?: {{ module_name }}Status;
+  readonly status: {{ module_name }}Status;
 {%- endif %}
 }
 
-export interface Update{{ module_name }}Dto {
-{%- for f in fields %}
-{%- if f.is_read_only == false %}
-  {{ f.name_camel }}{% if f.is_required == false %}?{% endif %}: {{ f.ts_declared_type }};
-{%- endif %}
-{%- endfor %}
+export interface {{ module_name }}Filter {
 {%- if include_status %}
-  status: {{ module_name }}Status;
+  readonly status: {{ module_name }}Status | null;
+{%- else %}
+  readonly status: null;
 {%- endif %}
-  version: number;
-}
-
-export interface {{ module_name }}PageResponse {
-  items: {{ module_name }}Dto[];
-  page: number;
-  pageSize: number;
-  totalCount: number;
-  totalPages: number;
+  readonly search: string;
 }

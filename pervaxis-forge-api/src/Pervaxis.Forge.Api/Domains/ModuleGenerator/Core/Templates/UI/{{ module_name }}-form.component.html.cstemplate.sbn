@@ -1,35 +1,48 @@
-<form class="entity-form" [formGroup]="form" (ngSubmit)="onSubmit()">
-  <h2>{{ item() ? 'Edit' : 'New' }} {{ module_name }}</h2>
+<form class="record-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+  <h2 [textContent]="record ? 'Edit {{ module_name }}' : 'Create {{ module_name }}'"></h2>
 {%- for f in form_fields %}
 
-  <div class="form-field">
-    <label for="{{ f.name_camel }}">{{ f.label }}{% if f.is_required %} *{% endif %}</label>
+  <div class="field">
+    <label for="{{ module_name_kebab }}-{{ f.name_camel }}">{{ f.label }}{% if f.is_required %} *{% endif %}</label>
 {%- if f.is_bool %}
-    <p-checkbox inputId="{{ f.name_camel }}" formControlName="{{ f.name_camel }}" [binary]="true" />
+    <input id="{{ module_name_kebab }}-{{ f.name_camel }}" type="checkbox" formControlName="{{ f.name_camel }}" />
 {%- elsif f.is_enum %}
-    <p-select inputId="{{ f.name_camel }}" formControlName="{{ f.name_camel }}" [options]="{{ f.name_camel }}Options" [showClear]="{% if f.is_required %}false{% else %}true{% endif %}" />
+    <select id="{{ module_name_kebab }}-{{ f.name_camel }}" formControlName="{{ f.name_camel }}">
+      <option value="">Select</option>
+      @for (option of {{ f.name_camel }}Options; track option) {
+        <option [value]="option" [textContent]="option"></option>
+      }
+    </select>
 {%- elsif f.is_numeric %}
-    <p-inputnumber inputId="{{ f.name_camel }}" formControlName="{{ f.name_camel }}"{% if f.cs_type == "decimal" %} mode="decimal" [minFractionDigits]="2" [maxFractionDigits]="2"{% endif %} />
+    <input id="{{ module_name_kebab }}-{{ f.name_camel }}" type="number" step="{% if f.cs_type == "decimal" %}0.01{% else %}1{% endif %}" formControlName="{{ f.name_camel }}" />
+{%- elsif f.is_date_only %}
+    <input id="{{ module_name_kebab }}-{{ f.name_camel }}" type="date" formControlName="{{ f.name_camel }}" />
 {%- elsif f.is_date %}
-    <input pInputText id="{{ f.name_camel }}" formControlName="{{ f.name_camel }}" type="{% if f.is_date_only %}date{% else %}datetime-local{% endif %}" />
+    <input id="{{ module_name_kebab }}-{{ f.name_camel }}" type="datetime-local" formControlName="{{ f.name_camel }}" />
 {%- else %}
-    <input pInputText id="{{ f.name_camel }}" formControlName="{{ f.name_camel }}" type="text"{% if f.is_string %} maxlength="{{ f.max_length }}"{% endif %} />
+    <input id="{{ module_name_kebab }}-{{ f.name_camel }}" type="text" formControlName="{{ f.name_camel }}" maxlength="{{ f.max_length }}" autocomplete="off" />
 {%- endif %}
-    @if (form.controls.{{ f.name_camel }}.invalid && form.controls.{{ f.name_camel }}.touched) {
-      <small class="field-error">{{ f.label }} is {% if f.is_required %}required or {% endif %}not valid.</small>
+{%- if f.is_bool == false %}
+    @if (form.controls.{{ f.name_camel }}.touched && form.controls.{{ f.name_camel }}.invalid) {
+      <small class="field-error" role="alert">Check this value.</small>
     }
+{%- endif %}
   </div>
 {%- endfor %}
 {%- if include_status %}
 
-  <div class="form-field">
-    <label for="status">Status</label>
-    <p-select inputId="status" formControlName="status" [options]="statusOptions" />
+  <div class="field">
+    <label for="{{ module_name_kebab }}-status">Status</label>
+    <select id="{{ module_name_kebab }}-status" formControlName="status">
+      @for (option of statuses; track option) {
+        <option [value]="option" [textContent]="option"></option>
+      }
+    </select>
   </div>
 {%- endif %}
 
   <div class="form-actions">
-    <button pButton type="submit" label="Save" [disabled]="form.invalid"></button>
-    <button pButton type="button" label="Cancel" class="p-button-text" (click)="onCancel()"></button>
+    <p-button type="submit" [label]="record ? 'Save changes' : 'Create'" [disabled]="busy" />
+    <p-button type="button" label="Cancel" severity="secondary" [outlined]="true" [disabled]="busy" (onClick)="cancelled.emit()" />
   </div>
 </form>

@@ -1,34 +1,31 @@
-// Copyright Clarivex Technologies - All Rights Reserved.
-// Licensed under the Proprietary License v1.0
-// See LICENSE file at root of repository for license information.
+/*
+ ************************************************************************
+ * Copyright (C) 2027 Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
 namespace {{ namespace }}.Constants;
 
 public static class {{ module_name }}Constants
 {
-    public const string RoutePrefix = "{{ module_name_plural_kebab }}";
-    public const string ApiVersion = "{{ api_version }}";
-
-    public static class Pagination
-    {
-        public const int DefaultPageSize = {{ page_size }};
-        public const int MaxPageSize = 100;
-        public const int MinPageSize = 1;
-    }
+    public const string Route = "api/{{ api_version }}/{{ module_name_plural_kebab }}";
+    public const int DefaultPageSize = {{ page_size }};
+    public const int MaximumPage = 10000;
+    public const int MaximumPageSize = 100;
 {%- if include_status %}
+    public const int StatusLength = 50;
 
-    public static class Status
-    {
-        public const string Active = "active";
-        public const string Inactive = "inactive";
-        public const string Pending = "pending";
-
-        public static readonly string[] All = { Active, Inactive, Pending };
-    }
+    public static readonly string[] Statuses = ["active", "inactive", "pending"];
 {%- endif %}
-
-    public static class ErrorMessages
-    {
-        public const string NotFound = "{{ module_name }} not found.";
-        public const string VersionMismatch = "Version mismatch. The record has been modified by another user.";
-    }
 }

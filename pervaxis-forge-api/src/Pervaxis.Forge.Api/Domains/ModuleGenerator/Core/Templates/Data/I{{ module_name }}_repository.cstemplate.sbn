@@ -1,42 +1,33 @@
-// Copyright Clarivex Technologies - All Rights Reserved.
-// Licensed under the Proprietary License v1.0
-// See LICENSE file at root of repository for license information.
+/*
+ ************************************************************************
+ * Copyright (C) 2027 Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+using {{ namespace }}.Data.Entities;
 
-using System;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
-using {{ namespace }}.Models;
+namespace {{ namespace }}.Data.Repositories;
 
-namespace {{ namespace }}.Data;
-
-/// <summary>
-/// Repository contract for {{ module_name }} data access.
-/// </summary>
 public interface I{{ module_name }}Repository
 {
-	/// <summary>
-	/// Get queryable collection of {{ module_name_plural }}.
-	/// </summary>
-	IQueryable<{{ module_name }}> Query();
+    Task<{{ module_name }}> CreateAsync({% for f in write_fields %}{{ f.cs_declared_type }} {{ f.name_camel }}, {% endfor %}{% if include_status %}string status, {% endif %}DateTime now, CancellationToken cancellationToken);
 
-	/// <summary>
-	/// Get {{ module_name }} by ID.
-	/// </summary>
-	Task<{{ module_name }}?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<{{ module_name }}>> ListAsync(int page, int pageSize, string? status, string? search, CancellationToken cancellationToken);
 
-	/// <summary>
-	/// Add new {{ module_name }}.
-	/// </summary>
-	Task AddAsync({{ module_name }} entity, CancellationToken cancellationToken = default);
+    Task<{{ module_name }}?> GetAsync(Guid id, CancellationToken cancellationToken);
 
-	/// <summary>
-	/// Delete {{ module_name }}.
-	/// </summary>
-	Task DeleteAsync({{ module_name }} entity, CancellationToken cancellationToken = default);
+    Task<{{ module_name }}?> UpdateAsync(Guid id, Guid expectedVersion, {% for f in write_fields %}{{ f.cs_declared_type }} {{ f.name_camel }}, {% endfor %}{% if include_status %}string status, {% endif %}DateTime now, CancellationToken cancellationToken);
 
-	/// <summary>
-	/// Save changes to database.
-	/// </summary>
-	Task SaveChangesAsync(CancellationToken cancellationToken = default);
+    Task<bool> DeleteAsync(Guid id, Guid expectedVersion, CancellationToken cancellationToken);
 }

@@ -34,6 +34,12 @@ public sealed partial class TemplateModelBuilder
             throw new ArgumentException($"Field '{duplicate.Key}' is defined more than once.", nameof(request));
         }
 
+        var keyword = fields.FirstOrDefault(f => CSharpKeywords.Contains(f.NameCamel));
+        if (keyword is not null)
+        {
+            throw new ArgumentException($"Field name '{keyword.NameCamel}' is a C# keyword; choose another name.", nameof(request));
+        }
+
         var reserved = fields.FirstOrDefault(f => ReservedNames.Contains(f.Name));
         if (reserved is not null)
         {
@@ -54,6 +60,10 @@ public sealed partial class TemplateModelBuilder
             SearchFields = fields.Where(f => f.IsString && f.IncludeInList).ToList(),
             ListFields = fields.Where(f => f.IncludeInList).ToList(),
             FormFields = fields.Where(f => f.IncludeInForm && !f.IsReadOnly).ToList(),
+            WriteFields = fields.Where(f => !f.IsReadOnly).ToList(),
+            HasDateTime = fields.Any(f => !f.IsReadOnly && f.IsDateTime),
+            HasOptionalString = fields.Any(f => !f.IsReadOnly && f.IsString && !f.IsRequired),
+            HasDateColumn = fields.Any(f => f.IncludeInList && f.IsDate),
             IncludeStatus = request.IncludeStatus,
             PageSize = request.PageSize,
             Description = SafeText(request.Description) is { Length: > 0 } moduleDescription ? moduleDescription : null,
@@ -93,6 +103,17 @@ public sealed partial class TemplateModelBuilder
     [GeneratedRegex("^v[0-9]{1,3}$")]
     private static partial Regex ApiVersionPattern();
 
+    private static readonly HashSet<string> CSharpKeywords = new(StringComparer.Ordinal)
+    {
+        "abstract", "as", "base", "bool", "break", "byte", "case", "catch", "char", "checked", "class", "const", "continue",
+        "decimal", "default", "delegate", "do", "double", "else", "enum", "event", "explicit", "extern", "false", "finally",
+        "fixed", "float", "for", "foreach", "goto", "if", "implicit", "in", "int", "interface", "internal", "is", "lock",
+        "long", "namespace", "new", "null", "object", "operator", "out", "override", "params", "private", "protected",
+        "public", "readonly", "ref", "return", "sbyte", "sealed", "short", "sizeof", "stackalloc", "static", "string",
+        "struct", "switch", "this", "throw", "true", "try", "typeof", "uint", "ulong", "unchecked", "unsafe", "ushort",
+        "using", "virtual", "void", "volatile", "while", "value",
+    };
+
     private static readonly HashSet<string> ReservedNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "Id", "Status", "CreatedAt", "UpdatedAt", "Version",
@@ -122,7 +143,7 @@ public sealed partial class TemplateModelBuilder
             _ => "string",
         };
         var isString = csType == "string";
-        int? maxLength = isString ? field.MaxLength ?? 255 : null;
+        int? maxLength = isString ? (type == "enum" ? 50 : field.MaxLength ?? 255) : null;
         var sqlType = type switch
         {
             "int" or "integer" => "integer",
@@ -143,6 +164,85 @@ public sealed partial class TemplateModelBuilder
         var minLiteral = minText is not null && csType == "decimal" ? minText + "m" : minText;
         var maxLiteral = maxText is not null && csType == "decimal" ? maxText + "m" : maxText;
         var isEnum = type == "enum" && enumValues.Count > 0;
+        var camel = ToCamelCase(name);
+        var isDateOnly = type == "date";
+        var isDate = csType == "DateTime";
+        var isDateTime = isDate && !isDateOnly;
+        var isBool = csType == "bool";
+        var required = field.IsRequired;
+
+        var requestExpr = isString
+            ? (required ? $"request.{name}.Trim()" : $"Normalize(request.{name})")
+            : isDateOnly
+                ? (required ? $"request.{name}.Date" : $"request.{name}?.Date")
+                : isDateTime
+                    ? (required ? $"AsUtc(request.{name})" : $"request.{name} is {{ }} {camel}Value ? AsUtc({camel}Value) : null")
+                    : $"request.{name}";
+
+        var tsCheck = required
+            ? $"typeof value['{camel}'] === '{tsType}'"
+            : $"(value['{camel}'] === null || typeof value['{camel}'] === '{tsType}')";
+
+        var validators = new List<string>();
+        if (required && !isBool)
+        {
+            validators.Add(isString ? @"Validators.required, Validators.pattern(/\S/)" : "Validators.required");
+        }
+
+        if (isString)
+        {
+            validators.Add($"Validators.maxLength({maxLength})");
+        }
+
+        if (minText is not null)
+        {
+            validators.Add($"Validators.min({minText})");
+        }
+
+        if (maxText is not null)
+        {
+            validators.Add($"Validators.max({maxText})");
+        }
+
+        var validatorList = string.Join(", ", validators);
+        var tsFormControl = isBool
+            ? "new FormControl(false, { nonNullable: true })"
+            : isNumeric
+                ? $"new FormControl<number | null>(null, {{ validators: [{validatorList}] }})"
+                : $"new FormControl('', {{ nonNullable: true, validators: [{validatorList}] }})";
+
+        var slice = isDateOnly ? 10 : 16;
+        var tsFormInitial = isString
+            ? $"this.record?.{camel} ?? ''"
+            : isNumeric
+                ? $"this.record?.{camel} ?? null"
+                : isBool
+                    ? $"this.record?.{camel} ?? false"
+                    : $"this.record?.{camel} ? this.record.{camel}.slice(0, {slice}) : ''";
+
+        var tsSubmitExpr = isString
+            ? (required ? $"value.{camel}.trim()" : $"value.{camel}.trim() === '' ? null : value.{camel}.trim()")
+            : isNumeric
+                ? (required ? $"value.{camel} as number" : $"value.{camel}")
+                : isBool
+                    ? $"value.{camel}"
+                    : (required ? $"value.{camel}" : $"value.{camel} === '' ? null : value.{camel}");
+
+        var tsSample = isNumeric
+            ? "1"
+            : isBool
+                ? "true"
+                : isDateOnly
+                    ? "'2027-01-01'"
+                    : isDateTime
+                        ? "'2027-01-01T10:00:00Z'"
+                        : isEnum ? $"'{enumValues[0]}'" : "'sample'";
+
+        var cellExpr = isBool
+            ? $"item.{camel} ? 'Yes' : 'No'"
+            : isDateOnly
+                ? $"item.{camel} | date: 'mediumDate'"
+                : isDateTime ? $"item.{camel} | date: 'medium'" : $"item.{camel}";
 
         return new TemplateField
         {
@@ -158,9 +258,17 @@ public sealed partial class TemplateModelBuilder
             IsRequired = field.IsRequired,
             IsString = isString,
             IsNumeric = isNumeric,
-            IsBool = csType == "bool",
-            IsDate = csType == "DateTime",
-            IsDateOnly = type == "date",
+            IsBool = isBool,
+            IsDate = isDate,
+            IsDateOnly = isDateOnly,
+            IsDateTime = isDateTime,
+            RequestExpr = requestExpr,
+            TsCheck = tsCheck,
+            TsFormControl = tsFormControl,
+            TsFormInitial = tsFormInitial,
+            TsSubmitExpr = tsSubmitExpr,
+            CellExpr = cellExpr,
+            TsSample = tsSample,
             IsEnum = isEnum,
             MaxLength = maxLength,
             MinValue = field.MinValue,
@@ -169,7 +277,7 @@ public sealed partial class TemplateModelBuilder
             MinText = minText,
             MaxText = maxText,
             MaxLiteral = maxLiteral,
-            HasRules = isString || minLiteral is not null || maxLiteral is not null,
+            HasRules = isString || isEnum || (isDate && required) || csType == "decimal" || minLiteral is not null || maxLiteral is not null,
             Description = SafeText(field.Description) is { Length: > 0 } description ? description : null,
             IncludeInList = field.IncludeInList,
             IncludeInForm = field.IncludeInForm,

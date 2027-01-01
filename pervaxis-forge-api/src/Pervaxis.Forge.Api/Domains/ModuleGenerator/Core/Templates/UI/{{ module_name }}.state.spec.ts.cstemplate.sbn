@@ -1,34 +1,34 @@
-// Copyright Clarivex Technologies - All Rights Reserved.
-// Licensed under the Proprietary License v1.0
-// See LICENSE file at root of repository for license information.
+/**
+ ************************************************************************
+ * Copyright (C) 2027 Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
 import { HttpErrorResponse } from '@angular/common/http';
-import { TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
-import { {{ module_name }}Api } from '../api/{{ module_name_kebab }}.api';
-import { {{ module_name_camel }}ErrorMessage, {{ module_name }}StateService } from './{{ module_name_kebab }}.state';
+import { {{ module_name_camel }}ErrorMessage } from './{{ module_name_kebab }}.state';
 
-describe('{{ module_name }}StateService', () => {
-  const page = { items: [], page: 1, pageSize: {{ page_size }}, totalCount: 0, totalPages: 0 };
-
-  function create(api: Partial<Record<keyof {{ module_name }}Api, unknown>>): {{ module_name }}StateService {
-    TestBed.configureTestingModule({ providers: [{ provide: {{ module_name }}Api, useValue: api }] });
-    return TestBed.inject({{ module_name }}StateService);
-  }
-
-  it('loads the first page', async () => {
-    const state = create({ list: () => of(page) });
-    await state.loadList();
-    expect(state.loading()).toBe(false);
-    expect(state.error()).toBeNull();
-  });
-
-  it('keeps a readable message when loading fails', async () => {
-    const state = create({ list: () => throwError(() => new HttpErrorResponse({ status: 500 })) });
-    await state.loadList();
-    expect(state.error()).toContain('server');
+describe('{{ module_name_camel }}ErrorMessage', () => {
+  it('asks the user to sign in again on 401', () => {
+    expect({{ module_name_camel }}ErrorMessage(new HttpErrorResponse({ status: 401 }))).toContain('Sign in');
   });
 
   it('maps 412 and 428 to the same stale-record message', () => {
-    expect({{ module_name_camel }}ErrorMessage(new HttpErrorResponse({ status: 412 }))).toBe({{ module_name_camel }}ErrorMessage(new HttpErrorResponse({ status: 428 })));
+    expect({{ module_name_camel }}ErrorMessage(new HttpErrorResponse({ status: 412 })))
+      .toBe({{ module_name_camel }}ErrorMessage(new HttpErrorResponse({ status: 428 })));
+  });
+
+  it('reports server problems without details', () => {
+    expect({{ module_name_camel }}ErrorMessage(new HttpErrorResponse({ status: 500 }))).toContain('server');
   });
 });

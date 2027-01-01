@@ -1,15 +1,29 @@
-// Copyright Clarivex Technologies - All Rights Reserved.
-// Licensed under the Proprietary License v1.0
-// See LICENSE file at root of repository for license information.
+/**
+ ************************************************************************
+ * Copyright (C) 2027 Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
 import { Routes } from '@angular/router';
+import { {{ module_name }}Api } from './{{ module_name_kebab }}/api/{{ module_name_kebab }}.api';
+import { {{ module_name }}State } from './{{ module_name_kebab }}/state/{{ module_name_kebab }}.state';
 
 export const DOMAIN_ROUTES: Routes = [
+  { path: '', pathMatch: 'full', redirectTo: 'list' },
   {
     path: 'list',
-    loadComponent: () =>
-      import('./{{ module_name_kebab }}/pages/{{ module_name_kebab }}-list/{{ module_name_kebab }}-list.component').then(
-        (m) => m.{{ module_name }}ListComponent,
-      ),
+    providers: [{{ module_name }}Api, {{ module_name }}State],
+    loadComponent: () => import('./{{ module_name_kebab }}/pages/{{ module_name_kebab }}-list/{{ module_name_kebab }}-list.component').then(module => module.{{ module_name }}ListComponent),
   },
-  { path: '', pathMatch: 'full', redirectTo: 'list' },
 ];

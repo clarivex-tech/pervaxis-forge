@@ -1,23 +1,23 @@
 -- Copyright Clarivex Technologies - All Rights Reserved.
 -- Licensed under the Proprietary License v1.0
 -- See LICENSE file at root of repository for license information.
--- Create {{ table_name }}
+-- Review script: the table an EF Core migration would create for {{ module_name }}.
+-- Prefer `dotnet ef migrations add Add{{ module_name_plural }}` in the service, so the migration chain and the model snapshot stay in step.
 -- Generated: {{ timestamp }}
 
 CREATE TABLE {{ table_name }} (
-    id uuid PRIMARY KEY NOT NULL,
+    "TenantId" uuid NOT NULL,
+    "Id" uuid NOT NULL,
 {%- for f in fields %}
-    {{ f.column_name }} {{ f.sql_type }}{% if f.is_required %} NOT NULL{% endif %},
+    "{{ f.name }}" {{ f.sql_type }}{% if f.is_required %} NOT NULL{% endif %},
 {%- endfor %}
 {%- if include_status %}
-    status varchar(50) NOT NULL DEFAULT 'active',
+    "Status" varchar(50) NOT NULL,
 {%- endif %}
-    created_at timestamp with time zone NOT NULL,
-    updated_at timestamp with time zone NOT NULL,
-    version integer NOT NULL DEFAULT 1
+    "CreatedAt" timestamp with time zone NOT NULL,
+    "UpdatedAt" timestamp with time zone NOT NULL,
+    "Version" uuid NOT NULL,
+    CONSTRAINT "PK_{{ table_name }}" PRIMARY KEY ("TenantId", "Id")
 );
-{%- if include_status %}
 
-CREATE INDEX idx_{{ table_name }}_status ON {{ table_name }} (status);
-{%- endif %}
-CREATE INDEX idx_{{ table_name }}_created_at ON {{ table_name }} (created_at);
+CREATE INDEX "IX_{{ table_name }}_tenant_created_id" ON {{ table_name }} ("TenantId", "CreatedAt", "Id");

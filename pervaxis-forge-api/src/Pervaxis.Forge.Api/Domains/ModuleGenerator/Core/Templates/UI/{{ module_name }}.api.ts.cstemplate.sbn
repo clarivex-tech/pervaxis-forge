@@ -1,42 +1,150 @@
-// Copyright Clarivex Technologies - All Rights Reserved.
-// Licensed under the Proprietary License v1.0
-// See LICENSE file at root of repository for license information.
-import { inject, Injectable } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable } from 'rxjs';
-import {
-  {{ module_name }}Dto,
-  Create{{ module_name }}Dto,
-  Update{{ module_name }}Dto,
-  {{ module_name }}PageResponse,
-} from '../contracts/{{ module_name_kebab }}.model';
-import domainConfig from '../../domain.config.json';
+/**
+ ************************************************************************
+ * Copyright (C) 2027 Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+import { Injectable, inject } from '@angular/core';
+import { map, Observable } from 'rxjs';
+import { DOMAIN_HTTP, DOMAIN_OPTIONS } from '@forge/ui-contracts/v1';
+import { {{ module_name_camel }}MaxPage, {{ module_name_camel }}PageSize{% if include_status %}, {{ module_name_camel }}Statuses{% endif %} } from '../constants/{{ module_name_kebab }}.constants';
+import { {{ module_name }}, {{ module_name }}Draft, {{ module_name }}Filter, {{ module_name }}Page{% if include_status %}, {{ module_name }}Status{% endif %} } from '../contracts/{{ module_name_kebab }}.model';
 
-@Injectable({ providedIn: 'root' })
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export class {{ module_name }}ProtocolError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = '{{ module_name }}ProtocolError';
+  }
+}
+
+@Injectable()
 export class {{ module_name }}Api {
-  private readonly http = inject(HttpClient);
-  private readonly apiPath = domainConfig.apiPath;
+  private readonly http = inject(DOMAIN_HTTP);
+  private readonly options = inject(DOMAIN_OPTIONS);
+  private readonly collectionPath = this.readCollectionPath();
 
-  list(page = 1, pageSize = domainConfig.pageSize, search?: string, status?: string): Observable<{{ module_name }}PageResponse> {
-    let params = new HttpParams().set('page', page).set('pageSize', pageSize);
-    if (search) params = params.set('search', search);
-    if (status) params = params.set('status', status);
-    return this.http.get<{{ module_name }}PageResponse>(this.apiPath, { params });
+  list(page: number, filter: {{ module_name }}Filter): Observable<{{ module_name }}Page> {
+    if (!Number.isInteger(page) || page < 1 || page > {{ module_name_camel }}MaxPage) {
+      throw new {{ module_name }}ProtocolError('The requested page is outside the supported range.');
+    }
+    const params: Record<string, string> = { page: String(page), pageSize: String({{ module_name_camel }}PageSize) };
+    if (filter.status) params['status'] = filter.status;
+    if (filter.search.trim()) params['search'] = filter.search.trim();
+    return this.http.getResponse<unknown>(this.collectionPath, params).pipe(map(response => {
+      if (response.status !== 200) throw new {{ module_name }}ProtocolError('The API did not return the required page status.');
+      return readPage(response.body, page);
+    }));
   }
 
-  getById(id: string): Observable<{{ module_name }}Dto> {
-    return this.http.get<{{ module_name }}Dto>(`${this.apiPath}/${id}`);
+  create(draft: {{ module_name }}Draft): Observable<{{ module_name }}> {
+    return this.http.postResponse<unknown>(this.collectionPath, toRequest(draft)).pipe(map(response => {
+      if (response.status !== 201) throw new {{ module_name }}ProtocolError('The API did not return the required creation status.');
+      return readRecord(response.body);
+    }));
   }
 
-  create(request: Create{{ module_name }}Dto): Observable<{{ module_name }}Dto> {
-    return this.http.post<{{ module_name }}Dto>(this.apiPath, request);
+  update(record: {{ module_name }}, draft: {{ module_name }}Draft): Observable<{{ module_name }}> {
+    return this.http.putResponse<unknown>(this.itemPath(record.id), toRequest(draft), {
+      'If-Match': etagFromVersion(record.version),
+    }).pipe(map(response => {
+      if (response.status !== 200) throw new {{ module_name }}ProtocolError('The API did not return the required update status.');
+      return readRecord(response.body);
+    }));
   }
 
-  update(id: string, request: Update{{ module_name }}Dto): Observable<{{ module_name }}Dto> {
-    return this.http.put<{{ module_name }}Dto>(`${this.apiPath}/${id}`, request);
+  delete(record: {{ module_name }}): Observable<void> {
+    return this.http.deleteResponse<unknown>(this.itemPath(record.id), {
+      'If-Match': etagFromVersion(record.version),
+    }).pipe(map(response => {
+      if (response.status !== 204) throw new {{ module_name }}ProtocolError('The API did not return the required deletion status.');
+      return undefined;
+    }));
   }
 
-  delete(id: string): Observable<void> {
-    return this.http.delete<void>(`${this.apiPath}/${id}`);
+  private readCollectionPath(): string {
+    const path = this.options['apiPath'];
+    if (typeof path !== 'string' || !/^\/[a-zA-Z0-9/_-]+$/.test(path) || path.endsWith('/')) {
+      throw new {{ module_name }}ProtocolError('A relative API path is required.');
+    }
+    return path;
   }
+
+  private itemPath(id: string): string {
+    if (!UUID_PATTERN.test(id)) throw new {{ module_name }}ProtocolError('The identifier is not a UUID.');
+    return this.collectionPath + '/' + encodeURIComponent(id);
+  }
+}
+
+function toRequest(draft: {{ module_name }}Draft): Record<string, unknown> {
+  return {
+{%- for f in write_fields %}
+    {{ f.name_camel }}: draft.{{ f.name_camel }},
+{%- endfor %}
+{%- if include_status %}
+    status: draft.status,
+{%- endif %}
+  };
+}
+
+function readPage(value: unknown, requestedPage: number): {{ module_name }}Page {
+  if (!isRecord(value) || !Array.isArray(value['items']) || value['page'] !== requestedPage
+      || value['pageSize'] !== {{ module_name_camel }}PageSize || typeof value['hasMore'] !== 'boolean'
+      || value['items'].length > {{ module_name_camel }}PageSize) {
+    throw new {{ module_name }}ProtocolError('The API returned an invalid page response.');
+  }
+  return { items: value['items'].map(readRecord), page: requestedPage, pageSize: {{ module_name_camel }}PageSize, hasMore: value['hasMore'] };
+}
+
+function readRecord(value: unknown): {{ module_name }} {
+  if (!isRecord(value) || typeof value['id'] !== 'string' || !UUID_PATTERN.test(value['id'])
+{%- for f in fields %}
+      || !({{ f.ts_check }})
+{%- endfor %}
+{%- if include_status %}
+      || !isStatus(value['status'])
+{%- endif %}
+      || typeof value['createdAt'] !== 'string' || typeof value['updatedAt'] !== 'string'
+      || typeof value['version'] !== 'string' || !UUID_PATTERN.test(value['version'])) {
+    throw new {{ module_name }}ProtocolError('The API returned an invalid response.');
+  }
+  return {
+    id: value['id'],
+{%- for f in fields %}
+    {{ f.name_camel }}: value['{{ f.name_camel }}'] as {{ f.ts_declared_type }},
+{%- endfor %}
+{%- if include_status %}
+    status: value['status'],
+{%- endif %}
+    createdAt: value['createdAt'],
+    updatedAt: value['updatedAt'],
+    version: value['version'],
+  };
+}
+{%- if include_status %}
+
+function isStatus(value: unknown): value is {{ module_name }}Status {
+  return typeof value === 'string' && ({{ module_name_camel }}Statuses as readonly string[]).includes(value);
+}
+{%- endif %}
+
+function etagFromVersion(version: string): string {
+  if (!UUID_PATTERN.test(version)) throw new {{ module_name }}ProtocolError('A strong version is required for this change.');
+  return '"' + version + '"';
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
