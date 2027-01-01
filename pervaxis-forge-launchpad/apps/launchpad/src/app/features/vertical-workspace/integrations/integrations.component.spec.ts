@@ -19,6 +19,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { IntegrationsComponent } from './integrations.component';
+import { FRAPPE_API_SERVICE, MockFrappeApiService } from '@core/api/frappe-api.service';
 import { FrappeSiteResponse } from '@core/models/frappe.model';
 
 describe('IntegrationsComponent', () => {
@@ -28,6 +29,7 @@ describe('IntegrationsComponent', () => {
 	beforeEach(async () => {
 		await TestBed.configureTestingModule({
 			imports: [IntegrationsComponent],
+			providers: [{ provide: FRAPPE_API_SERVICE, useClass: MockFrappeApiService }],
 		}).compileComponents();
 
 		fixture = TestBed.createComponent(IntegrationsComponent);

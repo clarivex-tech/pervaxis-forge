@@ -19,7 +19,7 @@
 import {
 	ChangeDetectionStrategy,
 	Component,
-	Inject,
+	inject,
 	signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -237,10 +237,8 @@ export interface FrappeSiteModalData {
 export class FrappeSiteModalComponent {
 	readonly isConfirming = signal(false);
 
-	constructor(
-		public dialogRef: MatDialogRef<FrappeSiteModalComponent>,
-		@Inject(MAT_DIALOG_DATA) public data: FrappeSiteModalData,
-	) {}
+	readonly dialogRef = inject<MatDialogRef<FrappeSiteModalComponent>>(MatDialogRef);
+	readonly data = inject<FrappeSiteModalData>(MAT_DIALOG_DATA);
 
 	onCancel(): void {
 		this.dialogRef.close(false);
