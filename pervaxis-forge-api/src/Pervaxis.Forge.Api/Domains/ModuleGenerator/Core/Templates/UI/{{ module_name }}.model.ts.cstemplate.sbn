@@ -1,24 +1,43 @@
 // Copyright Clarivex Technologies - All Rights Reserved.
 // Licensed under the Proprietary License v1.0
 // See LICENSE file at root of repository for license information.
+{%- if include_status %}
+export type {{ module_name }}Status = 'active' | 'inactive' | 'pending';
 
+{%- endif %}
 export interface {{ module_name }}Dto {
   id: string;
-  name: string;
-  status: 'active' | 'inactive' | 'pending';
+{%- for f in fields %}
+  {{ f.name_camel }}: {{ f.ts_declared_type }};
+{%- endfor %}
+{%- if include_status %}
+  status: {{ module_name }}Status;
+{%- endif %}
   createdAt: string;
   updatedAt: string;
   version: number;
 }
 
 export interface Create{{ module_name }}Dto {
-  name: string;
-  status?: 'active' | 'inactive' | 'pending';
+{%- for f in fields %}
+{%- if f.is_read_only == false %}
+  {{ f.name_camel }}{% if f.is_required == false %}?{% endif %}: {{ f.ts_declared_type }};
+{%- endif %}
+{%- endfor %}
+{%- if include_status %}
+  status?: {{ module_name }}Status;
+{%- endif %}
 }
 
 export interface Update{{ module_name }}Dto {
-  name: string;
-  status: 'active' | 'inactive' | 'pending';
+{%- for f in fields %}
+{%- if f.is_read_only == false %}
+  {{ f.name_camel }}{% if f.is_required == false %}?{% endif %}: {{ f.ts_declared_type }};
+{%- endif %}
+{%- endfor %}
+{%- if include_status %}
+  status: {{ module_name }}Status;
+{%- endif %}
   version: number;
 }
 

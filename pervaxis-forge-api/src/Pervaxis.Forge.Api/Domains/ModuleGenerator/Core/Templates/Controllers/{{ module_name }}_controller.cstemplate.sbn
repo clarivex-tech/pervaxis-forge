@@ -7,18 +7,18 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
-using Perpaxis.Forge.Api.Domains.{{ module_name }}.Contracts;
-using Perpaxis.Forge.Api.Domains.{{ module_name }}.Services;
-using Perpaxis.Forge.Api.Domains.{{ module_name }}.Validators;
+using {{ namespace }}.Contracts;
+using {{ namespace }}.Services;
+using {{ namespace }}.Validators;
 
-namespace Perpaxis.Forge.Api.Domains.{{ module_name }}.Controllers;
+namespace {{ namespace }}.Controllers;
 
 /// <summary>
 /// REST API controller for {{ module_name }} CRUD operations.
 /// Provides endpoints for managing {{ module_name_plural }}.
 /// </summary>
 [ApiController]
-[Route("api/{{ api_version }}/{{ module_name_plural | downcase }}")]
+[Route("api/{{ api_version }}/{{ module_name_plural_kebab }}")]
 [Produces("application/json")]
 public sealed class {{ module_name }}Controller : ControllerBase
 {

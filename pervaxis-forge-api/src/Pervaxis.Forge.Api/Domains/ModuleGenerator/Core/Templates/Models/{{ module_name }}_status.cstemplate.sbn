@@ -2,7 +2,7 @@
 // Licensed under the Proprietary License v1.0
 // See LICENSE file at root of repository for license information.
 
-namespace Perpaxis.Forge.Api.Domains.{{ module_name }}.Models;
+namespace {{ namespace }}.Models;
 
 /// <summary>
 /// {{ module_name }} status enumeration.

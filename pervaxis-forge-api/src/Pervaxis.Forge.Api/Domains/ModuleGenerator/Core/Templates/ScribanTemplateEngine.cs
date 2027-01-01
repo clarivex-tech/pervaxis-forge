@@ -15,6 +15,8 @@ namespace Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates;
 /// </summary>
 public sealed class ScribanTemplateEngine
 {
+    private const string ResourcePrefix = "Pervaxis.Forge.Api.Domains.ModuleGenerator.Core.Templates.";
+
     // Placeholders for Scriban escape sequences
     private const string GitHubExprPlaceholder = " __GH_EXPR__ ";
     private const string AngularExprPlaceholder = " __NG_EXPR__ ";
@@ -27,7 +29,7 @@ public sealed class ScribanTemplateEngine
     private const string AngularInterpClosePlaceholder = "__NG_CLOSE__";
     // Only these names are bound from the model; any other {{ ... }} is Angular interpolation and must pass through.
     private static readonly System.Text.RegularExpressions.Regex AngularInterpolation = new(
-        @"\{\{(?!\s*(?:module_name|module_name_plural|api_version|page_size|timestamp|namespace)\b)(?<expr>.*?)\}\}",
+        @"\{\{(?!\s*(?:module_name\w*|f\.\w+|v|namespace|table_name|timestamp|page_size|api_version|description|vertical)\b)(?<expr>.*?)\}\}",
         System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.Singleline);
 
     /// <summary>
@@ -80,6 +82,15 @@ public sealed class ScribanTemplateEngine
         return Render(templateText, model);
     }
 
+    /// <summary>
+    /// Render an embedded template identified by its folder and file name (for example "Models", "{{ module_name }}.cstemplate.sbn").
+    /// </summary>
+    public string RenderTemplate(string folder, string fileName, object model)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(folder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
+        return RenderFromResource($"{ResourcePrefix}{folder}.{fileName}", model);
+    }
     /// <summary>
     /// Get list of all embedded template resources matching pattern.
     /// </summary>

@@ -1,28 +1,23 @@
 -- Copyright Clarivex Technologies - All Rights Reserved.
 -- Licensed under the Proprietary License v1.0
 -- See LICENSE file at root of repository for license information.
-
--- Migration: Create {{ module_name_plural }} table
+-- Create {{ table_name }}
 -- Generated: {{ timestamp }}
 
-CREATE TABLE {{ module_name_plural }} (
-    id UUID PRIMARY KEY NOT NULL,
-    name VARCHAR(255) NOT NULL,
-    status VARCHAR(50) NOT NULL DEFAULT 'active',
-    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
-    updated_at TIMESTAMP WITH TIME ZONE NOT NULL,
-    version INT NOT NULL DEFAULT 1
+CREATE TABLE {{ table_name }} (
+    id uuid PRIMARY KEY NOT NULL,
+{%- for f in fields %}
+    {{ f.column_name }} {{ f.sql_type }}{% if f.is_required %} NOT NULL{% endif %},
+{%- endfor %}
+{%- if include_status %}
+    status varchar(50) NOT NULL DEFAULT 'active',
+{%- endif %}
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    version integer NOT NULL DEFAULT 1
 );
+{%- if include_status %}
 
--- Create indices for common queries
-CREATE INDEX idx_{{ module_name_plural }}_status ON {{ module_name_plural }}(status);
-CREATE INDEX idx_{{ module_name_plural }}_created_at ON {{ module_name_plural }}(created_at);
-
--- Add comments
-COMMENT ON TABLE {{ module_name_plural }} IS '{{ module_name }} records';
-COMMENT ON COLUMN {{ module_name_plural }}.id IS 'Unique identifier (UUID)';
-COMMENT ON COLUMN {{ module_name_plural }}.name IS 'Entity name';
-COMMENT ON COLUMN {{ module_name_plural }}.status IS 'Status: active, inactive, pending';
-COMMENT ON COLUMN {{ module_name_plural }}.created_at IS 'Creation timestamp';
-COMMENT ON COLUMN {{ module_name_plural }}.updated_at IS 'Last update timestamp';
-COMMENT ON COLUMN {{ module_name_plural }}.version IS 'Concurrency version';
+CREATE INDEX idx_{{ table_name }}_status ON {{ table_name }} (status);
+{%- endif %}
+CREATE INDEX idx_{{ table_name }}_created_at ON {{ table_name }} (created_at);

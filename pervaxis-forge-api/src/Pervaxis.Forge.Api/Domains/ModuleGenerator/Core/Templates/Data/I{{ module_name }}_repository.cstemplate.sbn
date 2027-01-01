@@ -6,9 +6,9 @@ using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Perpaxis.Forge.Api.Domains.{{ module_name }}.Models;
+using {{ namespace }}.Models;
 
-namespace Perpaxis.Forge.Api.Domains.{{ module_name }}.Data;
+namespace {{ namespace }}.Data;
 
 /// <summary>
 /// Repository contract for {{ module_name }} data access.

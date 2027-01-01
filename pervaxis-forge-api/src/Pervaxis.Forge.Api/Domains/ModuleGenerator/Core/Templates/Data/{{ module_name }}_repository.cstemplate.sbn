@@ -1,61 +1,51 @@
 // Copyright Clarivex Technologies - All Rights Reserved.
 // Licensed under the Proprietary License v1.0
 // See LICENSE file at root of repository for license information.
-
 using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
-using Perpaxis.Forge.Api.Infrastructure.Persistence;
-using Perpaxis.Forge.Api.Domains.{{ module_name }}.Models;
+using {{ namespace }}.Models;
 
-namespace Perpaxis.Forge.Api.Domains.{{ module_name }}.Data;
+namespace {{ namespace }}.Data;
 
-/// <summary>
-/// Implementation of I{{ module_name }}Repository.
-/// Provides data access for {{ module_name }} entities using Entity Framework Core.
-/// </summary>
+/// <summary>Works on whichever <see cref="DbContext"/> your project registers; see the README for the registration line.</summary>
 public sealed class {{ module_name }}Repository : I{{ module_name }}Repository
 {
-	private readonly ForgeDbContext _context;
+    private readonly DbContext _context;
 
-	public {{ module_name }}Repository(ForgeDbContext context)
-	{
-		_context = context ?? throw new ArgumentNullException(nameof(context));
-	}
+    public {{ module_name }}Repository(DbContext context)
+    {
+        _context = context ?? throw new ArgumentNullException(nameof(context));
+    }
 
-	public IQueryable<{{ module_name }}> Query()
-	{
-		return _context.Set<{{ module_name }}>();
-	}
+    public IQueryable<{{ module_name }}> Query() => _context.Set<{{ module_name }}>().AsNoTracking();
 
-	public async Task<{{ module_name }}?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
-	{
-		if (id == Guid.Empty)
-			return null;
+    public async Task<{{ module_name }}?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        if (id == Guid.Empty)
+        {
+            return null;
+        }
 
-		return await Query().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
-	}
+        // Tracked on purpose: UpdateAsync mutates this instance and saves it.
+        return await _context.Set<{{ module_name }}>().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+    }
 
-	public async Task AddAsync({{ module_name }} entity, CancellationToken cancellationToken = default)
-	{
-		ArgumentNullException.ThrowIfNull(entity);
+    public Task AddAsync({{ module_name }} entity, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        _context.Set<{{ module_name }}>().Add(entity);
+        return Task.CompletedTask;
+    }
 
-		_context.Set<{{ module_name }}>().Add(entity);
-		await Task.CompletedTask;
-	}
+    public Task DeleteAsync({{ module_name }} entity, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        _context.Set<{{ module_name }}>().Remove(entity);
+        return Task.CompletedTask;
+    }
 
-	public async Task DeleteAsync({{ module_name }} entity, CancellationToken cancellationToken = default)
-	{
-		ArgumentNullException.ThrowIfNull(entity);
-
-		_context.Set<{{ module_name }}>().Remove(entity);
-		await Task.CompletedTask;
-	}
-
-	public async Task SaveChangesAsync(CancellationToken cancellationToken = default)
-	{
-		await _context.SaveChangesAsync(cancellationToken);
-	}
+    public Task SaveChangesAsync(CancellationToken cancellationToken = default) => _context.SaveChangesAsync(cancellationToken);
 }

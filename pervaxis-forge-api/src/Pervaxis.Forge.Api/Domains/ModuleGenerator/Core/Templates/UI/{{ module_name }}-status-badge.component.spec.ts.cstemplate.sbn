@@ -1,0 +1,14 @@
+// Copyright Clarivex Technologies - All Rights Reserved.
+// Licensed under the Proprietary License v1.0
+// See LICENSE file at root of repository for license information.
+import { TestBed } from '@angular/core/testing';
+import { {{ module_name }}StatusBadgeComponent } from './{{ module_name_kebab }}-status-badge.component';
+
+describe('{{ module_name }}StatusBadgeComponent', () => {
+  it('shows the status text', () => {
+    const fixture = TestBed.createComponent({{ module_name }}StatusBadgeComponent);
+    fixture.componentRef.setInput('status', 'pending');
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('pending');
+  });
+});

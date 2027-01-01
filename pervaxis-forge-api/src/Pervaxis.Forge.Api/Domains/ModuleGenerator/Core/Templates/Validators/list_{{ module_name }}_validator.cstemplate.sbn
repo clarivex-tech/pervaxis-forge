@@ -1,41 +1,36 @@
 // Copyright Clarivex Technologies - All Rights Reserved.
 // Licensed under the Proprietary License v1.0
 // See LICENSE file at root of repository for license information.
-
 using FluentValidation;
 
-namespace Perpaxis.Forge.Api.Domains.{{ module_name }}.Validators;
+namespace {{ namespace }}.Validators;
 
-/// <summary>
-/// Validator for {{ module_name }} list query parameters.
-/// </summary>
 public sealed class List{{ module_name }}QueryValidator : AbstractValidator<List{{ module_name }}Query>
 {
-	public List{{ module_name }}QueryValidator()
-	{
-		RuleFor(x => x.Page)
-			.GreaterThanOrEqualTo(1).WithMessage("Page must be greater than or equal to 1.");
+    public List{{ module_name }}QueryValidator()
+    {
+        RuleFor(x => x.Page)
+            .GreaterThanOrEqualTo(1).WithMessage("Page must be greater than or equal to 1.");
 
-		RuleFor(x => x.PageSize)
-			.GreaterThanOrEqualTo(1).WithMessage("PageSize must be greater than or equal to 1.")
-			.LessThanOrEqualTo(100).WithMessage("PageSize must not exceed 100.");
+        RuleFor(x => x.PageSize)
+            .GreaterThanOrEqualTo(1).WithMessage("PageSize must be greater than or equal to 1.")
+            .LessThanOrEqualTo(100).WithMessage("PageSize must not exceed 100.");
 
-		RuleFor(x => x.Search)
-			.MaximumLength(255).WithMessage("Search must not exceed 255 characters.")
-			.When(x => !string.IsNullOrEmpty(x.Search));
+        RuleFor(x => x.Search)
+            .MaximumLength(255).WithMessage("Search must not exceed 255 characters.")
+            .When(x => !string.IsNullOrEmpty(x.Search));
+{%- if include_status %}
 
-		RuleFor(x => x.Status)
-			.Must(x => string.IsNullOrEmpty(x) || x == "active" || x == "inactive" || x == "pending")
-			.WithMessage("Status must be empty, 'active', 'inactive', or 'pending'.")
-			.When(x => !string.IsNullOrEmpty(x.Status));
-	}
+        RuleFor(x => x.Status)
+            .Must(x => x == "active" || x == "inactive" || x == "pending")
+            .WithMessage("Status must be empty, 'active', 'inactive', or 'pending'.")
+            .When(x => !string.IsNullOrEmpty(x.Status));
+{%- endif %}
+    }
 }
 
-/// <summary>
-/// Query model for listing {{ module_name_plural }}.
-/// </summary>
 public sealed record List{{ module_name }}Query(
-	int Page = 1,
-	int PageSize = 20,
-	string? Search = null,
-	string? Status = null);
+    int Page = 1,
+    int PageSize = 20,
+    string? Search = null,
+    string? Status = null);

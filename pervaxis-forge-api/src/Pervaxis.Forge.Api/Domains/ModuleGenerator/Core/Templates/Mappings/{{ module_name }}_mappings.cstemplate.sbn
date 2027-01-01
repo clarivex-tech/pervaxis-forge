@@ -1,42 +1,66 @@
 // Copyright Clarivex Technologies - All Rights Reserved.
 // Licensed under the Proprietary License v1.0
 // See LICENSE file at root of repository for license information.
+using System;
+using {{ namespace }}.Contracts;
+using {{ namespace }}.Models;
 
-using AutoMapper;
-using Perpaxis.Forge.Api.Domains.{{ module_name }}.Contracts;
-using Perpaxis.Forge.Api.Domains.{{ module_name }}.Models;
+namespace {{ namespace }}.Mappings;
 
-namespace Perpaxis.Forge.Api.Domains.{{ module_name }}.Mappings;
-
-/// <summary>
-/// AutoMapper profile for {{ module_name }} domain mappings.
-/// </summary>
-public sealed class {{ module_name }}MappingProfile : Profile
+/// <summary>Plain mapping between the entity and its DTOs; no mapping library needed.</summary>
+public static class {{ module_name }}Mappings
 {
-	public {{ module_name }}MappingProfile()
-	{
-		// Entity to Read DTO
-		CreateMap<{{ module_name }}, {{ module_name }}Dto>()
-			.ConstructUsing(x => new {{ module_name }}Dto(
-				x.Id,
-				x.Name,
-				x.Status,
-				x.CreatedAt,
-				x.UpdatedAt,
-				x.Version));
+    public static {{ module_name }}Dto ToDto(this {{ module_name }} entity)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        return new {{ module_name }}Dto
+        {
+            Id = entity.Id,
+{%- for f in fields %}
+            {{ f.name }} = entity.{{ f.name }},
+{%- endfor %}
+{%- if include_status %}
+            Status = entity.Status,
+{%- endif %}
+            CreatedAt = entity.CreatedAt,
+            UpdatedAt = entity.UpdatedAt,
+            Version = entity.Version,
+        };
+    }
 
-		// Create DTO to Entity
-		CreateMap<Create{{ module_name }}Dto, {{ module_name }}>()
-			.ForMember(dest => dest.Id, opt => opt.Ignore())
-			.ForMember(dest => dest.CreatedAt, opt => opt.Ignore())
-			.ForMember(dest => dest.UpdatedAt, opt => opt.Ignore())
-			.ForMember(dest => dest.Version, opt => opt.Ignore());
+    public static {{ module_name }} ToEntity(this Create{{ module_name }}Dto request, DateTime now)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return new {{ module_name }}
+        {
+            Id = Guid.NewGuid(),
+{%- for f in fields %}
+{%- if f.is_read_only == false %}
+            {{ f.name }} = request.{{ f.name }},
+{%- endif %}
+{%- endfor %}
+{%- if include_status %}
+            Status = request.Status,
+{%- endif %}
+            CreatedAt = now,
+            UpdatedAt = now,
+            Version = 1,
+        };
+    }
 
-		// Update DTO to Entity
-		CreateMap<Update{{ module_name }}Dto, {{ module_name }}>()
-			.ForMember(dest => dest.Id, opt => opt.Ignore())
-			.ForMember(dest => dest.CreatedAt, opt => opt.Ignore())
-			.ForMember(dest => dest.UpdatedAt, opt => opt.Ignore())
-			.ForMember(dest => dest.Version, opt => opt.Ignore());
-	}
+    public static void Apply(this Update{{ module_name }}Dto request, {{ module_name }} entity, DateTime now)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(entity);
+{%- for f in fields %}
+{%- if f.is_read_only == false %}
+        entity.{{ f.name }} = request.{{ f.name }};
+{%- endif %}
+{%- endfor %}
+{%- if include_status %}
+        entity.Status = request.Status;
+{%- endif %}
+        entity.UpdatedAt = now;
+        entity.Version++;
+    }
 }

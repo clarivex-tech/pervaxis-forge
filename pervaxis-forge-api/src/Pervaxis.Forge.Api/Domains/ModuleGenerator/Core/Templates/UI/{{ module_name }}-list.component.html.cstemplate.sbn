@@ -1,0 +1,56 @@
+<div class="list-page">
+  <div class="list-header">
+    <h1>{{ module_name_plural }}</h1>
+    <button pButton type="button" label="New {{ module_name }}" icon="pi pi-plus" (click)="openCreate()"></button>
+  </div>
+
+  @if (state().error) {
+    <p class="list-error" role="alert">{{ state().error }}</p>
+  }
+
+  <div class="list-filters">
+    <input pInputText type="text" [(ngModel)]="search" placeholder="Search" (keyup.enter)="onSearch()" />
+{%- if include_status %}
+    <p-select [(ngModel)]="status" [options]="statusOptions" optionLabel="label" optionValue="value" placeholder="Status" [showClear]="true" />
+{%- endif %}
+    <button pButton type="button" label="Search" (click)="onSearch()"></button>
+  </div>
+
+  @if (formOpen()) {
+    <app-{{ module_name_kebab }}-form [item]="editing()" (saved)="closeForm()" (cancelled)="closeForm()" />
+  }
+
+  <p-table [value]="state().items" [loading]="state().loading">
+    <ng-template #header>
+      <tr>
+{%- for f in list_fields %}
+        <th>{{ f.label }}</th>
+{%- endfor %}
+{%- if include_status %}
+        <th>Status</th>
+{%- endif %}
+        <th>Created</th>
+        <th></th>
+      </tr>
+    </ng-template>
+    <ng-template #body let-item>
+      <tr>
+{%- for f in list_fields %}
+{%- if f.is_bool %}
+        <td>__NG_OPEN__ item.{{ f.name_camel }} ? 'Yes' : 'No' __NG_CLOSE__</td>
+{%- else %}
+        <td>__NG_OPEN__ item.{{ f.name_camel }} __NG_CLOSE__</td>
+{%- endif %}
+{%- endfor %}
+{%- if include_status %}
+        <td><app-{{ module_name_kebab }}-status-badge [status]="item.status" /></td>
+{%- endif %}
+        <td>{{ item.createdAt | date: 'short' }}</td>
+        <td>
+          <button pButton type="button" icon="pi pi-pencil" class="p-button-text" aria-label="Edit" (click)="openEdit(item)"></button>
+          <button pButton type="button" icon="pi pi-trash" class="p-button-text p-button-danger" aria-label="Delete" (click)="onDelete(item)"></button>
+        </td>
+      </tr>
+    </ng-template>
+  </p-table>
+</div>

@@ -1,19 +1,20 @@
 // Copyright Clarivex Technologies - All Rights Reserved.
 // Licensed under the Proprietary License v1.0
 // See LICENSE file at root of repository for license information.
-
 using System;
 
-namespace Perpaxis.Forge.Api.Domains.{{ module_name }}.Contracts;
+namespace {{ namespace }}.Contracts;
 
-/// <summary>
-/// Read DTO for {{ module_name }}.
-/// Returned by GET endpoints and read operations.
-/// </summary>
-public sealed record {{ module_name }}Dto(
-	Guid Id,
-	string Name,
-	string Status,
-	DateTime CreatedAt,
-	DateTime UpdatedAt,
-	int Version);
+public sealed record {{ module_name }}Dto
+{
+    public required Guid Id { get; init; }
+{%- for f in fields %}
+    public {% if f.is_required %}required {% endif %}{{ f.cs_declared_type }} {{ f.name }} { get; init; }
+{%- endfor %}
+{%- if include_status %}
+    public required string Status { get; init; }
+{%- endif %}
+    public required DateTime CreatedAt { get; init; }
+    public required DateTime UpdatedAt { get; init; }
+    public required int Version { get; init; }
+}

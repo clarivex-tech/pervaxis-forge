@@ -6,9 +6,9 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Perpaxis.Forge.Api.Domains.{{ module_name }}.Contracts;
+using {{ namespace }}.Contracts;
 
-namespace Perpaxis.Forge.Api.Domains.{{ module_name }}.Services;
+namespace {{ namespace }}.Services;
 
 /// <summary>
 /// Service contract for {{ module_name }} CRUD operations.

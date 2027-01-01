@@ -1,0 +1,27 @@
+// Copyright Clarivex Technologies - All Rights Reserved.
+// Licensed under the Proprietary License v1.0
+// See LICENSE file at root of repository for license information.
+using Microsoft.Extensions.DependencyInjection;
+using {{ namespace }}.Data;
+using {{ namespace }}.Services;
+using {{ namespace }}.Validators;
+
+namespace {{ namespace }};
+
+/// <summary>
+/// Registers the {{ module_name }} services. The repository needs a <c>Microsoft.EntityFrameworkCore.DbContext</c>;
+/// if your context is registered by its own type, add
+/// <c>services.AddScoped&lt;DbContext&gt;(sp =&gt; sp.GetRequiredService&lt;YourDbContext&gt;());</c>.
+/// </summary>
+public static class {{ module_name }}Module
+{
+    public static IServiceCollection Add{{ module_name_plural }}Module(this IServiceCollection services)
+    {
+        services.AddScoped<I{{ module_name }}Repository, {{ module_name }}Repository>();
+        services.AddScoped<I{{ module_name }}Service, {{ module_name }}Service>();
+        services.AddScoped<Create{{ module_name }}Validator>();
+        services.AddScoped<Update{{ module_name }}Validator>();
+        services.AddScoped<List{{ module_name }}QueryValidator>();
+        return services;
+    }
+}

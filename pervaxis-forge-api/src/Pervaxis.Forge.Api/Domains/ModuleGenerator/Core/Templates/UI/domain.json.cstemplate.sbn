@@ -1,6 +1,6 @@
 {
-  "name": "{{ module_name_plural | downcase }}",
-  "path": "/{{ module_name_plural | downcase }}",
+  "name": "{{ module_name_plural_kebab }}",
+  "path": "/{{ module_name_plural_kebab }}",
   "title": "{{ module_name_plural }}",
   "description": "Manage {{ module_name_plural }}",
   "icon": "pi pi-box",

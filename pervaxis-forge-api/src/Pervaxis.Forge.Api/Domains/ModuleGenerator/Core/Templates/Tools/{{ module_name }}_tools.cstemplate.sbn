@@ -1,202 +1,122 @@
 // Copyright Clarivex Technologies - All Rights Reserved.
 // Licensed under the Proprietary License v1.0
 // See LICENSE file at root of repository for license information.
-
 using System;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
-using System.Threading;
 using System.Threading.Tasks;
-using Perpaxis.Forge.Api.Domains.{{ module_name }}.Contracts;
-using Perpaxis.Forge.Api.Domains.{{ module_name }}.Services;
+using {{ namespace }}.Contracts;
+using {{ namespace }}.Services;
 
-namespace Perpaxis.Forge.Api.Domains.{{ module_name }}.Tools;
+namespace {{ namespace }}.Tools;
 
-/// <summary>
-/// Chat tools for {{ module_name }} domain operations.
-/// Enables Claude to query and manage {{ module_name_plural }}.
-/// </summary>
+/// <summary>Chat-agent tools over the {{ module_name }} service. Each tool returns a result object instead of throwing.</summary>
 public sealed class {{ module_name }}Tools
 {
-	private readonly I{{ module_name }}Service _service;
+    private readonly I{{ module_name }}Service _service;
 
-	public {{ module_name }}Tools(I{{ module_name }}Service service)
-	{
-		_service = service ?? throw new ArgumentNullException(nameof(service));
-	}
+    public {{ module_name }}Tools(I{{ module_name }}Service service)
+    {
+        _service = service ?? throw new ArgumentNullException(nameof(service));
+    }
 
-	/// <summary>
-	/// List {{ module_name_plural }} with pagination.
-	/// </summary>
-	[System.ComponentModel.Description("Get paginated list of {{ module_name_plural }}")]
-	public async Task<ListResult> List(
-		[System.ComponentModel.Description("Page number (1-based)")] int page = 1,
-		[System.ComponentModel.Description("Items per page (1-100)")] int pageSize = 20,
-		[System.ComponentModel.Description("Search term")] string? search = null,
-		[System.ComponentModel.Description("Status filter: active, inactive, pending")] string? status = null)
-	{
-		var response = await _service.GetAsync(page, pageSize, search, status);
-		return new ListResult
-		{
-			Success = true,
-			Items = response.Items,
-			Page = response.Page,
-			PageSize = response.PageSize,
-			TotalCount = response.TotalCount,
-			TotalPages = response.TotalPages
-		};
-	}
+    [System.ComponentModel.Description("Get a paginated list of {{ module_name_plural }}")]
+    public async Task<ListResult> List(
+        [System.ComponentModel.Description("Page number (1-based)")] int page = 1,
+        [System.ComponentModel.Description("Items per page (1-100)")] int pageSize = 20,
+        [System.ComponentModel.Description("Search term")] string? search = null
+{%- if include_status %},
+        [System.ComponentModel.Description("Status filter: active, inactive, pending")] string? status = null
+{%- endif %})
+    {
+        var response = await _service.GetAsync(page, pageSize, search, {% if include_status %}status{% else %}null{% endif %});
+        return new ListResult
+        {
+            Success = true,
+            Items = response.Items,
+            Page = response.Page,
+            PageSize = response.PageSize,
+            TotalCount = response.TotalCount,
+            TotalPages = response.TotalPages,
+        };
+    }
 
-	/// <summary>
-	/// Get single {{ module_name }} by ID.
-	/// </summary>
-	[System.ComponentModel.Description("Get {{ module_name }} by ID")]
-	public async Task<GetResult> Get(
-		[System.ComponentModel.Description("{{ module_name }} ID (UUID)")] Guid id)
-	{
-		try
-		{
-			var item = await _service.GetByIdAsync(id);
-			return new GetResult { Success = true, Item = item };
-		}
-		catch (KeyNotFoundException ex)
-		{
-			return new GetResult { Success = false, Error = ex.Message };
-		}
-	}
+    [System.ComponentModel.Description("Get a {{ module_name }} by ID")]
+    public async Task<ItemResult> Get([System.ComponentModel.Description("{{ module_name }} ID (UUID)")] Guid id)
+    {
+        try
+        {
+            return new ItemResult { Success = true, Item = await _service.GetByIdAsync(id) };
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return new ItemResult { Success = false, Error = ex.Message };
+        }
+    }
 
-	/// <summary>
-	/// Create new {{ module_name }}.
-	/// </summary>
-	[System.ComponentModel.Description("Create new {{ module_name }}")]
-	public async Task<CreateResult> Create(
-		[System.ComponentModel.Description("{{ module_name }} name (2-255 chars)")] string name,
-		[System.ComponentModel.Description("Status: active, inactive, pending")] string status = "active")
-	{
-		try
-		{
-			var request = new Create{{ module_name }}Dto(name, status);
-			var item = await _service.CreateAsync(request);
-			return new CreateResult { Success = true, Item = item };
-		}
-		catch (ArgumentException ex)
-		{
-			return new CreateResult { Success = false, Error = ex.Message };
-		}
-	}
+    [System.ComponentModel.Description("Create a {{ module_name }}")]
+    public async Task<ItemResult> Create([System.ComponentModel.Description("The new {{ module_name }}")] Create{{ module_name }}Dto request)
+    {
+        try
+        {
+            return new ItemResult { Success = true, Item = await _service.CreateAsync(request) };
+        }
+        catch (ArgumentException ex)
+        {
+            return new ItemResult { Success = false, Error = ex.Message };
+        }
+    }
 
-	/// <summary>
-	/// Update existing {{ module_name }}.
-	/// </summary>
-	[System.ComponentModel.Description("Update {{ module_name }}")]
-	public async Task<UpdateResult> Update(
-		[System.ComponentModel.Description("{{ module_name }} ID (UUID)")] Guid id,
-		[System.ComponentModel.Description("{{ module_name }} name (2-255 chars)")] string name,
-		[System.ComponentModel.Description("Status: active, inactive, pending")] string status,
-		[System.ComponentModel.Description("Current version for concurrency check")] int version)
-	{
-		try
-		{
-			var request = new Update{{ module_name }}Dto(name, status, version);
-			var item = await _service.UpdateAsync(id, request);
-			return new UpdateResult { Success = true, Item = item };
-		}
-		catch (KeyNotFoundException ex)
-		{
-			return new UpdateResult { Success = false, Error = ex.Message };
-		}
-		catch (InvalidOperationException ex)
-		{
-			return new UpdateResult { Success = false, Error = ex.Message };
-		}
-	}
+    [System.ComponentModel.Description("Update a {{ module_name }}; Version must match the current version")]
+    public async Task<ItemResult> Update(
+        [System.ComponentModel.Description("{{ module_name }} ID (UUID)")] Guid id,
+        [System.ComponentModel.Description("The updated {{ module_name }}")] Update{{ module_name }}Dto request)
+    {
+        try
+        {
+            return new ItemResult { Success = true, Item = await _service.UpdateAsync(id, request) };
+        }
+        catch (Exception ex) when (ex is KeyNotFoundException or InvalidOperationException or ArgumentException)
+        {
+            return new ItemResult { Success = false, Error = ex.Message };
+        }
+    }
 
-	/// <summary>
-	/// Delete {{ module_name }}.
-	/// </summary>
-	[System.ComponentModel.Description("Delete {{ module_name }}")]
-	public async Task<DeleteResult> Delete(
-		[System.ComponentModel.Description("{{ module_name }} ID (UUID)")] Guid id)
-	{
-		try
-		{
-			await _service.DeleteAsync(id);
-			return new DeleteResult { Success = true, Message = "{{ module_name }} deleted successfully." };
-		}
-		catch (KeyNotFoundException ex)
-		{
-			return new DeleteResult { Success = false, Error = ex.Message };
-		}
-	}
+    [System.ComponentModel.Description("Delete a {{ module_name }}")]
+    public async Task<DeleteResult> Delete([System.ComponentModel.Description("{{ module_name }} ID (UUID)")] Guid id)
+    {
+        try
+        {
+            await _service.DeleteAsync(id);
+            return new DeleteResult { Success = true, Message = "{{ module_name }} deleted." };
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return new DeleteResult { Success = false, Error = ex.Message };
+        }
+    }
 
-	// Result types for tool responses
+    public sealed class ListResult
+    {
+        [JsonPropertyName("success")] public bool Success { get; set; }
+        [JsonPropertyName("items")] public IReadOnlyList<{{ module_name }}Dto>? Items { get; set; }
+        [JsonPropertyName("page")] public int Page { get; set; }
+        [JsonPropertyName("pageSize")] public int PageSize { get; set; }
+        [JsonPropertyName("totalCount")] public int TotalCount { get; set; }
+        [JsonPropertyName("totalPages")] public int TotalPages { get; set; }
+    }
 
-	public sealed class ListResult
-	{
-		[JsonPropertyName("success")]
-		public bool Success { get; set; }
+    public sealed class ItemResult
+    {
+        [JsonPropertyName("success")] public bool Success { get; set; }
+        [JsonPropertyName("item")] public {{ module_name }}Dto? Item { get; set; }
+        [JsonPropertyName("error")] public string? Error { get; set; }
+    }
 
-		[JsonPropertyName("items")]
-		public IReadOnlyList<{{ module_name }}Dto>? Items { get; set; }
-
-		[JsonPropertyName("page")]
-		public int Page { get; set; }
-
-		[JsonPropertyName("pageSize")]
-		public int PageSize { get; set; }
-
-		[JsonPropertyName("totalCount")]
-		public int TotalCount { get; set; }
-
-		[JsonPropertyName("totalPages")]
-		public int TotalPages { get; set; }
-	}
-
-	public sealed class GetResult
-	{
-		[JsonPropertyName("success")]
-		public bool Success { get; set; }
-
-		[JsonPropertyName("item")]
-		public {{ module_name }}Dto? Item { get; set; }
-
-		[JsonPropertyName("error")]
-		public string? Error { get; set; }
-	}
-
-	public sealed class CreateResult
-	{
-		[JsonPropertyName("success")]
-		public bool Success { get; set; }
-
-		[JsonPropertyName("item")]
-		public {{ module_name }}Dto? Item { get; set; }
-
-		[JsonPropertyName("error")]
-		public string? Error { get; set; }
-	}
-
-	public sealed class UpdateResult
-	{
-		[JsonPropertyName("success")]
-		public bool Success { get; set; }
-
-		[JsonPropertyName("item")]
-		public {{ module_name }}Dto? Item { get; set; }
-
-		[JsonPropertyName("error")]
-		public string? Error { get; set; }
-	}
-
-	public sealed class DeleteResult
-	{
-		[JsonPropertyName("success")]
-		public bool Success { get; set; }
-
-		[JsonPropertyName("message")]
-		public string? Message { get; set; }
-
-		[JsonPropertyName("error")]
-		public string? Error { get; set; }
-	}
+    public sealed class DeleteResult
+    {
+        [JsonPropertyName("success")] public bool Success { get; set; }
+        [JsonPropertyName("message")] public string? Message { get; set; }
+        [JsonPropertyName("error")] public string? Error { get; set; }
+    }
 }

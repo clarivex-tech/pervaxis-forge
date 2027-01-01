@@ -1,15 +1,17 @@
 // Copyright Clarivex Technologies - All Rights Reserved.
 // Licensed under the Proprietary License v1.0
 // See LICENSE file at root of repository for license information.
+namespace {{ namespace }}.Contracts;
 
-namespace Perpaxis.Forge.Api.Domains.{{ module_name }}.Contracts;
-
-/// <summary>
-/// Update DTO for {{ module_name }}.
-/// Used by PUT endpoint to update existing {{ module_name }}.
-/// Includes version for optimistic concurrency control.
-/// </summary>
-public sealed record Update{{ module_name }}Dto(
-	required string Name,
-	string Status = "active",
-	int Version = 0);
+public sealed record Update{{ module_name }}Dto
+{
+{%- for f in fields %}
+{%- if f.is_read_only == false %}
+    public {% if f.is_required %}required {% endif %}{{ f.cs_declared_type }} {{ f.name }} { get; init; }
+{%- endif %}
+{%- endfor %}
+{%- if include_status %}
+    public string Status { get; init; } = "active";
+{%- endif %}
+    public required int Version { get; init; }
+}
