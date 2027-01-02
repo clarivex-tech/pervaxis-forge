@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Module flow preview: sidebar, dashboard, home tiles, CRUD</title>
+<style>
+  :root {
+    --bg: #f5f6fa; --surface: #fff; --hover: #f3f5f9; --border: #e3e7ee; --text: #1f2937; --muted: #64748b;
+    --primary: #2563eb; --primary-light: #e8f0fe; --danger: #dc2626;
+    --ok-bg: #dcfce7; --ok: #166534; --warn-bg: #fef3c7; --warn: #92400e; --neutral-bg: #eef1f6; --neutral: #475569;
+    --shadow: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08); --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, "Segoe UI", system-ui, sans-serif; font-size: 14px; background: var(--bg); color: var(--text); }
+  button, input, select { font: inherit; color: inherit; }
+  a { color: var(--primary); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  .note { position: sticky; top: 0; z-index: 30; padding: .5rem 1rem; background: #111827; color: #e5e7eb; font-size: 12px; }
+  .note strong { color: #fff; }
+
+  .shell { display: grid; grid-template-columns: 220px 1fr; min-height: calc(100vh - 34px); }
+  .nav { background: var(--surface); border-right: 1px solid var(--border); padding: 1rem .75rem; }
+  .brand { font-weight: 700; padding: .25rem .5rem 1rem; }
+  .nav h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 1rem .5rem .5rem; }
+  .nav a { display: flex; gap: .5rem; align-items: center; padding: .5rem .75rem; border-radius: 8px; color: var(--text); }
+  .nav a:hover { background: var(--hover); text-decoration: none; }
+  .nav a.active { background: var(--primary-light); color: var(--primary); font-weight: 600; }
+
+  .page { padding: 1.25rem 1.75rem 2rem; display: grid; gap: 1rem; align-content: start; min-width: 0; }
+  .crumbs ol { list-style: none; display: flex; gap: .5rem; padding: 0; margin: 0; color: var(--muted); font-size: 13px; }
+  .crumbs li + li::before { content: "/"; margin-right: .5rem; color: var(--border); }
+  .crumbs li[aria-current] { color: var(--text); font-weight: 600; }
+  .page-header { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 24px; letter-spacing: -.01em; }
+  .intro { margin: .25rem 0 0; color: var(--muted); }
+
+  .btn { display: inline-flex; gap: .4rem; align-items: center; justify-content: center; padding: .5rem .9rem; border-radius: 8px; border: 1px solid transparent; cursor: pointer; font-weight: 600; background: none; }
+  .btn.primary { background: var(--primary); color: #fff; }
+  .btn.secondary { border-color: var(--border); background: var(--surface); }
+  .btn.secondary:hover { background: var(--hover); }
+  .btn.danger { background: var(--danger); color: #fff; }
+  .btn.small { padding: .25rem .6rem; font-size: 13px; }
+  .btn:focus-visible, input:focus-visible, select:focus-visible, .tile:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+  .banner { padding: .6rem .9rem; border-radius: 8px; background: var(--warn-bg); color: var(--warn); font-size: 13px; }
+
+  /* Dashboard */
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem; }
+  .kpi { padding: 1rem 1.1rem; }
+  .kpi .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .kpi .value { font-size: 28px; font-weight: 700; margin-top: .25rem; }
+  .kpi .delta { font-size: 12px; color: var(--ok); }
+  .charts { display: grid; grid-template-columns: 2fr 1fr; gap: 1rem; }
+  .chart { padding: 1rem 1.1rem; }
+  .chart h3 { margin: 0 0 .75rem; font-size: 14px; }
+  .bars { display: flex; align-items: flex-end; gap: .5rem; height: 140px; }
+  .bars span { flex: 1; background: var(--primary-light); border-top: 3px solid var(--primary); border-radius: 4px 4px 0 0; }
+  .donut { width: 120px; height: 120px; border-radius: 50%; margin: .5rem auto; background: conic-gradient(var(--primary) 0 55%, #93c5fd 55% 80%, var(--neutral-bg) 80% 100%); position: relative; }
+  .donut::after { content: ""; position: absolute; inset: 28px; background: var(--surface); border-radius: 50%; }
+
+  /* Home tiles */
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 1rem; }
+  .tile { display: grid; gap: .4rem; padding: 1.1rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); color: var(--text); cursor: pointer; text-align: left; }
+  .tile:hover { border-color: var(--primary); text-decoration: none; }
+  .tile .icon { font-size: 26px; }
+  .tile h3 { margin: 0; font-size: 16px; }
+  .tile p { margin: 0; color: var(--muted); }
+  .tag { justify-self: start; padding: .1rem .5rem; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--neutral-bg); color: var(--neutral); }
+  .tag.crud { background: var(--primary-light); color: var(--primary); }
+
+  /* CRUD */
+  .toolbar { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; padding: .75rem; border-bottom: 1px solid var(--border); }
+  .field-input { height: 36px; padding: 0 .7rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+  .toolbar input { width: 260px; }
+  .grid-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; min-width: 640px; }
+  th { text-align: left; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); background: var(--hover); padding: .65rem .75rem; border-bottom: 1px solid var(--border); }
+  td { padding: .65rem .75rem; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  tr.row { cursor: pointer; }
+  tr.row:hover td { background: var(--hover); }
+  .right { text-align: right; }
+  .sku { font-family: ui-monospace, "Cascadia Mono", monospace; font-weight: 600; }
+  .badge { display: inline-block; padding: .1rem .55rem; border-radius: 999px; font-size: 12px; font-weight: 600; text-transform: capitalize; }
+  .badge.active { background: var(--ok-bg); color: var(--ok); }
+  .badge.pending { background: var(--warn-bg); color: var(--warn); }
+  .badge.inactive { background: var(--neutral-bg); color: var(--neutral); }
+  .empty { text-align: center; padding: 2.5rem 1rem; color: var(--muted); }
+
+  .overlay { position: fixed; inset: 0; background: rgba(15,23,42,.45); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 40; }
+  .overlay.open { opacity: 1; pointer-events: auto; }
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(34rem, 100vw); background: var(--surface); box-shadow: -12px 0 30px rgba(0,0,0,.2); transform: translateX(100%); transition: transform .28s ease; z-index: 50; display: flex; flex-direction: column; }
+  .drawer.open { transform: none; }
+  .drawer-header { display: flex; justify-content: space-between; padding: 1.1rem 1.25rem; border-bottom: 1px solid var(--border); }
+  .drawer-header h2 { margin: 0; font-size: 18px; }
+  .drawer-body { padding: 1.25rem; overflow-y: auto; flex: 1; display: grid; gap: 1rem; align-content: start; }
+  .drawer-footer { display: flex; gap: .5rem; justify-content: space-between; padding: .9rem 1.25rem; border-top: 1px solid var(--border); background: var(--hover); }
+  .close { border: 0; background: none; cursor: pointer; font-size: 18px; color: var(--muted); width: 32px; height: 32px; border-radius: 8px; }
+  .field { display: grid; gap: .3rem; }
+  .field label { font-weight: 600; font-size: 13px; }
+  .field input, .field select { height: 38px; padding: 0 .7rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); width: 100%; }
+  .field.invalid input { border-color: var(--danger); }
+  .field .err { color: var(--danger); font-size: 12px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  .dialog { position: fixed; inset: 0; display: none; place-items: center; z-index: 60; background: rgba(15,23,42,.5); }
+  .dialog.open { display: grid; }
+  .dialog .card { width: min(26rem, 92vw); background: var(--surface); border-radius: 12px; padding: 1.25rem; display: grid; gap: .75rem; }
+  .dialog h3 { margin: 0; }
+  .dialog .actions { display: flex; gap: .5rem; justify-content: flex-end; }
+  .toasts { position: fixed; right: 1rem; bottom: 1rem; display: grid; gap: .5rem; z-index: 70; }
+  .toast { background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--ok); padding: .7rem 1rem; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.2); }
+
+  @media (max-width: 900px) { .shell { grid-template-columns: 1fr; } .nav { display: none; } .charts { grid-template-columns: 1fr; } .two { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<div class="note"><strong>Mock only.</strong> Click "Sales" in the sidebar, then "Go to home", then the Products tile. Data is in memory and resets on reload.</div>
+
+<div class="shell">
+  <aside class="nav" aria-label="Application navigation">
+    <div class="brand">Intake</div>
+    <h2>Modules</h2>
+    <a href="#/" id="nav-start">My Workspace</a>
+    <a href="#/sales/dashboard" id="nav-sales">Sales</a>
+    <a href="#/other" id="nav-other">Another module</a>
+  </aside>
+  <main class="page" id="view" aria-live="polite"></main>
+</div>
+
+<div class="overlay" id="overlay"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+  <div class="drawer-header"><h2 id="drawerTitle"></h2><button class="close" id="closeBtn" aria-label="Close panel">✕</button></div>
+  <div class="drawer-body" id="drawerBody"></div>
+  <div class="drawer-footer" id="drawerFooter"></div>
+</aside>
+<div class="dialog" id="dialog" role="alertdialog" aria-labelledby="dlgTitle">
+  <div class="card"><h3 id="dlgTitle">Delete product?</h3><p id="dlgText"></p>
+    <div class="actions"><button class="btn secondary" id="dlgCancel">Cancel</button><button class="btn danger" id="dlgOk">Delete</button></div></div>
+</div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const money = (v) => v.toLocaleString(undefined, { style: 'currency', currency: 'USD' });
+
+let products = [
+  { id: 'p1', sku: 'SKU-1001', name: 'Barcode Scanner', price: 129.99, stock: 42, status: 'active' },
+  { id: 'p2', sku: 'SKU-1008', name: 'Label Printer', price: 249.0, stock: 15, status: 'active' },
+  { id: 'p3', sku: 'SKU-1015', name: 'Cloud Backup', price: 19.99, stock: 0, status: 'pending' },
+  { id: 'p4', sku: 'SKU-1022', name: 'Support Plan', price: 89.5, stock: 0, status: 'inactive' },
+  { id: 'p5', sku: 'SKU-1029', name: 'POS Terminal', price: 599.0, stock: 8, status: 'active' },
+];
+let query = '';
+let drawer = null;
+let pendingDelete = null;
+
+const crumbs = (items) => '<nav class="crumbs" aria-label="Breadcrumb"><ol>' + items.map(([label, href], i) =>
+  i === items.length - 1 ? `<li aria-current="page">${label}</li>` : `<li><a href="${href}">${label}</a></li>`).join('') + '</ol></nav>';
+
+/* 1. Dashboard: the landing page when the sidebar link is clicked */
+function dashboard() {
+  return `
+    ${crumbs([['Sales', '#/sales/dashboard'], ['Dashboard']])}
+    <header class="page-header">
+      <div><h1>Sales dashboard</h1><p class="intro">Metrics and analytics for this module.</p></div>
+      <a class="btn secondary" href="#/sales/home" id="goHome">Go to home →</a>
+    </header>
+    <div class="banner">Placeholder design. The domain developer replaces these numbers with real metrics.</div>
+    <section class="kpis" aria-label="Key figures">
+      <div class="panel kpi"><div class="label">Revenue</div><div class="value">$48,250</div><div class="delta">▲ 12% (sample)</div></div>
+      <div class="panel kpi"><div class="label">Orders</div><div class="value">1,284</div><div class="delta">▲ 4% (sample)</div></div>
+      <div class="panel kpi"><div class="label">Active products</div><div class="value">${products.filter((p) => p.status === 'active').length}</div><div class="delta">live count</div></div>
+      <div class="panel kpi"><div class="label">Open invoices</div><div class="value">37</div><div class="delta" style="color:var(--warn)">▼ 2% (sample)</div></div>
+    </section>
+    <section class="charts">
+      <div class="panel chart"><h3>Monthly sales (sample)</h3><div class="bars" aria-hidden="true">
+        <span style="height:35%"></span><span style="height:52%"></span><span style="height:44%"></span><span style="height:70%"></span><span style="height:60%"></span><span style="height:86%"></span><span style="height:74%"></span></div></div>
+      <div class="panel chart"><h3>By category (sample)</h3><div class="donut" aria-hidden="true"></div></div>
+    </section>`;
+}
+
+/* 2. Home: tiles that open the CRUDs and any other pages */
+function home() {
+  return `
+    ${crumbs([['Sales', '#/sales/dashboard'], ['Home']])}
+    <header class="page-header">
+      <div><h1>Sales</h1><p class="intro">Pick what you want to work on.</p></div>
+      <a class="btn secondary" href="#/sales/dashboard">← Back to dashboard</a>
+    </header>
+    <section class="tiles" aria-label="Module areas">
+      <a class="tile" href="#/sales/products" id="tile-products"><span class="icon">📦</span><h3>Products</h3><p>Catalogue products and prices.</p><span class="tag crud">CRUD</span></a>
+      <a class="tile" href="#/sales/invoices"><span class="icon">🧾</span><h3>Invoices</h3><p>Invoices raised to customers.</p><span class="tag crud">CRUD</span></a>
+      <a class="tile" href="#/sales/report"><span class="icon">📈</span><h3>Monthly report</h3><p>Hand-built by the developer.</p><span class="tag">Report</span></a>
+      <a class="tile" href="#/sales/calculator"><span class="icon">🧮</span><h3>Price calculator</h3><p>A simple custom component.</p><span class="tag">Component</span></a>
+    </section>
+    <div class="banner">Tiles live in one file the developer owns. Forge gives a snippet for each new CRUD tile, and developers can add any tile they want without telling Forge.</div>`;
+}
+
+/* 3. CRUD list */
+function list() {
+  const q = query.trim().toLowerCase();
+  const rows = products.filter((p) => !q || p.sku.toLowerCase().includes(q) || p.name.toLowerCase().includes(q));
+  return `
+    ${crumbs([['Sales', '#/sales/dashboard'], ['Home', '#/sales/home'], ['Products']])}
+    <header class="page-header">
+      <div><h1>Products</h1><p class="intro">Catalogue products</p></div>
+      <button class="btn primary" id="newBtn">＋ New product</button>
+    </header>
+    <section class="panel" aria-label="Product list">
+      <div class="toolbar" role="search"><input id="q" class="field-input" type="search" placeholder="Search SKU or name" value="${esc(query)}" autocomplete="off" aria-label="Search" /></div>
+      ${rows.length === 0 ? '<div class="empty">No matching products.</div>' : `
+      <div class="grid-wrap"><table aria-label="Products"><thead><tr>
+        <th>SKU</th><th>Product</th><th class="right">Price</th><th class="right">Stock</th><th>Status</th><th class="right"><span style="position:absolute;left:-9999px">Actions</span></th></tr></thead>
+        <tbody>${rows.map((r) => `<tr class="row" data-id="${r.id}" tabindex="0">
+          <td class="sku">${esc(r.sku)}</td><td><strong>${esc(r.name)}</strong></td><td class="right">${money(r.price)}</td><td class="right">${r.stock}</td>
+          <td><span class="badge ${r.status}">${r.status}</span></td>
+          <td class="right"><button class="btn secondary small" data-act="edit" data-id="${r.id}">Edit</button>
+          <button class="btn small" data-act="del" data-id="${r.id}" style="color:var(--danger)">Delete</button></td></tr>`).join('')}</tbody></table></div>`}
+    </section>`;
+}
+
+function stub(title, text) {
+  return `${crumbs([['Sales', '#/sales/dashboard'], ['Home', '#/sales/home'], [title]])}
+    <header class="page-header"><div><h1>${title}</h1><p class="intro">${text}</p></div><a class="btn secondary" href="#/sales/home">← Back to home</a></header>
+    <div class="panel empty">This page is outside Forge. The developer builds it.</div>`;
+}
+
+function route() {
+  const h = location.hash || '#/';
+  const path = h.replace(/^#/, '');
+  const view = $('#view');
+  document.querySelectorAll('.nav a').forEach((a) => a.classList.remove('active'));
+  if (path.startsWith('/sales')) $('#nav-sales').classList.add('active'); else if (path === '/other') $('#nav-other').classList.add('active'); else $('#nav-start').classList.add('active');
+  if (path === '/sales/dashboard') view.innerHTML = dashboard();
+  else if (path === '/sales/home') view.innerHTML = home();
+  else if (path === '/sales/products') view.innerHTML = list();
+  else if (path === '/sales/invoices') view.innerHTML = stub('Invoices', 'Another CRUD would look the same as Products.');
+  else if (path === '/sales/report') view.innerHTML = stub('Monthly report', 'A report tile.');
+  else if (path === '/sales/calculator') view.innerHTML = stub('Price calculator', 'A custom component tile.');
+  else view.innerHTML = `<h1>${path === '/other' ? 'Another module' : 'My Workspace'}</h1><p class="intro">Not part of this mock. Click Sales in the sidebar.</p>`;
+  window.scrollTo(0, 0);
+}
+
+/* Drawer */
+const fld = (id, label, input) => `<div class="field" id="f-${id}"><label for="${id}">${label}</label>${input}<span class="err" hidden></span></div>`;
+function openDrawer(mode, id) {
+  drawer = { mode, id };
+  const v = mode === 'edit' ? products.find((p) => p.id === id) : { sku: '', name: '', price: '', stock: '', status: 'active' };
+  $('#drawerTitle').textContent = mode === 'edit' ? 'Edit product' : 'New product';
+  $('#drawerBody').innerHTML = `<form id="form" novalidate class="field" style="gap:1rem">
+    <div class="two">${fld('sku', 'SKU *', `<input id="sku" value="${esc(v.sku)}" maxlength="40" />`)}${fld('status', 'Status', `<select id="status">${['active', 'inactive', 'pending'].map((x) => `<option ${v.status === x ? 'selected' : ''}>${x}</option>`).join('')}</select>`)}</div>
+    ${fld('name', 'Product name *', `<input id="name" value="${esc(v.name)}" maxlength="150" />`)}
+    <div class="two">${fld('price', 'Price *', `<input id="price" type="number" step="0.01" value="${v.price}" />`)}${fld('stock', 'Stock count *', `<input id="stock" type="number" step="1" value="${v.stock}" />`)}</div></form>`;
+  $('#drawerFooter').innerHTML = '<button class="btn secondary" data-dact="cancel">Cancel</button><button class="btn primary" data-dact="save">' + (mode === 'edit' ? 'Save changes' : 'Create product') + '</button>';
+  $('#drawer').classList.add('open'); $('#overlay').classList.add('open');
+  setTimeout(() => $('#sku').focus(), 50);
+}
+function closeDrawer() { drawer = null; $('#drawer').classList.remove('open'); $('#overlay').classList.remove('open'); }
+function save() {
+  const g = (id) => $('#' + id).value; const errs = {};
+  if (!g('sku').trim()) errs.sku = 'Enter an SKU.';
+  if (!g('name').trim()) errs.name = 'Enter a product name.';
+  if (g('price') === '' || +g('price') < 0.01) errs.price = 'Enter a price of at least 0.01.';
+  if (g('stock') === '' || +g('stock') < 0) errs.stock = 'Enter a stock count of 0 or more.';
+  document.querySelectorAll('.field[id^="f-"]').forEach((f) => { const e = f.querySelector('.err'); const m = errs[f.id.slice(2)]; f.classList.toggle('invalid', !!m); e.hidden = !m; e.textContent = m || ''; });
+  if (Object.keys(errs).length) return;
+  const rec = { sku: g('sku').trim(), name: g('name').trim(), price: +g('price'), stock: +g('stock'), status: g('status') };
+  if (drawer.mode === 'edit') { Object.assign(products.find((p) => p.id === drawer.id), rec); toast('Product updated.'); }
+  else { products.unshift({ id: 'p' + Date.now(), ...rec }); toast('Product created.'); }
+  closeDrawer(); route();
+}
+function toast(msg) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; $('#toasts').appendChild(t); setTimeout(() => t.remove(), 3000); }
+
+/* Events */
+window.addEventListener('hashchange', route);
+document.addEventListener('input', (e) => { if (e.target.id === 'q') { query = e.target.value; const pos = e.target.selectionStart; route(); const q = $('#q'); q.focus(); q.setSelectionRange(pos, pos); } });
+document.addEventListener('click', (e) => {
+  const t = e.target;
+  const act = t.closest('[data-act]');
+  if (act) { e.stopPropagation(); if (act.dataset.act === 'edit') openDrawer('edit', act.dataset.id); else { pendingDelete = act.dataset.id; const p = products.find((x) => x.id === pendingDelete); $('#dlgText').textContent = `“${p.name}” will be removed. This cannot be undone.`; $('#dialog').classList.add('open'); } return; }
+  const row = t.closest('tr.row'); if (row) { openDrawer('edit', row.dataset.id); return; }
+  if (t.id === 'newBtn') openDrawer('create');
+  const d = t.closest('[data-dact]'); if (d) { if (d.dataset.dact === 'save') save(); else closeDrawer(); }
+});
+$('#closeBtn').addEventListener('click', closeDrawer); $('#overlay').addEventListener('click', closeDrawer);
+$('#dlgCancel').addEventListener('click', () => $('#dialog').classList.remove('open'));
+$('#dlgOk').addEventListener('click', () => { products = products.filter((p) => p.id !== pendingDelete); $('#dialog').classList.remove('open'); toast('Product deleted.'); route(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeDrawer(); $('#dialog').classList.remove('open'); } });
+route();
+</script>
+</body>
+</html>
