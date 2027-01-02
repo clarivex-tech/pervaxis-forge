@@ -1,0 +1,43 @@
+{{ if model.manifest.tenant_ready }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace {{ model.names.namespace }}.Platform.Organization.Data.Configurations;
+
+/// <summary>Maps <see cref="Location"/> to the <c>organization_locations</c> table.</summary>
+public sealed class LocationConfiguration : IEntityTypeConfiguration<Location>
+{
+    /// <inheritdoc />
+    public void Configure(EntityTypeBuilder<Location> builder)
+    {
+        OrganizationRecordMapping.Configure(builder, "organization_locations");
+        builder.Property(location => location.Code).IsRequired().HasMaxLength(32);
+        builder.Property(location => location.Name).IsRequired().HasMaxLength(150);
+        builder.Property(location => location.AddressLine1).HasMaxLength(200);
+        builder.Property(location => location.AddressLine2).HasMaxLength(200);
+        builder.Property(location => location.City).HasMaxLength(100);
+        builder.Property(location => location.Region).HasMaxLength(100);
+        builder.Property(location => location.PostalCode).HasMaxLength(20);
+        builder.Property(location => location.Country).HasMaxLength(2);
+        builder.Property(location => location.TimeZone).HasMaxLength(64);
+        builder.HasIndex("TenantId", nameof(Location.Code)).IsUnique().HasDatabaseName("UX_organization_locations_tenant_code");
+    }
+}
+{{ end }}

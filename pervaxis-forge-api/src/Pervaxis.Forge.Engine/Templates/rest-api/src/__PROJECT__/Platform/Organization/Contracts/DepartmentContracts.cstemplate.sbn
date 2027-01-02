@@ -1,0 +1,92 @@
+{{ if model.manifest.tenant_ready }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+namespace {{ model.names.namespace }}.Platform.Organization.Contracts;
+
+/// <summary>A department as the API returns it.</summary>
+public sealed record DepartmentResponse
+{
+    /// <summary>The ID.</summary>
+    public required Guid Id { get; init; }
+
+    /// <summary>The code, unique within the tenant.</summary>
+    public required string Code { get; init; }
+
+    /// <summary>The display name.</summary>
+    public required string Name { get; init; }
+
+    /// <summary>The department this one sits under, or <c>null</c> for a top-level department.</summary>
+    public Guid? ParentDepartmentId { get; init; }
+
+    /// <summary>The name of the parent department.</summary>
+    public string? ParentDepartmentName { get; init; }
+
+    /// <summary>The location the department is based at, or <c>null</c>.</summary>
+    public Guid? LocationId { get; init; }
+
+    /// <summary>The name of the location.</summary>
+    public string? LocationName { get; init; }
+
+    /// <summary>The status: <c>active</c> or <c>inactive</c>.</summary>
+    public required string Status { get; init; }
+
+    /// <summary>When the department was created.</summary>
+    public required DateTimeOffset CreatedAt { get; init; }
+
+    /// <summary>When the department was last changed.</summary>
+    public required DateTimeOffset UpdatedAt { get; init; }
+
+    /// <summary>The version, also sent as the ETag.</summary>
+    public required Guid Version { get; init; }
+}
+
+/// <summary>Body of <c>POST api/v1/organization/departments</c>.</summary>
+public sealed record CreateDepartmentRequest
+{
+    /// <summary>The code. Required, and it cannot be changed later.</summary>
+    public string? Code { get; init; }
+
+    /// <summary>The display name. Required.</summary>
+    public string? Name { get; init; }
+
+    /// <summary>The department this one sits under.</summary>
+    public Guid? ParentDepartmentId { get; init; }
+
+    /// <summary>The location the department is based at.</summary>
+    public Guid? LocationId { get; init; }
+}
+
+/// <summary>Body of <c>PUT api/v1/organization/departments/{id}</c>. The code is not part of it, because it never changes.</summary>
+public sealed record UpdateDepartmentRequest
+{
+    /// <summary>The display name. Required.</summary>
+    public string? Name { get; init; }
+
+    /// <summary>The department this one sits under. Moving a department must not create a cycle.</summary>
+    public Guid? ParentDepartmentId { get; init; }
+
+    /// <summary>The location the department is based at.</summary>
+    public Guid? LocationId { get; init; }
+
+    /// <summary>The status: <c>active</c> or <c>inactive</c>.</summary>
+    public string? Status { get; init; }
+}
+
+/// <summary>Filters and paging of a department list.</summary>
+public sealed record ListDepartmentsQuery(int Page, int PageSize, string? Search, string? Status, Guid? ParentDepartmentId, Guid? LocationId);
+{{ end }}

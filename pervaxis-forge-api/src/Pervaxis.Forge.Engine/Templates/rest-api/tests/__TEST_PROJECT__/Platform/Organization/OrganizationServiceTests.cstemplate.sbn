@@ -1,0 +1,446 @@
+{{ if model.manifest.tenant_ready }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Abstractions;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.Mvc.Infrastructure;
+using Microsoft.AspNetCore.Routing;
+using Moq;
+using Pervaxis.Core.Abstractions.MultiTenancy;
+using Pervaxis.Forge.Testing.V1;
+using Xunit;
+using {{ model.names.namespace }}.Data.Tenancy;
+using {{ model.names.namespace }}.Platform.Data;
+using {{ model.names.namespace }}.Platform.Infrastructure.Extensions;
+using {{ model.names.namespace }}.Platform.Organization;
+using {{ model.names.namespace }}.Platform.Organization.Contracts;
+using {{ model.names.namespace }}.Platform.Organization.Controllers;
+using {{ model.names.namespace }}.Platform.Organization.Services;
+
+namespace {{ model.names.test_project_name }}.Platform;
+
+// Organization Management: the rules of the locations, departments, teams, designations and employees services,
+// tenant isolation, the employee number and the write policy. They run on in-memory SQLite. Keep them.
+public sealed class OrganizationServiceTests
+{
+    private static readonly TimeProvider Clock = TimeProvider.System;
+
+    private sealed class TestTenant(string id) : ITenantContext
+    {
+        public TenantId TenantId => new(id);
+        public string TenantName => "Organization test";
+        public TenantStatus Status => TenantStatus.Active;
+        public bool IsResolved => true;
+    }
+
+    /// <summary>The organization services of one tenant on a shared test database.</summary>
+    private sealed class Org : IDisposable
+    {
+        public Org(DomainTestDatabase database, string tenantId)
+        {
+            Tenant = new TestTenant(tenantId);
+            Db = ({{ model.names.dot_net_class_name }}DbContext)database.CreateContext(Tenant);
+            Locations = new LocationService(Db, Clock);
+            Departments = new DepartmentService(Db, Clock);
+            Teams = new TeamService(Db, Clock);
+            Designations = new DesignationService(Db, Clock);
+            Employees = new EmployeeService(Db, Tenant, Clock);
+            Queries = new OrganizationQueries(Db);
+        }
+
+        public ITenantContext Tenant { get; }
+        public {{ model.names.dot_net_class_name }}DbContext Db { get; }
+        public LocationService Locations { get; }
+        public DepartmentService Departments { get; }
+        public TeamService Teams { get; }
+        public DesignationService Designations { get; }
+        public EmployeeService Employees { get; }
+        public OrganizationQueries Queries { get; }
+
+        public Task<LocationResponse> NewLocationAsync(string code = "HQ")
+            => Locations.CreateAsync(new CreateLocationRequest { Code = code, Name = "Head office" }, default);
+
+        public Task<DepartmentResponse> NewDepartmentAsync(string code, Guid? parentId = null)
+            => Departments.CreateAsync(new CreateDepartmentRequest { Code = code, Name = code, ParentDepartmentId = parentId }, default);
+
+        public Task<DesignationResponse> NewDesignationAsync(string code = "MGR")
+            => Designations.CreateAsync(new CreateDesignationRequest { Code = code, Name = "Manager" }, default);
+
+        public Task<EmployeeResponse> NewEmployeeAsync(
+            Guid departmentId, Guid locationId, Guid designationId,
+            Guid? managerId = null, Guid? teamId = null, string? username = null, string firstName = "Asha")
+            => Employees.CreateAsync(new CreateEmployeeRequest
+            {
+                FirstName = firstName,
+                LastName = "Rao",
+                DepartmentId = departmentId,
+                TeamId = teamId,
+                LocationId = locationId,
+                DesignationId = designationId,
+                ManagerId = managerId,
+                Username = username,
+                JoiningDate = new DateOnly(2026, 1, 15),
+            }, default);
+
+        public void Dispose() => Db.Dispose();
+    }
+
+    /// <summary>Adds a second tenant row, because the counter table refers to the tenants table.</summary>
+    private static async Task AddTenantBAsync(Org org)
+    {
+        var now = Clock.GetUtcNow();
+        org.Db.Add(new Tenant { Id = Guid.Parse(DomainTestDatabase.TenantB), Name = "Tenant B", Status = TenantStatus.Active, CreatedAt = now, UpdatedAt = now });
+        await org.Db.SaveChangesAsync();
+    }
+
+    private static async Task AddUserAsync(Org org, string username)
+    {
+        var now = Clock.GetUtcNow();
+        org.Db.Add(new PlatformUserLink
+        {
+            TenantId = Guid.Parse(DomainTestDatabase.TenantA), Username = username, Status = PlatformUserLinkStatus.Active, CreatedAt = now, UpdatedAt = now,
+        });
+        await org.Db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task Location_CodeIsStoredInUpperCase_AndIsUniqueWithinTheTenant()
+    {
+        using var database = new DomainTestDatabase();
+        using var org = new Org(database, DomainTestDatabase.TenantA);
+
+        var created = await org.NewLocationAsync("hq-1");
+
+        Assert.Equal("HQ-1", created.Code);
+        Assert.Equal("active", created.Status);
+        await Assert.ThrowsAsync<OrganizationConflictException>(() => org.NewLocationAsync("HQ-1"));
+    }
+
+    [Fact]
+    public async Task Code_WithInvalidCharacters_IsRejected()
+    {
+        using var database = new DomainTestDatabase();
+        using var org = new Org(database, DomainTestDatabase.TenantA);
+
+        await Assert.ThrowsAsync<OrganizationRuleException>(() => org.NewLocationAsync("bad code!"));
+        await Assert.ThrowsAsync<OrganizationRuleException>(() => org.NewLocationAsync(" "));
+    }
+
+    [Fact]
+    public async Task Update_WithAStaleVersion_IsAPreconditionFailure()
+    {
+        using var database = new DomainTestDatabase();
+        using var org = new Org(database, DomainTestDatabase.TenantA);
+        var location = await org.NewLocationAsync();
+
+        var changed = await org.Locations.UpdateAsync(location.Id, location.Version, new UpdateLocationRequest { Name = "Renamed" }, default);
+
+        Assert.Equal("Renamed", changed.Name);
+        Assert.NotEqual(location.Version, changed.Version);
+        await Assert.ThrowsAsync<OrganizationPreconditionException>(
+            () => org.Locations.UpdateAsync(location.Id, location.Version, new UpdateLocationRequest { Name = "Again" }, default));
+    }
+
+    [Fact]
+    public async Task Delete_OfARecordInUse_IsAConflict_AndAnUnusedRecordIsDeleted()
+    {
+        using var database = new DomainTestDatabase();
+        using var org = new Org(database, DomainTestDatabase.TenantA);
+        var used = await org.NewLocationAsync("USED");
+        var unused = await org.NewLocationAsync("UNUSED");
+        await org.Departments.CreateAsync(new CreateDepartmentRequest { Code = "SALES", Name = "Sales", LocationId = used.Id }, default);
+
+        await Assert.ThrowsAsync<OrganizationConflictException>(() => org.Locations.DeleteAsync(used.Id, used.Version, default));
+        await org.Locations.DeleteAsync(unused.Id, unused.Version, default);
+
+        await Assert.ThrowsAsync<OrganizationNotFoundException>(() => org.Locations.GetAsync(unused.Id, default));
+    }
+
+    [Fact]
+    public async Task Department_CannotBePlacedUnderItselfOrUnderItsOwnSubDepartment()
+    {
+        using var database = new DomainTestDatabase();
+        using var org = new Org(database, DomainTestDatabase.TenantA);
+        var top = await org.NewDepartmentAsync("TOP");
+        var middle = await org.NewDepartmentAsync("MIDDLE", top.Id);
+        var bottom = await org.NewDepartmentAsync("BOTTOM", middle.Id);
+
+        await Assert.ThrowsAsync<OrganizationRuleException>(() => org.Departments.UpdateAsync(
+            top.Id, top.Version, new UpdateDepartmentRequest { Name = "Top", ParentDepartmentId = top.Id }, default));
+        await Assert.ThrowsAsync<OrganizationRuleException>(() => org.Departments.UpdateAsync(
+            top.Id, top.Version, new UpdateDepartmentRequest { Name = "Top", ParentDepartmentId = bottom.Id }, default));
+
+        var moved = await org.Departments.UpdateAsync(
+            bottom.Id, bottom.Version, new UpdateDepartmentRequest { Name = "Bottom", ParentDepartmentId = top.Id }, default);
+        Assert.Equal(top.Id, moved.ParentDepartmentId);
+        Assert.Equal("TOP", (await org.Departments.GetAsync(top.Id, default)).Code);
+    }
+
+    [Fact]
+    public async Task Department_NestingIsLimited()
+    {
+        using var database = new DomainTestDatabase();
+        using var org = new Org(database, DomainTestDatabase.TenantA);
+        Guid? parent = null;
+        for (var level = 1; level <= DepartmentService.MaxDepth; level++)
+            parent = (await org.NewDepartmentAsync("D" + level, parent)).Id;
+
+        await Assert.ThrowsAsync<OrganizationRuleException>(() => org.NewDepartmentAsync("TOO-DEEP", parent));
+    }
+
+    [Fact]
+    public async Task Team_NeedsAnExistingDepartment()
+    {
+        using var database = new DomainTestDatabase();
+        using var org = new Org(database, DomainTestDatabase.TenantA);
+
+        await Assert.ThrowsAsync<OrganizationRuleException>(() => org.Teams.CreateAsync(new CreateTeamRequest { Code = "T1", Name = "Team" }, default));
+        await Assert.ThrowsAsync<OrganizationRuleException>(() => org.Teams.CreateAsync(
+            new CreateTeamRequest { Code = "T1", Name = "Team", DepartmentId = Guid.NewGuid() }, default));
+    }
+
+    [Fact]
+    public async Task Employee_NumbersAreSequentialWithinATenant_AndStartAgainForAnotherTenant()
+    {
+        using var database = new DomainTestDatabase();
+        using var a = new Org(database, DomainTestDatabase.TenantA);
+        await AddTenantBAsync(a);
+        var department = await a.NewDepartmentAsync("OPS");
+        var location = await a.NewLocationAsync();
+        var designation = await a.NewDesignationAsync();
+
+        var first = await a.NewEmployeeAsync(department.Id, location.Id, designation.Id);
+        var second = await a.NewEmployeeAsync(department.Id, location.Id, designation.Id, firstName: "Ravi");
+
+        using var b = new Org(database, DomainTestDatabase.TenantB);
+        var otherDepartment = await b.NewDepartmentAsync("OPS");
+        var otherLocation = await b.NewLocationAsync();
+        var otherDesignation = await b.NewDesignationAsync();
+        var other = await b.NewEmployeeAsync(otherDepartment.Id, otherLocation.Id, otherDesignation.Id);
+
+        Assert.Equal("EMP-000001", first.EmployeeNumber);
+        Assert.Equal("EMP-000002", second.EmployeeNumber);
+        Assert.Equal("EMP-000001", other.EmployeeNumber);
+    }
+
+    [Fact]
+    public async Task Employee_TeamMustBelongToTheEmployeesDepartment()
+    {
+        using var database = new DomainTestDatabase();
+        using var org = new Org(database, DomainTestDatabase.TenantA);
+        var sales = await org.NewDepartmentAsync("SALES");
+        var finance = await org.NewDepartmentAsync("FIN");
+        var team = await org.Teams.CreateAsync(new CreateTeamRequest { Code = "INSIDE", Name = "Inside sales", DepartmentId = sales.Id }, default);
+        var location = await org.NewLocationAsync();
+        var designation = await org.NewDesignationAsync();
+
+        await Assert.ThrowsAsync<OrganizationRuleException>(
+            () => org.NewEmployeeAsync(finance.Id, location.Id, designation.Id, teamId: team.Id));
+        var employee = await org.NewEmployeeAsync(sales.Id, location.Id, designation.Id, teamId: team.Id);
+
+        Assert.Equal(team.Id, employee.TeamId);
+        Assert.Equal("Inside sales", employee.TeamName);
+        await Assert.ThrowsAsync<OrganizationRuleException>(() => org.Teams.UpdateAsync(
+            team.Id, team.Version, new UpdateTeamRequest { Name = "Inside sales", DepartmentId = finance.Id }, default));
+    }
+
+    [Fact]
+    public async Task Employee_ReportingLineCannotFormACycle()
+    {
+        using var database = new DomainTestDatabase();
+        using var org = new Org(database, DomainTestDatabase.TenantA);
+        var department = await org.NewDepartmentAsync("OPS");
+        var location = await org.NewLocationAsync();
+        var designation = await org.NewDesignationAsync();
+        var boss = await org.NewEmployeeAsync(department.Id, location.Id, designation.Id, firstName: "Boss");
+        var report = await org.NewEmployeeAsync(department.Id, location.Id, designation.Id, boss.Id, firstName: "Report");
+
+        Assert.Equal("Boss", report.ManagerFirstName);
+        await Assert.ThrowsAsync<OrganizationRuleException>(() => org.Employees.UpdateAsync(boss.Id, boss.Version, ToUpdate(boss, managerId: report.Id), default));
+        await Assert.ThrowsAsync<OrganizationRuleException>(() => org.Employees.UpdateAsync(boss.Id, boss.Version, ToUpdate(boss, managerId: boss.Id), default));
+        await Assert.ThrowsAsync<OrganizationConflictException>(() => org.Employees.DeleteAsync(boss.Id, boss.Version, default));
+    }
+
+    [Fact]
+    public async Task Employee_Username_MustBeAnExistingTenantUser_AndBelongToOneEmployee()
+    {
+        using var database = new DomainTestDatabase();
+        using var org = new Org(database, DomainTestDatabase.TenantA);
+        var department = await org.NewDepartmentAsync("OPS");
+        var location = await org.NewLocationAsync();
+        var designation = await org.NewDesignationAsync();
+
+        await Assert.ThrowsAsync<OrganizationRuleException>(
+            () => org.NewEmployeeAsync(department.Id, location.Id, designation.Id, username: "nobody@example.test"));
+        await Assert.ThrowsAsync<OrganizationRuleException>(
+            () => org.NewEmployeeAsync(department.Id, location.Id, designation.Id, username: "not-an-email"));
+
+        await AddUserAsync(org, "asha@example.test");
+        var linked = await org.NewEmployeeAsync(department.Id, location.Id, designation.Id, username: "Asha@Example.test");
+
+        Assert.Equal("asha@example.test", linked.Username);
+        await Assert.ThrowsAsync<OrganizationConflictException>(
+            () => org.NewEmployeeAsync(department.Id, location.Id, designation.Id, username: "asha@example.test", firstName: "Second"));
+        Assert.Equal(linked.Id, (await org.Queries.FindEmployeeByUsernameAsync("ASHA@example.test"))!.Id);
+        Assert.Null(await org.Queries.FindEmployeeByUsernameAsync("someone@example.test"));
+    }
+
+    [Fact]
+    public async Task OtherTenants_CannotSeeOrUseTheRecordsOfATenant()
+    {
+        using var database = new DomainTestDatabase();
+        using var a = new Org(database, DomainTestDatabase.TenantA);
+        await AddTenantBAsync(a);
+        var department = await a.NewDepartmentAsync("OPS");
+        var location = await a.NewLocationAsync();
+        var designation = await a.NewDesignationAsync();
+
+        using var b = new Org(database, DomainTestDatabase.TenantB);
+
+        await Assert.ThrowsAsync<OrganizationNotFoundException>(() => b.Departments.GetAsync(department.Id, default));
+        Assert.Empty((await b.Departments.ListAsync(new ListDepartmentsQuery(1, 20, null, null, null, null), default)).Items);
+        Assert.Empty(await b.Queries.ListDepartmentsAsync());
+        await Assert.ThrowsAsync<OrganizationRuleException>(() => b.Teams.CreateAsync(
+            new CreateTeamRequest { Code = "T1", Name = "Team", DepartmentId = department.Id }, default));
+        await Assert.ThrowsAsync<OrganizationRuleException>(() => b.NewEmployeeAsync(department.Id, location.Id, designation.Id));
+    }
+
+    [Fact]
+    public async Task List_FiltersBySearchAndStatus_AndReportsTheTotal()
+    {
+        using var database = new DomainTestDatabase();
+        using var org = new Org(database, DomainTestDatabase.TenantA);
+        await org.NewLocationAsync("PUNE");
+        await org.NewLocationAsync("DELHI");
+        var mumbai = await org.NewLocationAsync("MUMBAI");
+        await org.Locations.UpdateAsync(mumbai.Id, mumbai.Version, new UpdateLocationRequest { Name = "Mumbai", Status = "inactive" }, default);
+
+        var all = await org.Locations.ListAsync(new ListLocationsQuery(1, 2, null, null), default);
+        var search = await org.Locations.ListAsync(new ListLocationsQuery(1, 20, "pun", null), default);
+        var inactive = await org.Locations.ListAsync(new ListLocationsQuery(1, 20, null, "inactive"), default);
+
+        Assert.Equal(3, all.TotalCount);
+        Assert.Equal(2, all.Items.Count);
+        Assert.Equal("PUNE", Assert.Single(search.Items).Code);
+        Assert.Equal("MUMBAI", Assert.Single(inactive.Items).Code);
+        await Assert.ThrowsAsync<OrganizationRuleException>(() => org.Locations.ListAsync(new ListLocationsQuery(1, 1000, null, null), default));
+    }
+
+    [Fact]
+    public void Controllers_ReadWithASignedInUser_AndWriteWithTheTenantAdminPolicy()
+    {
+        var controllers = new[]
+        {
+            typeof(LocationsController), typeof(DepartmentsController), typeof(TeamsController),
+            typeof(DesignationsController), typeof(EmployeesController),
+        };
+        foreach (var controller in controllers)
+        {
+            Assert.True(typeof(OrganizationControllerBase).IsAssignableFrom(controller));
+            foreach (var action in controller.GetMethods().Where(method => method.DeclaringType == controller))
+            {
+                var isWrite = action.GetCustomAttributes(typeof(HttpPostAttribute), false).Length > 0
+                    || action.GetCustomAttributes(typeof(HttpPutAttribute), false).Length > 0
+                    || action.GetCustomAttributes(typeof(HttpDeleteAttribute), false).Length > 0;
+                var policies = action.GetCustomAttributes(typeof(AuthorizeAttribute), false).Cast<AuthorizeAttribute>()
+                    .Select(attribute => attribute.Policy).ToArray();
+                if (isWrite)
+                    Assert.Contains(AuthorizationPolicyExtensions.AdminOnlyPolicy, policies);
+                else
+                    Assert.DoesNotContain(AuthorizationPolicyExtensions.AdminOnlyPolicy, policies);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Controller_UpdateNeedsAStrongIfMatchHeader()
+    {
+        var service = new Mock<ILocationService>(MockBehavior.Strict);
+        var factory = new Mock<ProblemDetailsFactory>();
+        factory.Setup(item => item.CreateProblemDetails(It.IsAny<HttpContext>(), It.IsAny<int?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>()))
+            .Returns((HttpContext _, int? status, string? title, string? _, string? _, string? _) => new ProblemDetails { Status = status, Title = title });
+        var controller = new LocationsController(service.Object)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+            ProblemDetailsFactory = factory.Object,
+        };
+
+        var missing = Assert.IsAssignableFrom<ObjectResult>(await controller.UpdateAsync(Guid.NewGuid(), new UpdateLocationRequest(), default));
+        controller.Request.Headers["If-Match"] = "W/\"weak\"";
+        var malformed = Assert.IsAssignableFrom<ObjectResult>(await controller.UpdateAsync(Guid.NewGuid(), new UpdateLocationRequest(), default));
+
+        Assert.Equal(StatusCodes.Status428PreconditionRequired, missing.StatusCode);
+        Assert.Equal(StatusCodes.Status400BadRequest, malformed.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(typeof(OrganizationRuleException), 400)]
+    [InlineData(typeof(OrganizationNotFoundException), 404)]
+    [InlineData(typeof(OrganizationConflictException), 409)]
+    [InlineData(typeof(OrganizationPreconditionException), 412)]
+    public void ExceptionFilter_MapsTheOrganizationExceptionsToProblemResponses(Type exceptionType, int expectedStatus)
+    {
+        var exception = exceptionType == typeof(OrganizationRuleException) ? new OrganizationRuleException("rule")
+            : exceptionType == typeof(OrganizationNotFoundException) ? new OrganizationNotFoundException("The record")
+            : exceptionType == typeof(OrganizationConflictException) ? (Exception)new OrganizationConflictException("clash")
+            : new OrganizationPreconditionException();
+        var context = new ExceptionContext(
+            new ActionContext(new DefaultHttpContext(), new RouteData(), new ActionDescriptor()), new List<IFilterMetadata>())
+        {
+            Exception = exception,
+        };
+
+        new OrganizationExceptionFilter().OnException(context);
+
+        Assert.True(context.ExceptionHandled);
+        Assert.Equal(expectedStatus, Assert.IsAssignableFrom<ObjectResult>(context.Result).StatusCode);
+    }
+
+    [Fact]
+    public void ExceptionFilter_LeavesOtherExceptionsToTheHost()
+    {
+        var context = new ExceptionContext(
+            new ActionContext(new DefaultHttpContext(), new RouteData(), new ActionDescriptor()), new List<IFilterMetadata>())
+        {
+            Exception = new InvalidOperationException("boom"),
+        };
+
+        new OrganizationExceptionFilter().OnException(context);
+
+        Assert.False(context.ExceptionHandled);
+        Assert.Null(context.Result);
+    }
+
+    private static UpdateEmployeeRequest ToUpdate(EmployeeResponse employee, Guid? managerId) => new()
+    {
+        FirstName = employee.FirstName,
+        LastName = employee.LastName,
+        DepartmentId = employee.DepartmentId,
+        TeamId = employee.TeamId,
+        LocationId = employee.LocationId,
+        DesignationId = employee.DesignationId,
+        ManagerId = managerId,
+        Username = employee.Username,
+        JoiningDate = employee.JoiningDate,
+        ExitDate = employee.ExitDate,
+    };
+}
+{{ end }}

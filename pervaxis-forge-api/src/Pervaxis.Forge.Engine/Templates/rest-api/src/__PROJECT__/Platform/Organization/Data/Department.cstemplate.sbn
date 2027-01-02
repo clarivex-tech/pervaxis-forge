@@ -1,0 +1,36 @@
+{{ if model.manifest.tenant_ready }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+namespace {{ model.names.namespace }}.Platform.Organization.Data;
+
+/// <summary>A department such as Sales, Finance or HR. It can sit under another department.</summary>
+public sealed class Department : OrganizationRecord
+{
+    /// <summary>The code, unique within the tenant. It cannot be changed after the department is created.</summary>
+    public string Code { get; set; } = string.Empty;
+
+    /// <summary>The display name.</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>The department this one sits under, or <c>null</c> for a top-level department.</summary>
+    public Guid? ParentDepartmentId { get; set; }
+
+    /// <summary>The location the department is based at, or <c>null</c>.</summary>
+    public Guid? LocationId { get; set; }
+}
+{{ end }}

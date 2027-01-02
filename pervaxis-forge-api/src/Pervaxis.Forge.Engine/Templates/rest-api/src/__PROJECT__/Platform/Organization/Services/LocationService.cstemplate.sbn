@@ -1,0 +1,152 @@
+{{ if model.manifest.tenant_ready }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+using Microsoft.EntityFrameworkCore;
+using {{ model.names.namespace }}.Platform.Common;
+using {{ model.names.namespace }}.Platform.Data;
+using {{ model.names.namespace }}.Platform.Organization.Contracts;
+using {{ model.names.namespace }}.Platform.Organization.Data;
+
+namespace {{ model.names.namespace }}.Platform.Organization.Services;
+
+/// <summary>Reads and changes the locations of the current tenant.</summary>
+public interface ILocationService
+{
+    /// <summary>Lists locations, one page at a time.</summary>
+    Task<PagedResult<LocationResponse>> ListAsync(ListLocationsQuery query, CancellationToken cancellationToken);
+
+    /// <summary>Returns one location, or throws <see cref="OrganizationNotFoundException"/>.</summary>
+    Task<LocationResponse> GetAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Creates a location.</summary>
+    Task<LocationResponse> CreateAsync(CreateLocationRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Changes a location. <paramref name="expectedVersion"/> is the version the caller read.</summary>
+    Task<LocationResponse> UpdateAsync(Guid id, Guid expectedVersion, UpdateLocationRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Deletes a location that nothing refers to. A location in use is set to inactive instead.</summary>
+    Task DeleteAsync(Guid id, Guid expectedVersion, CancellationToken cancellationToken);
+}
+
+/// <inheritdoc />
+public sealed class LocationService({{ model.names.dot_net_class_name }}DbContext db, TimeProvider clock) : ILocationService
+{
+    private const string Label = "The location";
+
+    /// <inheritdoc />
+    public async Task<PagedResult<LocationResponse>> ListAsync(ListLocationsQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        OrganizationValidation.Paging(query.Page, query.PageSize);
+        var search = OrganizationValidation.Search(query.Search);
+        var status = OrganizationValidation.StatusFilter(query.Status);
+        var rows = db.Set<Location>().AsNoTracking();
+        if (status is not null)
+            rows = rows.Where(location => location.Status == status);
+        if (search is not null)
+            rows = rows.Where(location => location.Code.ToLower().Contains(search) || location.Name.ToLower().Contains(search));
+        return await OrganizationRecords.PageAsync(
+            Project(rows.OrderBy(location => location.Name).ThenBy(location => location.Id)), query.Page, query.PageSize, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<LocationResponse> GetAsync(Guid id, CancellationToken cancellationToken)
+        => await Project(db.Set<Location>().AsNoTracking().Where(location => location.Id == id)).SingleOrDefaultAsync(cancellationToken)
+           ?? throw new OrganizationNotFoundException(Label);
+
+    /// <inheritdoc />
+    public async Task<LocationResponse> CreateAsync(CreateLocationRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var code = OrganizationValidation.Code(request.Code, "Code");
+        var location = new Location { Code = code };
+        Apply(location, request.Name, request.AddressLine1, request.AddressLine2, request.City, request.Region, request.PostalCode, request.Country, request.TimeZone);
+        var message = $"A location with code {code} already exists.";
+        if (await CodeExistsAsync(code, cancellationToken))
+            throw new OrganizationConflictException(message);
+        location.StampNew(clock.GetUtcNow());
+        db.Add(location);
+        await OrganizationRecords.SaveNewAsync(db, () => CodeExistsAsync(code, cancellationToken), message, cancellationToken);
+        return await GetAsync(location.Id, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<LocationResponse> UpdateAsync(Guid id, Guid expectedVersion, UpdateLocationRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var location = await OrganizationRecords.LoadAsync<Location>(db, id, Label, cancellationToken);
+        OrganizationRecords.CheckVersion(location, expectedVersion);
+        Apply(location, request.Name, request.AddressLine1, request.AddressLine2, request.City, request.Region, request.PostalCode, request.Country, request.TimeZone);
+        location.Status = request.Status is null ? location.Status : OrganizationValidation.Status(request.Status);
+        location.Touch(clock.GetUtcNow());
+        await OrganizationRecords.SaveChangesAsync(db, cancellationToken);
+        return await GetAsync(id, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task DeleteAsync(Guid id, Guid expectedVersion, CancellationToken cancellationToken)
+    {
+        var location = await OrganizationRecords.LoadAsync<Location>(db, id, Label, cancellationToken);
+        OrganizationRecords.CheckVersion(location, expectedVersion);
+        const string message = "The location is in use. Set it to inactive instead.";
+        if (await InUseAsync(id, cancellationToken))
+            throw new OrganizationConflictException(message);
+        db.Remove(location);
+        await OrganizationRecords.SaveDeletedAsync(db, () => InUseAsync(id, cancellationToken), message, cancellationToken);
+    }
+
+    private Task<bool> CodeExistsAsync(string code, CancellationToken cancellationToken)
+        => db.Set<Location>().AnyAsync(location => location.Code == code, cancellationToken);
+
+    private async Task<bool> InUseAsync(Guid id, CancellationToken cancellationToken)
+        => await db.Set<Department>().AnyAsync(department => department.LocationId == id, cancellationToken)
+           || await db.Set<Employee>().AnyAsync(employee => employee.LocationId == id, cancellationToken);
+
+    private static void Apply(
+        Location location, string? name, string? addressLine1, string? addressLine2,
+        string? city, string? region, string? postalCode, string? country, string? timeZone)
+    {
+        location.Name = OrganizationValidation.Required(name, "Name", 150);
+        location.AddressLine1 = OrganizationValidation.Optional(addressLine1, "Address line 1", 200);
+        location.AddressLine2 = OrganizationValidation.Optional(addressLine2, "Address line 2", 200);
+        location.City = OrganizationValidation.Optional(city, "City", 100);
+        location.Region = OrganizationValidation.Optional(region, "Region", 100);
+        location.PostalCode = OrganizationValidation.Optional(postalCode, "Postal code", 20);
+        location.Country = OrganizationValidation.Country(country);
+        location.TimeZone = OrganizationValidation.TimeZone(timeZone);
+    }
+
+    private static IQueryable<LocationResponse> Project(IQueryable<Location> rows) => rows.Select(location => new LocationResponse
+    {
+        Id = location.Id,
+        Code = location.Code,
+        Name = location.Name,
+        AddressLine1 = location.AddressLine1,
+        AddressLine2 = location.AddressLine2,
+        City = location.City,
+        Region = location.Region,
+        PostalCode = location.PostalCode,
+        Country = location.Country,
+        TimeZone = location.TimeZone,
+        Status = location.Status,
+        CreatedAt = location.CreatedAt,
+        UpdatedAt = location.UpdatedAt,
+        Version = location.Version,
+    });
+}
+{{ end }}

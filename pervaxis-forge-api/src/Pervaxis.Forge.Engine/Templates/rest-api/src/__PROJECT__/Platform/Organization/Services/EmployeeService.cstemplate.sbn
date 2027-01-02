@@ -1,0 +1,308 @@
+{{ if model.manifest.tenant_ready }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+using System.Data.Common;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Pervaxis.Core.Abstractions.MultiTenancy;
+using {{ model.names.namespace }}.Data.Tenancy;
+using {{ model.names.namespace }}.Platform.Common;
+using {{ model.names.namespace }}.Platform.Data;
+using {{ model.names.namespace }}.Platform.Organization.Contracts;
+using {{ model.names.namespace }}.Platform.Organization.Data;
+
+namespace {{ model.names.namespace }}.Platform.Organization.Services;
+
+/// <summary>Reads and changes the employees of the current tenant.</summary>
+public interface IEmployeeService
+{
+    /// <summary>Lists employees, one page at a time.</summary>
+    Task<PagedResult<EmployeeResponse>> ListAsync(ListEmployeesQuery query, CancellationToken cancellationToken);
+
+    /// <summary>Returns one employee, or throws <see cref="OrganizationNotFoundException"/>.</summary>
+    Task<EmployeeResponse> GetAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Creates an employee and gives the employee the next number of the tenant.</summary>
+    Task<EmployeeResponse> CreateAsync(CreateEmployeeRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Changes an employee. <paramref name="expectedVersion"/> is the version the caller read.</summary>
+    Task<EmployeeResponse> UpdateAsync(Guid id, Guid expectedVersion, UpdateEmployeeRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Deletes an employee that nobody reports to. An employee in use is set to inactive instead.</summary>
+    Task DeleteAsync(Guid id, Guid expectedVersion, CancellationToken cancellationToken);
+}
+
+/// <inheritdoc />
+public sealed class EmployeeService(
+    {{ model.names.dot_net_class_name }}DbContext db, ITenantContext tenant, TimeProvider clock) : IEmployeeService
+{
+    /// <summary>How many steps up the reporting line are checked for a cycle.</summary>
+    public const int MaxReportingDepth = 64;
+
+    private const string Label = "The employee";
+
+    /// <inheritdoc />
+    public async Task<PagedResult<EmployeeResponse>> ListAsync(ListEmployeesQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        OrganizationValidation.Paging(query.Page, query.PageSize);
+        var search = OrganizationValidation.Search(query.Search);
+        var status = OrganizationValidation.StatusFilter(query.Status);
+        var rows = db.Set<Employee>().AsNoTracking();
+        if (status is not null)
+            rows = rows.Where(employee => employee.Status == status);
+        if (query.DepartmentId is not null)
+            rows = rows.Where(employee => employee.DepartmentId == query.DepartmentId);
+        if (query.TeamId is not null)
+            rows = rows.Where(employee => employee.TeamId == query.TeamId);
+        if (query.LocationId is not null)
+            rows = rows.Where(employee => employee.LocationId == query.LocationId);
+        if (query.DesignationId is not null)
+            rows = rows.Where(employee => employee.DesignationId == query.DesignationId);
+        if (query.ManagerId is not null)
+            rows = rows.Where(employee => employee.ManagerId == query.ManagerId);
+        if (search is not null)
+            rows = rows.Where(employee => employee.EmployeeNumber.ToLower().Contains(search)
+                || employee.FirstName.ToLower().Contains(search)
+                || employee.LastName.ToLower().Contains(search));
+        return await OrganizationRecords.PageAsync(
+            Project(rows.OrderBy(employee => employee.LastName).ThenBy(employee => employee.FirstName).ThenBy(employee => employee.Id)),
+            query.Page, query.PageSize, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<EmployeeResponse> GetAsync(Guid id, CancellationToken cancellationToken)
+        => await Project(db.Set<Employee>().AsNoTracking().Where(employee => employee.Id == id)).SingleOrDefaultAsync(cancellationToken)
+           ?? throw new OrganizationNotFoundException(Label);
+
+    /// <inheritdoc />
+    public async Task<EmployeeResponse> CreateAsync(CreateEmployeeRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        // The number and the employee are saved in one transaction, so a failed save does not use up a number.
+        // The execution strategy runs the whole block again after a transient database error.
+        var id = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            var employee = new Employee();
+            var username = await ApplyAsync(
+                employee, request.FirstName, request.LastName, request.DepartmentId, request.TeamId, request.LocationId,
+                request.DesignationId, request.ManagerId, request.Username, request.JoiningDate, request.ExitDate, selfId: null, cancellationToken);
+
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            employee.EmployeeNumber = await NextNumberAsync(cancellationToken);
+            employee.StampNew(clock.GetUtcNow());
+            db.Add(employee);
+            await OrganizationRecords.SaveNewAsync(
+                db, () => UsernameTakenAsync(username, selfId: null, cancellationToken),
+                "Another employee is already linked to this user.", cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return employee.Id;
+        });
+        return await GetAsync(id, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<EmployeeResponse> UpdateAsync(Guid id, Guid expectedVersion, UpdateEmployeeRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var employee = await OrganizationRecords.LoadAsync<Employee>(db, id, Label, cancellationToken);
+        OrganizationRecords.CheckVersion(employee, expectedVersion);
+        await ApplyAsync(
+            employee, request.FirstName, request.LastName, request.DepartmentId, request.TeamId, request.LocationId,
+            request.DesignationId, request.ManagerId, request.Username, request.JoiningDate, request.ExitDate, id, cancellationToken);
+        employee.Status = request.Status is null ? employee.Status : OrganizationValidation.Status(request.Status);
+        employee.Touch(clock.GetUtcNow());
+        await OrganizationRecords.SaveChangesAsync(db, cancellationToken);
+        return await GetAsync(id, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task DeleteAsync(Guid id, Guid expectedVersion, CancellationToken cancellationToken)
+    {
+        var employee = await OrganizationRecords.LoadAsync<Employee>(db, id, Label, cancellationToken);
+        OrganizationRecords.CheckVersion(employee, expectedVersion);
+        const string message = "Other employees report to this employee. Change their manager first, or set this employee to inactive.";
+        if (await HasReportsAsync(id, cancellationToken))
+            throw new OrganizationConflictException(message);
+        db.Remove(employee);
+        await OrganizationRecords.SaveDeletedAsync(db, () => HasReportsAsync(id, cancellationToken), message, cancellationToken);
+    }
+
+    private Task<bool> HasReportsAsync(Guid id, CancellationToken cancellationToken)
+        => db.Set<Employee>().AnyAsync(employee => employee.ManagerId == id, cancellationToken);
+
+    private Task<bool> UsernameTakenAsync(string? username, Guid? selfId, CancellationToken cancellationToken)
+        => username is null
+            ? Task.FromResult(false)
+            : db.Set<Employee>().AnyAsync(employee => employee.Username == username && employee.Id != selfId, cancellationToken);
+
+    /// <summary>
+    /// Validates the request and copies it onto <paramref name="employee"/>. Returns the normalized username.
+    /// </summary>
+    private async Task<string?> ApplyAsync(
+        Employee employee, string? firstName, string? lastName, Guid? departmentId, Guid? teamId, Guid? locationId,
+        Guid? designationId, Guid? managerId, string? usernameText, DateOnly? joiningDate, DateOnly? exitDate,
+        Guid? selfId, CancellationToken cancellationToken)
+    {
+        employee.FirstName = OrganizationValidation.Required(firstName, "First name", 100);
+        employee.LastName = OrganizationValidation.Required(lastName, "Last name", 100);
+        if (joiningDate is null)
+            throw new OrganizationRuleException("Joining date is required.");
+        if (exitDate is not null && exitDate < joiningDate)
+            throw new OrganizationRuleException("Exit date cannot be before the joining date.");
+        employee.JoiningDate = joiningDate.Value;
+        employee.ExitDate = exitDate;
+
+        employee.DepartmentId = await RequireAsync<Department>(departmentId, "department", cancellationToken);
+        employee.LocationId = await RequireAsync<Location>(locationId, "location", cancellationToken);
+        employee.DesignationId = await RequireAsync<Designation>(designationId, "designation", cancellationToken);
+        employee.TeamId = await CheckTeamAsync(teamId, employee.DepartmentId, cancellationToken);
+        employee.ManagerId = await CheckManagerAsync(managerId, selfId, cancellationToken);
+
+        var username = OrganizationValidation.Email(usernameText);
+        if (username is not null)
+        {
+            if (!await UserExistsAsync(username, cancellationToken))
+                throw new OrganizationRuleException("No user with this email exists in the tenant. Invite the user first.");
+            if (await UsernameTakenAsync(username, selfId, cancellationToken))
+                throw new OrganizationConflictException("Another employee is already linked to this user.");
+        }
+        employee.Username = username;
+        return username;
+    }
+
+    private async Task<Guid> RequireAsync<TRecord>(Guid? id, string what, CancellationToken cancellationToken)
+        where TRecord : OrganizationRecord
+    {
+        if (id is null)
+            throw new OrganizationRuleException($"The {what} is required.");
+        var found = id.Value;
+        if (!await db.Set<TRecord>().AnyAsync(record => record.Id == found, cancellationToken))
+            throw new OrganizationRuleException($"The {what} was not found.");
+        return found;
+    }
+
+    private async Task<Guid?> CheckTeamAsync(Guid? teamId, Guid departmentId, CancellationToken cancellationToken)
+    {
+        if (teamId is null)
+            return null;
+        var team = await db.Set<Team>().AsNoTracking()
+            .Where(candidate => candidate.Id == teamId)
+            .Select(candidate => new { candidate.DepartmentId })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (team is null)
+            throw new OrganizationRuleException("The team was not found.");
+        if (team.DepartmentId != departmentId)
+            throw new OrganizationRuleException("The team does not belong to the employee's department.");
+        return teamId;
+    }
+
+    /// <summary>Checks the manager exists, is not the employee, and that the reporting line has no cycle.</summary>
+    private async Task<Guid?> CheckManagerAsync(Guid? managerId, Guid? selfId, CancellationToken cancellationToken)
+    {
+        if (managerId is null)
+            return null;
+        var current = managerId;
+        var steps = 0;
+        while (current is Guid managerInLine)
+        {
+            if (managerInLine == selfId)
+                throw new OrganizationRuleException(managerInLine == managerId
+                    ? "An employee cannot be their own manager."
+                    : "The reporting line would form a cycle.");
+            if (++steps > MaxReportingDepth)
+                throw new OrganizationRuleException($"The reporting line is longer than {MaxReportingDepth} levels.");
+            var manager = await db.Set<Employee>().AsNoTracking()
+                .Where(candidate => candidate.Id == managerInLine)
+                .Select(candidate => new { candidate.ManagerId })
+                .SingleOrDefaultAsync(cancellationToken);
+            if (manager is null)
+                throw new OrganizationRuleException("The manager was not found.");
+            current = manager.ManagerId;
+        }
+        return managerId;
+    }
+
+    /// <summary>Whether the tenant has a user with this sign-in email. The user links are shared across tenants, so the tenant is part of the filter.</summary>
+    private Task<bool> UserExistsAsync(string username, CancellationToken cancellationToken)
+    {
+        var tenantId = CurrentTenantId();
+        return db.Set<PlatformUserLink>().AnyAsync(
+            link => link.TenantId == tenantId && link.Username.ToLower() == username, cancellationToken);
+    }
+
+    /// <summary>
+    /// Takes the next number of the tenant in one atomic statement, inside the open transaction, so two requests at the
+    /// same moment cannot receive the same number.
+    /// </summary>
+    private async Task<string> NextNumberAsync(CancellationToken cancellationToken)
+    {
+        var connection = db.Database.GetDbConnection();
+        await using var command = connection.CreateCommand();
+        command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
+        command.CommandText =
+            "INSERT INTO organization_counters (\"TenantId\", \"Name\", \"NextValue\") VALUES (@tenant, @name, 1) "
+            + "ON CONFLICT (\"TenantId\", \"Name\") DO UPDATE SET \"NextValue\" = organization_counters.\"NextValue\" + 1 "
+            + "RETURNING \"NextValue\"";
+        AddParameter(command, "@tenant", CurrentTenantId());
+        AddParameter(command, "@name", OrganizationCounter.EmployeeNumbers);
+        var value = Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken));
+        return $"EMP-{value:D6}";
+    }
+
+    /// <summary>The ID of the tenant of the current request. The tenant middleware resolves it before any controller runs.</summary>
+    private Guid CurrentTenantId()
+        => tenant.IsResolved && Guid.TryParse(tenant.TenantId.Value, out var tenantId)
+            ? tenantId
+            : throw new UnauthorizedAccessException("A resolved tenant is required.");
+    private static void AddParameter(DbCommand command, string name, object value)
+    {
+        var parameter = command.CreateParameter();
+        parameter.ParameterName = name;
+        parameter.Value = value;
+        command.Parameters.Add(parameter);
+    }
+
+    private IQueryable<EmployeeResponse> Project(IQueryable<Employee> rows) => rows.Select(employee => new EmployeeResponse
+    {
+        Id = employee.Id,
+        EmployeeNumber = employee.EmployeeNumber,
+        FirstName = employee.FirstName,
+        LastName = employee.LastName,
+        DepartmentId = employee.DepartmentId,
+        DepartmentName = db.Set<Department>().Where(department => department.Id == employee.DepartmentId).Select(department => department.Name).FirstOrDefault(),
+        TeamId = employee.TeamId,
+        TeamName = db.Set<Team>().Where(team => team.Id == employee.TeamId).Select(team => team.Name).FirstOrDefault(),
+        LocationId = employee.LocationId,
+        LocationName = db.Set<Location>().Where(location => location.Id == employee.LocationId).Select(location => location.Name).FirstOrDefault(),
+        DesignationId = employee.DesignationId,
+        DesignationName = db.Set<Designation>().Where(designation => designation.Id == employee.DesignationId).Select(designation => designation.Name).FirstOrDefault(),
+        ManagerId = employee.ManagerId,
+        ManagerFirstName = db.Set<Employee>().Where(manager => manager.Id == employee.ManagerId).Select(manager => manager.FirstName).FirstOrDefault(),
+        ManagerLastName = db.Set<Employee>().Where(manager => manager.Id == employee.ManagerId).Select(manager => manager.LastName).FirstOrDefault(),
+        Username = employee.Username,
+        JoiningDate = employee.JoiningDate,
+        ExitDate = employee.ExitDate,
+        Status = employee.Status,
+        CreatedAt = employee.CreatedAt,
+        UpdatedAt = employee.UpdatedAt,
+        Version = employee.Version,
+    });
+}
+{{ end }}

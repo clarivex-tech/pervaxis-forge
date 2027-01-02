@@ -1,0 +1,296 @@
+{{- if model.manifest.tenant_ready }}
+using System;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using {{ model.names.namespace }}.Platform.Data;
+
+#nullable disable
+
+namespace {{ model.names.namespace }}.Data.Migrations
+{
+    [DbContext(typeof({{ model.names.dot_net_class_name }}DbContext))]
+    [Migration("20270102000000_AddOrganization")]
+    /// <inheritdoc />
+    public partial class AddOrganization : Migration
+    {
+        /// <inheritdoc />
+        protected override void Up(MigrationBuilder migrationBuilder)
+        {
+            migrationBuilder.CreateTable(
+                name: "organization_counters",
+                columns: table => new
+                {
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Name = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
+                    NextValue = table.Column<long>(type: "bigint", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_organization_counters", x => new { x.TenantId, x.Name });
+                    table.ForeignKey(
+                        name: "FK_organization_counters_tenants_TenantId",
+                        column: x => x.TenantId,
+                        principalTable: "tenants",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "organization_designations",
+                columns: table => new
+                {
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    Code = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
+                    Name = table.Column<string>(type: "character varying(150)", maxLength: 150, nullable: false),
+                    Description = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: true),
+                    Status = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
+                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    Version = table.Column<Guid>(type: "uuid", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_organization_designations", x => new { x.TenantId, x.Id });
+                });
+
+            migrationBuilder.CreateTable(
+                name: "organization_locations",
+                columns: table => new
+                {
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    Code = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
+                    Name = table.Column<string>(type: "character varying(150)", maxLength: 150, nullable: false),
+                    AddressLine1 = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
+                    AddressLine2 = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
+                    City = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
+                    Region = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
+                    PostalCode = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: true),
+                    Country = table.Column<string>(type: "character varying(2)", maxLength: 2, nullable: true),
+                    TimeZone = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
+                    Status = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
+                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    Version = table.Column<Guid>(type: "uuid", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_organization_locations", x => new { x.TenantId, x.Id });
+                });
+
+            migrationBuilder.CreateTable(
+                name: "organization_departments",
+                columns: table => new
+                {
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    Code = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
+                    Name = table.Column<string>(type: "character varying(150)", maxLength: 150, nullable: false),
+                    ParentDepartmentId = table.Column<Guid>(type: "uuid", nullable: true),
+                    LocationId = table.Column<Guid>(type: "uuid", nullable: true),
+                    Status = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
+                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    Version = table.Column<Guid>(type: "uuid", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_organization_departments", x => new { x.TenantId, x.Id });
+                    table.ForeignKey(
+                        name: "FK_organization_departments_organization_departments_TenantId_~",
+                        columns: x => new { x.TenantId, x.ParentDepartmentId },
+                        principalTable: "organization_departments",
+                        principalColumns: new[] { "TenantId", "Id" },
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_organization_departments_organization_locations_TenantId_Lo~",
+                        columns: x => new { x.TenantId, x.LocationId },
+                        principalTable: "organization_locations",
+                        principalColumns: new[] { "TenantId", "Id" },
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "organization_teams",
+                columns: table => new
+                {
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    Code = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
+                    Name = table.Column<string>(type: "character varying(150)", maxLength: 150, nullable: false),
+                    DepartmentId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Status = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
+                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    Version = table.Column<Guid>(type: "uuid", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_organization_teams", x => new { x.TenantId, x.Id });
+                    table.ForeignKey(
+                        name: "FK_organization_teams_organization_departments_TenantId_Depart~",
+                        columns: x => new { x.TenantId, x.DepartmentId },
+                        principalTable: "organization_departments",
+                        principalColumns: new[] { "TenantId", "Id" },
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "organization_employees",
+                columns: table => new
+                {
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    EmployeeNumber = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
+                    FirstName = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    LastName = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    DepartmentId = table.Column<Guid>(type: "uuid", nullable: false),
+                    TeamId = table.Column<Guid>(type: "uuid", nullable: true),
+                    LocationId = table.Column<Guid>(type: "uuid", nullable: false),
+                    DesignationId = table.Column<Guid>(type: "uuid", nullable: false),
+                    ManagerId = table.Column<Guid>(type: "uuid", nullable: true),
+                    Username = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: true),
+                    JoiningDate = table.Column<DateOnly>(type: "date", nullable: false),
+                    ExitDate = table.Column<DateOnly>(type: "date", nullable: true),
+                    Status = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
+                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    Version = table.Column<Guid>(type: "uuid", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_organization_employees", x => new { x.TenantId, x.Id });
+                    table.ForeignKey(
+                        name: "FK_organization_employees_organization_departments_TenantId_De~",
+                        columns: x => new { x.TenantId, x.DepartmentId },
+                        principalTable: "organization_departments",
+                        principalColumns: new[] { "TenantId", "Id" },
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_organization_employees_organization_designations_TenantId_D~",
+                        columns: x => new { x.TenantId, x.DesignationId },
+                        principalTable: "organization_designations",
+                        principalColumns: new[] { "TenantId", "Id" },
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_organization_employees_organization_employees_TenantId_Mana~",
+                        columns: x => new { x.TenantId, x.ManagerId },
+                        principalTable: "organization_employees",
+                        principalColumns: new[] { "TenantId", "Id" },
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_organization_employees_organization_locations_TenantId_Loca~",
+                        columns: x => new { x.TenantId, x.LocationId },
+                        principalTable: "organization_locations",
+                        principalColumns: new[] { "TenantId", "Id" },
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_organization_employees_organization_teams_TenantId_TeamId",
+                        columns: x => new { x.TenantId, x.TeamId },
+                        principalTable: "organization_teams",
+                        principalColumns: new[] { "TenantId", "Id" },
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_organization_departments_TenantId_LocationId",
+                table: "organization_departments",
+                columns: new[] { "TenantId", "LocationId" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_organization_departments_TenantId_ParentDepartmentId",
+                table: "organization_departments",
+                columns: new[] { "TenantId", "ParentDepartmentId" });
+
+            migrationBuilder.CreateIndex(
+                name: "UX_organization_departments_tenant_code",
+                table: "organization_departments",
+                columns: new[] { "TenantId", "Code" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "UX_organization_designations_tenant_code",
+                table: "organization_designations",
+                columns: new[] { "TenantId", "Code" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_organization_employees_TenantId_DepartmentId",
+                table: "organization_employees",
+                columns: new[] { "TenantId", "DepartmentId" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_organization_employees_TenantId_DesignationId",
+                table: "organization_employees",
+                columns: new[] { "TenantId", "DesignationId" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_organization_employees_TenantId_LocationId",
+                table: "organization_employees",
+                columns: new[] { "TenantId", "LocationId" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_organization_employees_TenantId_ManagerId",
+                table: "organization_employees",
+                columns: new[] { "TenantId", "ManagerId" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_organization_employees_TenantId_TeamId",
+                table: "organization_employees",
+                columns: new[] { "TenantId", "TeamId" });
+
+            migrationBuilder.CreateIndex(
+                name: "UX_organization_employees_tenant_number",
+                table: "organization_employees",
+                columns: new[] { "TenantId", "EmployeeNumber" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "UX_organization_employees_tenant_username",
+                table: "organization_employees",
+                columns: new[] { "TenantId", "Username" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "UX_organization_locations_tenant_code",
+                table: "organization_locations",
+                columns: new[] { "TenantId", "Code" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_organization_teams_TenantId_DepartmentId",
+                table: "organization_teams",
+                columns: new[] { "TenantId", "DepartmentId" });
+
+            migrationBuilder.CreateIndex(
+                name: "UX_organization_teams_tenant_code",
+                table: "organization_teams",
+                columns: new[] { "TenantId", "Code" },
+                unique: true);
+        }
+
+        /// <inheritdoc />
+        protected override void Down(MigrationBuilder migrationBuilder)
+        {
+            migrationBuilder.DropTable(
+                name: "organization_counters");
+
+            migrationBuilder.DropTable(
+                name: "organization_employees");
+
+            migrationBuilder.DropTable(
+                name: "organization_designations");
+
+            migrationBuilder.DropTable(
+                name: "organization_teams");
+
+            migrationBuilder.DropTable(
+                name: "organization_departments");
+
+            migrationBuilder.DropTable(
+                name: "organization_locations");
+        }
+    }
+}
+{{- end }}

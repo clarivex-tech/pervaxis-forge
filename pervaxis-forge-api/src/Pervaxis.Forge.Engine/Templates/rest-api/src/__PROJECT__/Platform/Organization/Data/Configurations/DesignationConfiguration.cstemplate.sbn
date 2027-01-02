@@ -1,0 +1,37 @@
+{{ if model.manifest.tenant_ready }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace {{ model.names.namespace }}.Platform.Organization.Data.Configurations;
+
+/// <summary>Maps <see cref="Designation"/> to the <c>organization_designations</c> table.</summary>
+public sealed class DesignationConfiguration : IEntityTypeConfiguration<Designation>
+{
+    /// <inheritdoc />
+    public void Configure(EntityTypeBuilder<Designation> builder)
+    {
+        OrganizationRecordMapping.Configure(builder, "organization_designations");
+        builder.Property(designation => designation.Code).IsRequired().HasMaxLength(32);
+        builder.Property(designation => designation.Name).IsRequired().HasMaxLength(150);
+        builder.Property(designation => designation.Description).HasMaxLength(500);
+        builder.HasIndex("TenantId", nameof(Designation.Code)).IsUnique().HasDatabaseName("UX_organization_designations_tenant_code");
+    }
+}
+{{ end }}

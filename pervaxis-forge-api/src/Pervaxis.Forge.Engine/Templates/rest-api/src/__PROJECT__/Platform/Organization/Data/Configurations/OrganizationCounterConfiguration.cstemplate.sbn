@@ -1,0 +1,39 @@
+{{ if model.manifest.tenant_ready }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using {{ model.names.namespace }}.Data.Tenancy;
+
+namespace {{ model.names.namespace }}.Platform.Organization.Data.Configurations;
+
+/// <summary>Maps <see cref="OrganizationCounter"/> to the <c>organization_counters</c> table.</summary>
+public sealed class OrganizationCounterConfiguration : IEntityTypeConfiguration<OrganizationCounter>
+{
+    /// <inheritdoc />
+    public void Configure(EntityTypeBuilder<OrganizationCounter> builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.ToTable("organization_counters");
+        builder.HasKey(counter => new { counter.TenantId, counter.Name });
+        builder.Property(counter => counter.Name).IsRequired().HasMaxLength(32);
+        builder.Property(counter => counter.NextValue).IsRequired();
+        builder.HasOne<Tenant>().WithMany().HasForeignKey(counter => counter.TenantId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+{{ end }}

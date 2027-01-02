@@ -1,0 +1,53 @@
+{{ if model.manifest.tenant_ready }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
+
+namespace {{ model.names.namespace }}.Platform.Organization.Controllers;
+
+/// <summary>
+/// Turns the organization exceptions into problem responses: 400 for a broken rule, 404 for a missing record,
+/// 409 for a clash and 412 for a stale version. Any other exception goes on to the host's error handler.
+/// </summary>
+public sealed class OrganizationExceptionFilter : IExceptionFilter
+{
+    /// <inheritdoc />
+    public void OnException(ExceptionContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var (status, title) = context.Exception switch
+        {
+            OrganizationRuleException => (StatusCodes.Status400BadRequest, "Bad Request"),
+            OrganizationNotFoundException => (StatusCodes.Status404NotFound, "Not Found"),
+            OrganizationConflictException => (StatusCodes.Status409Conflict, "Conflict"),
+            OrganizationPreconditionException => (StatusCodes.Status412PreconditionFailed, "Precondition Failed"),
+            _ => (0, string.Empty),
+        };
+        if (status == 0)
+            return;
+
+        context.Result = new ObjectResult(new ProblemDetails { Status = status, Title = title, Detail = context.Exception.Message })
+        {
+            StatusCode = status,
+            ContentTypes = { "application/problem+json" },
+        };
+        context.ExceptionHandled = true;
+    }
+}
+{{ end }}

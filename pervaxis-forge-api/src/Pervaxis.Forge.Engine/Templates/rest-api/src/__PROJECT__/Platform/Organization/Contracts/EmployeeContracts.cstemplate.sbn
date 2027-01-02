@@ -1,0 +1,166 @@
+{{ if model.manifest.tenant_ready }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+namespace {{ model.names.namespace }}.Platform.Organization.Contracts;
+
+/// <summary>An employee as the API returns it.</summary>
+public sealed record EmployeeResponse
+{
+    /// <summary>The ID.</summary>
+    public required Guid Id { get; init; }
+
+    /// <summary>The number, for example <c>EMP-000001</c>.</summary>
+    public required string EmployeeNumber { get; init; }
+
+    /// <summary>The first name.</summary>
+    public required string FirstName { get; init; }
+
+    /// <summary>The last name.</summary>
+    public required string LastName { get; init; }
+
+    /// <summary>The department.</summary>
+    public required Guid DepartmentId { get; init; }
+
+    /// <summary>The name of the department.</summary>
+    public string? DepartmentName { get; init; }
+
+    /// <summary>The team, or <c>null</c>.</summary>
+    public Guid? TeamId { get; init; }
+
+    /// <summary>The name of the team.</summary>
+    public string? TeamName { get; init; }
+
+    /// <summary>The location.</summary>
+    public required Guid LocationId { get; init; }
+
+    /// <summary>The name of the location.</summary>
+    public string? LocationName { get; init; }
+
+    /// <summary>The designation (job title).</summary>
+    public required Guid DesignationId { get; init; }
+
+    /// <summary>The name of the designation.</summary>
+    public string? DesignationName { get; init; }
+
+    /// <summary>The manager, or <c>null</c>.</summary>
+    public Guid? ManagerId { get; init; }
+
+    /// <summary>The manager's first name.</summary>
+    public string? ManagerFirstName { get; init; }
+
+    /// <summary>The manager's last name.</summary>
+    public string? ManagerLastName { get; init; }
+
+    /// <summary>The tenant user's sign-in email, or <c>null</c>.</summary>
+    public string? Username { get; init; }
+
+    /// <summary>The first day of work.</summary>
+    public required DateOnly JoiningDate { get; init; }
+
+    /// <summary>The last day of work, or <c>null</c>.</summary>
+    public DateOnly? ExitDate { get; init; }
+
+    /// <summary>The status: <c>active</c> or <c>inactive</c>.</summary>
+    public required string Status { get; init; }
+
+    /// <summary>When the employee was created.</summary>
+    public required DateTimeOffset CreatedAt { get; init; }
+
+    /// <summary>When the employee was last changed.</summary>
+    public required DateTimeOffset UpdatedAt { get; init; }
+
+    /// <summary>The version, also sent as the ETag.</summary>
+    public required Guid Version { get; init; }
+}
+
+/// <summary>Body of <c>POST api/v1/organization/employees</c>. The employee number is assigned by the service.</summary>
+public sealed record CreateEmployeeRequest
+{
+    /// <summary>The first name. Required.</summary>
+    public string? FirstName { get; init; }
+
+    /// <summary>The last name. Required.</summary>
+    public string? LastName { get; init; }
+
+    /// <summary>The department. Required.</summary>
+    public Guid? DepartmentId { get; init; }
+
+    /// <summary>The team. It must belong to the department.</summary>
+    public Guid? TeamId { get; init; }
+
+    /// <summary>The location. Required.</summary>
+    public Guid? LocationId { get; init; }
+
+    /// <summary>The designation. Required.</summary>
+    public Guid? DesignationId { get; init; }
+
+    /// <summary>The manager, another employee.</summary>
+    public Guid? ManagerId { get; init; }
+
+    /// <summary>The tenant user's sign-in email. The user must exist and must not be linked to another employee.</summary>
+    public string? Username { get; init; }
+
+    /// <summary>The first day of work. Required.</summary>
+    public DateOnly? JoiningDate { get; init; }
+
+    /// <summary>The last day of work. It cannot be before the joining date.</summary>
+    public DateOnly? ExitDate { get; init; }
+}
+
+/// <summary>Body of <c>PUT api/v1/organization/employees/{id}</c>. The employee number is not part of it, because it never changes.</summary>
+public sealed record UpdateEmployeeRequest
+{
+    /// <summary>The first name. Required.</summary>
+    public string? FirstName { get; init; }
+
+    /// <summary>The last name. Required.</summary>
+    public string? LastName { get; init; }
+
+    /// <summary>The department. Required.</summary>
+    public Guid? DepartmentId { get; init; }
+
+    /// <summary>The team. It must belong to the department.</summary>
+    public Guid? TeamId { get; init; }
+
+    /// <summary>The location. Required.</summary>
+    public Guid? LocationId { get; init; }
+
+    /// <summary>The designation. Required.</summary>
+    public Guid? DesignationId { get; init; }
+
+    /// <summary>The manager, another employee. The reporting line must not form a cycle.</summary>
+    public Guid? ManagerId { get; init; }
+
+    /// <summary>The tenant user's sign-in email.</summary>
+    public string? Username { get; init; }
+
+    /// <summary>The first day of work. Required.</summary>
+    public DateOnly? JoiningDate { get; init; }
+
+    /// <summary>The last day of work. It cannot be before the joining date.</summary>
+    public DateOnly? ExitDate { get; init; }
+
+    /// <summary>The status: <c>active</c> or <c>inactive</c>.</summary>
+    public string? Status { get; init; }
+}
+
+/// <summary>Filters and paging of an employee list.</summary>
+public sealed record ListEmployeesQuery(
+    int Page, int PageSize, string? Search, string? Status,
+    Guid? DepartmentId, Guid? TeamId, Guid? LocationId, Guid? DesignationId, Guid? ManagerId);
+{{ end }}

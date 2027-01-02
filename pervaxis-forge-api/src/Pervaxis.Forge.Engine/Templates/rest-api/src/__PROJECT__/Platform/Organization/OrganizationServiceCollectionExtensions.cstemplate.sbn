@@ -1,0 +1,42 @@
+{{ if model.manifest.tenant_ready }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Pervaxis.Forge.Contracts.V1;
+using {{ model.names.namespace }}.Platform.Organization.Services;
+
+namespace {{ model.names.namespace }}.Platform.Organization;
+
+/// <summary>Registers Organization Management, the platform's locations, departments, teams, designations and employees.</summary>
+public static class OrganizationServiceCollectionExtensions
+{
+    /// <summary>Adds the organization services and the read-only <see cref="IOrganizationQueries"/> contract for business domains.</summary>
+    public static IServiceCollection AddOrganizationManagement(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<ILocationService, LocationService>();
+        services.AddScoped<IDepartmentService, DepartmentService>();
+        services.AddScoped<ITeamService, TeamService>();
+        services.AddScoped<IDesignationService, DesignationService>();
+        services.AddScoped<IEmployeeService, EmployeeService>();
+        services.AddScoped<IOrganizationQueries, OrganizationQueries>();
+        return services;
+    }
+}
+{{ end }}

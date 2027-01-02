@@ -1,0 +1,39 @@
+{{ if model.manifest.tenant_ready }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace {{ model.names.namespace }}.Platform.Organization.Data.Configurations;
+
+/// <summary>Maps <see cref="Department"/> to the <c>organization_departments</c> table.</summary>
+public sealed class DepartmentConfiguration : IEntityTypeConfiguration<Department>
+{
+    /// <inheritdoc />
+    public void Configure(EntityTypeBuilder<Department> builder)
+    {
+        OrganizationRecordMapping.Configure(builder, "organization_departments");
+        builder.Property(department => department.Code).IsRequired().HasMaxLength(32);
+        builder.Property(department => department.Name).IsRequired().HasMaxLength(150);
+        builder.HasIndex("TenantId", nameof(Department.Code)).IsUnique().HasDatabaseName("UX_organization_departments_tenant_code");
+        // Foreign keys include the tenant, so a row can never point at another tenant's row.
+        builder.HasOne<Department>().WithMany().HasForeignKey("TenantId", nameof(Department.ParentDepartmentId)).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Location>().WithMany().HasForeignKey("TenantId", nameof(Department.LocationId)).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+{{ end }}

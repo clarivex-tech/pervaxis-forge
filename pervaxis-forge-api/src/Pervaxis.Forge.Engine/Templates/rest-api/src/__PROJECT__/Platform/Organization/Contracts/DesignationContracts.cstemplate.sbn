@@ -1,0 +1,77 @@
+{{ if model.manifest.tenant_ready }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+namespace {{ model.names.namespace }}.Platform.Organization.Contracts;
+
+/// <summary>A designation (job title) as the API returns it.</summary>
+public sealed record DesignationResponse
+{
+    /// <summary>The ID.</summary>
+    public required Guid Id { get; init; }
+
+    /// <summary>The code, unique within the tenant.</summary>
+    public required string Code { get; init; }
+
+    /// <summary>The display name.</summary>
+    public required string Name { get; init; }
+
+    /// <summary>An optional description.</summary>
+    public string? Description { get; init; }
+
+    /// <summary>The status: <c>active</c> or <c>inactive</c>.</summary>
+    public required string Status { get; init; }
+
+    /// <summary>When the designation was created.</summary>
+    public required DateTimeOffset CreatedAt { get; init; }
+
+    /// <summary>When the designation was last changed.</summary>
+    public required DateTimeOffset UpdatedAt { get; init; }
+
+    /// <summary>The version, also sent as the ETag.</summary>
+    public required Guid Version { get; init; }
+}
+
+/// <summary>Body of <c>POST api/v1/organization/designations</c>.</summary>
+public sealed record CreateDesignationRequest
+{
+    /// <summary>The code. Required, and it cannot be changed later.</summary>
+    public string? Code { get; init; }
+
+    /// <summary>The display name. Required.</summary>
+    public string? Name { get; init; }
+
+    /// <summary>An optional description.</summary>
+    public string? Description { get; init; }
+}
+
+/// <summary>Body of <c>PUT api/v1/organization/designations/{id}</c>. The code is not part of it, because it never changes.</summary>
+public sealed record UpdateDesignationRequest
+{
+    /// <summary>The display name. Required.</summary>
+    public string? Name { get; init; }
+
+    /// <summary>An optional description.</summary>
+    public string? Description { get; init; }
+
+    /// <summary>The status: <c>active</c> or <c>inactive</c>.</summary>
+    public string? Status { get; init; }
+}
+
+/// <summary>Filters and paging of a designation list.</summary>
+public sealed record ListDesignationsQuery(int Page, int PageSize, string? Search, string? Status);
+{{ end }}

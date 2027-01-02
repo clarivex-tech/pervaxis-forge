@@ -1,0 +1,136 @@
+{{ if model.manifest.tenant_ready }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+using Microsoft.EntityFrameworkCore;
+using {{ model.names.namespace }}.Platform.Common;
+using {{ model.names.namespace }}.Platform.Data;
+using {{ model.names.namespace }}.Platform.Organization.Contracts;
+using {{ model.names.namespace }}.Platform.Organization.Data;
+
+namespace {{ model.names.namespace }}.Platform.Organization.Services;
+
+/// <summary>Reads and changes the designations (job titles) of the current tenant.</summary>
+public interface IDesignationService
+{
+    /// <summary>Lists designations, one page at a time.</summary>
+    Task<PagedResult<DesignationResponse>> ListAsync(ListDesignationsQuery query, CancellationToken cancellationToken);
+
+    /// <summary>Returns one designation, or throws <see cref="OrganizationNotFoundException"/>.</summary>
+    Task<DesignationResponse> GetAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Creates a designation.</summary>
+    Task<DesignationResponse> CreateAsync(CreateDesignationRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Changes a designation. <paramref name="expectedVersion"/> is the version the caller read.</summary>
+    Task<DesignationResponse> UpdateAsync(Guid id, Guid expectedVersion, UpdateDesignationRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Deletes a designation that nothing refers to. A designation in use is set to inactive instead.</summary>
+    Task DeleteAsync(Guid id, Guid expectedVersion, CancellationToken cancellationToken);
+}
+
+/// <inheritdoc />
+public sealed class DesignationService({{ model.names.dot_net_class_name }}DbContext db, TimeProvider clock) : IDesignationService
+{
+    private const string Label = "The designation";
+
+    /// <inheritdoc />
+    public async Task<PagedResult<DesignationResponse>> ListAsync(ListDesignationsQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        OrganizationValidation.Paging(query.Page, query.PageSize);
+        var search = OrganizationValidation.Search(query.Search);
+        var status = OrganizationValidation.StatusFilter(query.Status);
+        var rows = db.Set<Designation>().AsNoTracking();
+        if (status is not null)
+            rows = rows.Where(designation => designation.Status == status);
+        if (search is not null)
+            rows = rows.Where(designation => designation.Code.ToLower().Contains(search) || designation.Name.ToLower().Contains(search));
+        return await OrganizationRecords.PageAsync(
+            Project(rows.OrderBy(designation => designation.Name).ThenBy(designation => designation.Id)), query.Page, query.PageSize, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<DesignationResponse> GetAsync(Guid id, CancellationToken cancellationToken)
+        => await Project(db.Set<Designation>().AsNoTracking().Where(designation => designation.Id == id)).SingleOrDefaultAsync(cancellationToken)
+           ?? throw new OrganizationNotFoundException(Label);
+
+    /// <inheritdoc />
+    public async Task<DesignationResponse> CreateAsync(CreateDesignationRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var code = OrganizationValidation.Code(request.Code, "Code");
+        var designation = new Designation
+        {
+            Code = code,
+            Name = OrganizationValidation.Required(request.Name, "Name", 150),
+            Description = OrganizationValidation.Optional(request.Description, "Description", 500),
+        };
+        var message = $"A designation with code {code} already exists.";
+        if (await CodeExistsAsync(code, cancellationToken))
+            throw new OrganizationConflictException(message);
+        designation.StampNew(clock.GetUtcNow());
+        db.Add(designation);
+        await OrganizationRecords.SaveNewAsync(db, () => CodeExistsAsync(code, cancellationToken), message, cancellationToken);
+        return await GetAsync(designation.Id, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<DesignationResponse> UpdateAsync(Guid id, Guid expectedVersion, UpdateDesignationRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var designation = await OrganizationRecords.LoadAsync<Designation>(db, id, Label, cancellationToken);
+        OrganizationRecords.CheckVersion(designation, expectedVersion);
+        designation.Name = OrganizationValidation.Required(request.Name, "Name", 150);
+        designation.Description = OrganizationValidation.Optional(request.Description, "Description", 500);
+        designation.Status = request.Status is null ? designation.Status : OrganizationValidation.Status(request.Status);
+        designation.Touch(clock.GetUtcNow());
+        await OrganizationRecords.SaveChangesAsync(db, cancellationToken);
+        return await GetAsync(id, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task DeleteAsync(Guid id, Guid expectedVersion, CancellationToken cancellationToken)
+    {
+        var designation = await OrganizationRecords.LoadAsync<Designation>(db, id, Label, cancellationToken);
+        OrganizationRecords.CheckVersion(designation, expectedVersion);
+        const string message = "The designation is in use. Set it to inactive instead.";
+        if (await InUseAsync(id, cancellationToken))
+            throw new OrganizationConflictException(message);
+        db.Remove(designation);
+        await OrganizationRecords.SaveDeletedAsync(db, () => InUseAsync(id, cancellationToken), message, cancellationToken);
+    }
+
+    private Task<bool> CodeExistsAsync(string code, CancellationToken cancellationToken)
+        => db.Set<Designation>().AnyAsync(designation => designation.Code == code, cancellationToken);
+
+    private Task<bool> InUseAsync(Guid id, CancellationToken cancellationToken)
+        => db.Set<Employee>().AnyAsync(employee => employee.DesignationId == id, cancellationToken);
+
+    private static IQueryable<DesignationResponse> Project(IQueryable<Designation> rows) => rows.Select(designation => new DesignationResponse
+    {
+        Id = designation.Id,
+        Code = designation.Code,
+        Name = designation.Name,
+        Description = designation.Description,
+        Status = designation.Status,
+        CreatedAt = designation.CreatedAt,
+        UpdatedAt = designation.UpdatedAt,
+        Version = designation.Version,
+    });
+}
+{{ end }}

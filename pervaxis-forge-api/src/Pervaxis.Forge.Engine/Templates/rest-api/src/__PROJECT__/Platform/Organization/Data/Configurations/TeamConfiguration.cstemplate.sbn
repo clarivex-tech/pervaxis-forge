@@ -1,0 +1,37 @@
+{{ if model.manifest.tenant_ready }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace {{ model.names.namespace }}.Platform.Organization.Data.Configurations;
+
+/// <summary>Maps <see cref="Team"/> to the <c>organization_teams</c> table.</summary>
+public sealed class TeamConfiguration : IEntityTypeConfiguration<Team>
+{
+    /// <inheritdoc />
+    public void Configure(EntityTypeBuilder<Team> builder)
+    {
+        OrganizationRecordMapping.Configure(builder, "organization_teams");
+        builder.Property(team => team.Code).IsRequired().HasMaxLength(32);
+        builder.Property(team => team.Name).IsRequired().HasMaxLength(150);
+        builder.HasIndex("TenantId", nameof(Team.Code)).IsUnique().HasDatabaseName("UX_organization_teams_tenant_code");
+        builder.HasOne<Department>().WithMany().HasForeignKey("TenantId", nameof(Team.DepartmentId)).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+{{ end }}

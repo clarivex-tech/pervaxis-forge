@@ -1,0 +1,80 @@
+{{ if model.manifest.tenant_ready }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+namespace {{ model.names.namespace }}.Platform.Organization.Contracts;
+
+/// <summary>A team as the API returns it.</summary>
+public sealed record TeamResponse
+{
+    /// <summary>The ID.</summary>
+    public required Guid Id { get; init; }
+
+    /// <summary>The code, unique within the tenant.</summary>
+    public required string Code { get; init; }
+
+    /// <summary>The display name.</summary>
+    public required string Name { get; init; }
+
+    /// <summary>The department the team belongs to.</summary>
+    public required Guid DepartmentId { get; init; }
+
+    /// <summary>The name of the department.</summary>
+    public string? DepartmentName { get; init; }
+
+    /// <summary>The status: <c>active</c> or <c>inactive</c>.</summary>
+    public required string Status { get; init; }
+
+    /// <summary>When the team was created.</summary>
+    public required DateTimeOffset CreatedAt { get; init; }
+
+    /// <summary>When the team was last changed.</summary>
+    public required DateTimeOffset UpdatedAt { get; init; }
+
+    /// <summary>The version, also sent as the ETag.</summary>
+    public required Guid Version { get; init; }
+}
+
+/// <summary>Body of <c>POST api/v1/organization/teams</c>.</summary>
+public sealed record CreateTeamRequest
+{
+    /// <summary>The code. Required, and it cannot be changed later.</summary>
+    public string? Code { get; init; }
+
+    /// <summary>The display name. Required.</summary>
+    public string? Name { get; init; }
+
+    /// <summary>The department the team belongs to. Required.</summary>
+    public Guid? DepartmentId { get; init; }
+}
+
+/// <summary>Body of <c>PUT api/v1/organization/teams/{id}</c>. The code is not part of it, because it never changes.</summary>
+public sealed record UpdateTeamRequest
+{
+    /// <summary>The display name. Required.</summary>
+    public string? Name { get; init; }
+
+    /// <summary>The department the team belongs to. Required. Employees of the team must be in the same department.</summary>
+    public Guid? DepartmentId { get; init; }
+
+    /// <summary>The status: <c>active</c> or <c>inactive</c>.</summary>
+    public string? Status { get; init; }
+}
+
+/// <summary>Filters and paging of a team list.</summary>
+public sealed record ListTeamsQuery(int Page, int PageSize, string? Search, string? Status, Guid? DepartmentId);
+{{ end }}
