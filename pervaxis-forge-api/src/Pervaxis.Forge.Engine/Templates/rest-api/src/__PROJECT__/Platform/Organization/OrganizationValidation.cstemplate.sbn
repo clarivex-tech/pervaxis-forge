@@ -1,0 +1,137 @@
+{{ if model.manifest.tenant_ready }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+using System.Text.RegularExpressions;
+
+namespace {{ model.names.namespace }}.Platform.Organization;
+
+/// <summary>
+/// Input checks shared by the organization services. Each check trims the value and throws
+/// <see cref="OrganizationRuleException"/> with a message the caller can show.
+/// </summary>
+internal static class OrganizationValidation
+{
+    /// <summary>Largest page size a list accepts.</summary>
+    public const int MaxPageSize = 100;
+
+    /// <summary>Longest search text a list accepts.</summary>
+    public const int MaxSearchLength = 100;
+
+    // A match timeout keeps a hostile value from holding a request thread. The patterns are simple and anchored.
+    private static readonly TimeSpan MatchTimeout = TimeSpan.FromMilliseconds(250);
+
+    private static readonly Regex CodePattern = new("^[A-Z0-9][A-Z0-9_-]{0,31}$", RegexOptions.CultureInvariant, MatchTimeout);
+
+    private static readonly Regex TimeZonePattern = new("^[A-Za-z0-9_+/-]{1,64}$", RegexOptions.CultureInvariant, MatchTimeout);
+
+    private static readonly Regex EmailPattern = new(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", RegexOptions.CultureInvariant, MatchTimeout);
+    /// <summary>A code: 1 to 32 letters, digits, hyphens or underscores, starting with a letter or digit. Stored in upper case.</summary>
+    public static string Code(string? value, string field)
+    {
+        var code = (value ?? string.Empty).Trim().ToUpperInvariant();
+        if (!CodePattern.IsMatch(code))
+            throw new OrganizationRuleException($"{field} must be 1 to 32 letters, digits, hyphens or underscores, and start with a letter or digit.");
+        return code;
+    }
+
+    /// <summary>A required text of at most <paramref name="maxLength"/> characters.</summary>
+    public static string Required(string? value, string field, int maxLength)
+    {
+        var text = (value ?? string.Empty).Trim();
+        if (text.Length == 0)
+            throw new OrganizationRuleException($"{field} is required.");
+        if (text.Length > maxLength)
+            throw new OrganizationRuleException($"{field} must be at most {maxLength} characters.");
+        return text;
+    }
+
+    /// <summary>An optional text. A blank value becomes <c>null</c>.</summary>
+    public static string? Optional(string? value, string field, int maxLength)
+    {
+        var text = value?.Trim();
+        if (string.IsNullOrEmpty(text))
+            return null;
+        if (text.Length > maxLength)
+            throw new OrganizationRuleException($"{field} must be at most {maxLength} characters.");
+        return text;
+    }
+
+    /// <summary>An optional two-letter country code. Stored in upper case.</summary>
+    public static string? Country(string? value)
+    {
+        var text = Optional(value, "Country", 2);
+        if (text is null)
+            return null;
+        if (text.Length != 2 || !text.All(char.IsAsciiLetter))
+            throw new OrganizationRuleException("Country must be a two-letter country code.");
+        return text.ToUpperInvariant();
+    }
+
+    /// <summary>An optional time zone ID such as <c>Asia/Kolkata</c>.</summary>
+    public static string? TimeZone(string? value)
+    {
+        var text = Optional(value, "Time zone", 64);
+        if (text is not null && !TimeZonePattern.IsMatch(text))
+            throw new OrganizationRuleException("Time zone must be a time zone ID such as Asia/Kolkata.");
+        return text;
+    }
+
+    /// <summary>An optional sign-in email address. Stored in lower case.</summary>
+    public static string? Email(string? value)
+    {
+        var text = Optional(value, "Username", 128);
+        if (text is null)
+            return null;
+        if (!EmailPattern.IsMatch(text))
+            throw new OrganizationRuleException("Username must be an email address.");
+        return text.ToLowerInvariant();
+    }
+
+    /// <summary>The status of a record.</summary>
+    public static string Status(string? value)
+    {
+        var status = (value ?? string.Empty).Trim().ToLowerInvariant();
+        if (!OrganizationStatus.IsValid(status))
+            throw new OrganizationRuleException("Status must be active or inactive.");
+        return status;
+    }
+
+    /// <summary>The page number and size of a list request.</summary>
+    public static void Paging(int page, int pageSize)
+    {
+        if (page < 1)
+            throw new OrganizationRuleException("page must be 1 or more.");
+        if (pageSize is < 1 or > MaxPageSize)
+            throw new OrganizationRuleException($"pageSize must be between 1 and {MaxPageSize}.");
+    }
+
+    /// <summary>The search text of a list request, in lower case, or <c>null</c> when there is none.</summary>
+    public static string? Search(string? value)
+    {
+        var text = value?.Trim();
+        if (string.IsNullOrEmpty(text))
+            return null;
+        if (text.Length > MaxSearchLength)
+            throw new OrganizationRuleException($"search must be at most {MaxSearchLength} characters.");
+        return text.ToLowerInvariant();
+    }
+
+    /// <summary>The optional status filter of a list request.</summary>
+    public static string? StatusFilter(string? value) => string.IsNullOrWhiteSpace(value) ? null : Status(value);
+}
+{{ end }}

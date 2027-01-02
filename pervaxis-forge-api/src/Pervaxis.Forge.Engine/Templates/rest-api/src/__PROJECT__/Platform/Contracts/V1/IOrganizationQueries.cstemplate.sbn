@@ -1,0 +1,68 @@
+{{ if model.manifest.tenant_ready }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+namespace Pervaxis.Forge.Contracts.V1;
+
+/// <summary>An employee, as business domains see it.</summary>
+/// <param name="Id">The employee ID.</param>
+/// <param name="EmployeeNumber">The number, for example <c>EMP-000001</c>.</param>
+/// <param name="FirstName">The first name.</param>
+/// <param name="LastName">The last name.</param>
+/// <param name="Status">The status: <c>active</c> or <c>inactive</c>.</param>
+/// <param name="DepartmentId">The department.</param>
+/// <param name="TeamId">The team, or <c>null</c>.</param>
+/// <param name="LocationId">The location.</param>
+/// <param name="DesignationId">The designation (job title).</param>
+/// <param name="ManagerId">The manager, or <c>null</c>.</param>
+/// <param name="Username">The tenant user's sign-in email, or <c>null</c> when the person has no login.</param>
+public sealed record OrganizationEmployee(
+    Guid Id, string EmployeeNumber, string FirstName, string LastName, string Status,
+    Guid DepartmentId, Guid? TeamId, Guid LocationId, Guid DesignationId, Guid? ManagerId, string? Username);
+
+/// <summary>A department, as business domains see it.</summary>
+/// <param name="Id">The department ID.</param>
+/// <param name="Code">The code, unique within the tenant.</param>
+/// <param name="Name">The display name.</param>
+/// <param name="Status">The status: <c>active</c> or <c>inactive</c>.</param>
+/// <param name="ParentDepartmentId">The department it sits under, or <c>null</c> for a top-level department.</param>
+/// <param name="LocationId">The location, or <c>null</c>.</param>
+public sealed record OrganizationDepartment(
+    Guid Id, string Code, string Name, string Status, Guid? ParentDepartmentId, Guid? LocationId);
+
+/// <summary>
+/// Read-only access to the organization structure of the current tenant. Business domains use this contract and never
+/// the Organization entities, so the platform can change its internals without breaking them.
+/// </summary>
+public interface IOrganizationQueries
+{
+    /// <summary>The most departments <see cref="ListDepartmentsAsync"/> returns.</summary>
+    const int MaxDepartments = 5000;
+
+    /// <summary>Returns the employee, or <c>null</c> when the tenant has no such employee.</summary>
+    Task<OrganizationEmployee?> FindEmployeeAsync(Guid id, CancellationToken cancellationToken = default);
+
+    /// <summary>Returns the employee linked to this sign-in email, or <c>null</c> when none is linked.</summary>
+    Task<OrganizationEmployee?> FindEmployeeByUsernameAsync(string username, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Returns the tenant's departments as a flat list, ordered by name, up to <see cref="MaxDepartments"/>.
+    /// Build the tree from <see cref="OrganizationDepartment.ParentDepartmentId"/>.
+    /// </summary>
+    Task<IReadOnlyList<OrganizationDepartment>> ListDepartmentsAsync(CancellationToken cancellationToken = default);
+}
+{{ end }}

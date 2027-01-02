@@ -1,0 +1,45 @@
+{{ if model.manifest.tenant_ready }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace {{ model.names.namespace }}.Platform.Organization.Data.Configurations;
+
+/// <summary>Maps <see cref="Employee"/> to the <c>organization_employees</c> table.</summary>
+public sealed class EmployeeConfiguration : IEntityTypeConfiguration<Employee>
+{
+    /// <inheritdoc />
+    public void Configure(EntityTypeBuilder<Employee> builder)
+    {
+        OrganizationRecordMapping.Configure(builder, "organization_employees");
+        builder.Property(employee => employee.EmployeeNumber).IsRequired().HasMaxLength(32);
+        builder.Property(employee => employee.FirstName).IsRequired().HasMaxLength(100);
+        builder.Property(employee => employee.LastName).IsRequired().HasMaxLength(100);
+        builder.Property(employee => employee.Username).HasMaxLength(128);
+        builder.HasIndex("TenantId", nameof(Employee.EmployeeNumber)).IsUnique().HasDatabaseName("UX_organization_employees_tenant_number");
+        builder.HasIndex("TenantId", nameof(Employee.Username)).IsUnique().HasDatabaseName("UX_organization_employees_tenant_username");
+        // Foreign keys include the tenant, so a row can never point at another tenant's row.
+        builder.HasOne<Department>().WithMany().HasForeignKey("TenantId", nameof(Employee.DepartmentId)).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Team>().WithMany().HasForeignKey("TenantId", nameof(Employee.TeamId)).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Location>().WithMany().HasForeignKey("TenantId", nameof(Employee.LocationId)).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Designation>().WithMany().HasForeignKey("TenantId", nameof(Employee.DesignationId)).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Employee>().WithMany().HasForeignKey("TenantId", nameof(Employee.ManagerId)).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+{{ end }}

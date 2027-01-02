@@ -1,0 +1,45 @@
+{{ if model.manifest.tenant_ready }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+using Pervaxis.Core.Data.EntityFrameworkCore;
+
+namespace {{ model.names.namespace }}.Platform.Organization.Data;
+
+/// <summary>
+/// The last number handed out for one tenant, used to give each new employee the next <c>EMP-000001</c> style number.
+/// </summary>
+/// <remarks>
+/// It is read and changed only through one atomic statement in the employee service, never through the model, so
+/// two requests at the same time cannot get the same number. The tenant is part of the key, so it is a shared entity.
+/// </remarks>
+[SharedEntity]
+public sealed class OrganizationCounter
+{
+    /// <summary>The counter for employee numbers.</summary>
+    public const string EmployeeNumbers = "employee";
+
+    /// <summary>The tenant the counter belongs to.</summary>
+    public Guid TenantId { get; set; }
+
+    /// <summary>The counter name.</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>The number handed out last.</summary>
+    public long NextValue { get; set; }
+}
+{{ end }}

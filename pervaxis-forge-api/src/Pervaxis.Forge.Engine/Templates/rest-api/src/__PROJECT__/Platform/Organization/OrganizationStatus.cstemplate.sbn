@@ -1,0 +1,33 @@
+{{ if model.manifest.tenant_ready }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+namespace {{ model.names.namespace }}.Platform.Organization;
+
+/// <summary>The allowed values of an organization record's <c>Status</c>.</summary>
+public static class OrganizationStatus
+{
+    /// <summary>The record is in use.</summary>
+    public const string Active = "active";
+
+    /// <summary>The record is kept for history but should not be picked for new work.</summary>
+    public const string Inactive = "inactive";
+
+    /// <summary>Whether <paramref name="status"/> is one of the allowed values.</summary>
+    public static bool IsValid(string? status) => status is Active or Inactive;
+}
+{{ end }}

@@ -1,0 +1,60 @@
+{{ if model.manifest.tenant_ready }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+namespace {{ model.names.namespace }}.Platform.Organization.Data;
+
+/// <summary>
+/// A person in the organization. An employee is not a login: the optional <see cref="Username"/> links the person to a
+/// tenant user, and many employees never sign in.
+/// </summary>
+public sealed class Employee : OrganizationRecord
+{
+    /// <summary>The number, for example <c>EMP-000001</c>. The service assigns it when the employee is created. It never changes.</summary>
+    public string EmployeeNumber { get; set; } = string.Empty;
+
+    /// <summary>The first name.</summary>
+    public string FirstName { get; set; } = string.Empty;
+
+    /// <summary>The last name.</summary>
+    public string LastName { get; set; } = string.Empty;
+
+    /// <summary>The department the employee works in.</summary>
+    public Guid DepartmentId { get; set; }
+
+    /// <summary>The team, or <c>null</c>. It must belong to <see cref="DepartmentId"/>.</summary>
+    public Guid? TeamId { get; set; }
+
+    /// <summary>The location the employee works at.</summary>
+    public Guid LocationId { get; set; }
+
+    /// <summary>The job title.</summary>
+    public Guid DesignationId { get; set; }
+
+    /// <summary>The employee this person reports to, or <c>null</c>.</summary>
+    public Guid? ManagerId { get; set; }
+
+    /// <summary>The tenant user's sign-in email, or <c>null</c> when the person has no login. Unique within the tenant.</summary>
+    public string? Username { get; set; }
+
+    /// <summary>The first day of work.</summary>
+    public DateOnly JoiningDate { get; set; }
+
+    /// <summary>The last day of work, or <c>null</c> while the person is employed.</summary>
+    public DateOnly? ExitDate { get; set; }
+}
+{{ end }}

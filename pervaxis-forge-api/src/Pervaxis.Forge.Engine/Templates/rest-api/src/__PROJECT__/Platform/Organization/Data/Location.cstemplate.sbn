@@ -1,0 +1,51 @@
+{{ if model.manifest.tenant_ready }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+namespace {{ model.names.namespace }}.Platform.Organization.Data;
+
+/// <summary>A physical or operational place: a branch, office or site.</summary>
+public sealed class Location : OrganizationRecord
+{
+    /// <summary>The code, unique within the tenant. It cannot be changed after the location is created.</summary>
+    public string Code { get; set; } = string.Empty;
+
+    /// <summary>The display name.</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>The first address line.</summary>
+    public string? AddressLine1 { get; set; }
+
+    /// <summary>The second address line.</summary>
+    public string? AddressLine2 { get; set; }
+
+    /// <summary>The city.</summary>
+    public string? City { get; set; }
+
+    /// <summary>The state or region.</summary>
+    public string? Region { get; set; }
+
+    /// <summary>The postal code.</summary>
+    public string? PostalCode { get; set; }
+
+    /// <summary>The two-letter country code.</summary>
+    public string? Country { get; set; }
+
+    /// <summary>The time zone ID, for example <c>Asia/Kolkata</c>.</summary>
+    public string? TimeZone { get; set; }
+}
+{{ end }}

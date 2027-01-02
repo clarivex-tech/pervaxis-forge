@@ -1,0 +1,103 @@
+{{ if model.manifest.tenant_ready }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+using Microsoft.EntityFrameworkCore;
+using {{ model.names.namespace }}.Platform.Common;
+using {{ model.names.namespace }}.Platform.Organization.Data;
+
+namespace {{ model.names.namespace }}.Platform.Organization.Services;
+
+/// <summary>Loading, version checks, saving and paging that every organization service shares.</summary>
+internal static class OrganizationRecords
+{
+    /// <summary>Loads one tracked record of the current tenant, or throws <see cref="OrganizationNotFoundException"/>.</summary>
+    public static async Task<TRecord> LoadAsync<TRecord>(DbContext db, Guid id, string label, CancellationToken cancellationToken)
+        where TRecord : OrganizationRecord
+        => await db.Set<TRecord>().SingleOrDefaultAsync(record => record.Id == id, cancellationToken)
+           ?? throw new OrganizationNotFoundException(label);
+
+    /// <summary>Throws <see cref="OrganizationPreconditionException"/> when the caller's version is not the current one.</summary>
+    public static void CheckVersion(OrganizationRecord record, Guid expectedVersion)
+    {
+        if (record.Version != expectedVersion)
+            throw new OrganizationPreconditionException();
+    }
+
+    /// <summary>Saves changes. A change that lost a race with another update becomes <see cref="OrganizationPreconditionException"/>.</summary>
+    public static async Task SaveChangesAsync(DbContext db, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new OrganizationPreconditionException();
+        }
+    }
+
+    /// <summary>
+    /// Saves a new record. If the save fails and <paramref name="clash"/> now reports a duplicate, another request created
+    /// the same record first, and the caller gets <see cref="OrganizationConflictException"/>.
+    /// </summary>
+    public static async Task SaveNewAsync(DbContext db, Func<Task<bool>> clash, string message, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            if (await clash())
+                throw new OrganizationConflictException(message);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Saves a deletion. If the save fails and <paramref name="inUse"/> now reports that the record is referenced,
+    /// another request started using it, and the caller gets <see cref="OrganizationConflictException"/>.
+    /// </summary>
+    public static async Task SaveDeletedAsync(DbContext db, Func<Task<bool>> inUse, string message, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new OrganizationPreconditionException();
+        }
+        catch (DbUpdateException)
+        {
+            if (await inUse())
+                throw new OrganizationConflictException(message);
+            throw;
+        }
+    }
+
+    /// <summary>Reads one page and the total count of a projected, already ordered query.</summary>
+    public static async Task<PagedResult<TResponse>> PageAsync<TResponse>(
+        IQueryable<TResponse> query, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var total = await query.CountAsync(cancellationToken);
+        var items = await query.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
+        return PagedResult<TResponse>.Create(items, page, pageSize, total);
+    }
+}
+{{ end }}

@@ -1,0 +1,185 @@
+{{ if model.manifest.tenant_ready }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+using Microsoft.EntityFrameworkCore;
+using {{ model.names.namespace }}.Platform.Common;
+using {{ model.names.namespace }}.Platform.Data;
+using {{ model.names.namespace }}.Platform.Organization.Contracts;
+using {{ model.names.namespace }}.Platform.Organization.Data;
+
+namespace {{ model.names.namespace }}.Platform.Organization.Services;
+
+/// <summary>Reads and changes the departments of the current tenant.</summary>
+public interface IDepartmentService
+{
+    /// <summary>Lists departments, one page at a time.</summary>
+    Task<PagedResult<DepartmentResponse>> ListAsync(ListDepartmentsQuery query, CancellationToken cancellationToken);
+
+    /// <summary>Returns one department, or throws <see cref="OrganizationNotFoundException"/>.</summary>
+    Task<DepartmentResponse> GetAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Creates a department.</summary>
+    Task<DepartmentResponse> CreateAsync(CreateDepartmentRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Changes or moves a department. <paramref name="expectedVersion"/> is the version the caller read.</summary>
+    Task<DepartmentResponse> UpdateAsync(Guid id, Guid expectedVersion, UpdateDepartmentRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Deletes a department that nothing refers to. A department in use is set to inactive instead.</summary>
+    Task DeleteAsync(Guid id, Guid expectedVersion, CancellationToken cancellationToken);
+}
+
+/// <inheritdoc />
+public sealed class DepartmentService({{ model.names.dot_net_class_name }}DbContext db, TimeProvider clock) : IDepartmentService
+{
+    /// <summary>How many levels deep departments can be nested.</summary>
+    public const int MaxDepth = 10;
+
+    private const string Label = "The department";
+
+    /// <inheritdoc />
+    public async Task<PagedResult<DepartmentResponse>> ListAsync(ListDepartmentsQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        OrganizationValidation.Paging(query.Page, query.PageSize);
+        var search = OrganizationValidation.Search(query.Search);
+        var status = OrganizationValidation.StatusFilter(query.Status);
+        var rows = db.Set<Department>().AsNoTracking();
+        if (status is not null)
+            rows = rows.Where(department => department.Status == status);
+        if (query.ParentDepartmentId is not null)
+            rows = rows.Where(department => department.ParentDepartmentId == query.ParentDepartmentId);
+        if (query.LocationId is not null)
+            rows = rows.Where(department => department.LocationId == query.LocationId);
+        if (search is not null)
+            rows = rows.Where(department => department.Code.ToLower().Contains(search) || department.Name.ToLower().Contains(search));
+        return await OrganizationRecords.PageAsync(
+            Project(rows.OrderBy(department => department.Name).ThenBy(department => department.Id)), query.Page, query.PageSize, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<DepartmentResponse> GetAsync(Guid id, CancellationToken cancellationToken)
+        => await Project(db.Set<Department>().AsNoTracking().Where(department => department.Id == id)).SingleOrDefaultAsync(cancellationToken)
+           ?? throw new OrganizationNotFoundException(Label);
+
+    /// <inheritdoc />
+    public async Task<DepartmentResponse> CreateAsync(CreateDepartmentRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var code = OrganizationValidation.Code(request.Code, "Code");
+        var name = OrganizationValidation.Required(request.Name, "Name", 150);
+        await CheckPlacementAsync(request.ParentDepartmentId, request.LocationId, selfId: null, cancellationToken);
+        var message = $"A department with code {code} already exists.";
+        if (await CodeExistsAsync(code, cancellationToken))
+            throw new OrganizationConflictException(message);
+        var department = new Department
+        {
+            Code = code,
+            Name = name,
+            ParentDepartmentId = request.ParentDepartmentId,
+            LocationId = request.LocationId,
+        };
+        department.StampNew(clock.GetUtcNow());
+        db.Add(department);
+        await OrganizationRecords.SaveNewAsync(db, () => CodeExistsAsync(code, cancellationToken), message, cancellationToken);
+        return await GetAsync(department.Id, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<DepartmentResponse> UpdateAsync(Guid id, Guid expectedVersion, UpdateDepartmentRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var department = await OrganizationRecords.LoadAsync<Department>(db, id, Label, cancellationToken);
+        OrganizationRecords.CheckVersion(department, expectedVersion);
+        var name = OrganizationValidation.Required(request.Name, "Name", 150);
+        await CheckPlacementAsync(request.ParentDepartmentId, request.LocationId, id, cancellationToken);
+        department.Name = name;
+        department.ParentDepartmentId = request.ParentDepartmentId;
+        department.LocationId = request.LocationId;
+        department.Status = request.Status is null ? department.Status : OrganizationValidation.Status(request.Status);
+        department.Touch(clock.GetUtcNow());
+        await OrganizationRecords.SaveChangesAsync(db, cancellationToken);
+        return await GetAsync(id, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task DeleteAsync(Guid id, Guid expectedVersion, CancellationToken cancellationToken)
+    {
+        var department = await OrganizationRecords.LoadAsync<Department>(db, id, Label, cancellationToken);
+        OrganizationRecords.CheckVersion(department, expectedVersion);
+        const string message = "The department is in use. Set it to inactive instead.";
+        if (await InUseAsync(id, cancellationToken))
+            throw new OrganizationConflictException(message);
+        db.Remove(department);
+        await OrganizationRecords.SaveDeletedAsync(db, () => InUseAsync(id, cancellationToken), message, cancellationToken);
+    }
+
+    private Task<bool> CodeExistsAsync(string code, CancellationToken cancellationToken)
+        => db.Set<Department>().AnyAsync(department => department.Code == code, cancellationToken);
+
+    private async Task<bool> InUseAsync(Guid id, CancellationToken cancellationToken)
+        => await db.Set<Department>().AnyAsync(department => department.ParentDepartmentId == id, cancellationToken)
+           || await db.Set<Team>().AnyAsync(team => team.DepartmentId == id, cancellationToken)
+           || await db.Set<Employee>().AnyAsync(employee => employee.DepartmentId == id, cancellationToken);
+
+    /// <summary>
+    /// Checks the location and walks up the parent chain. The walk proves the parent exists, that the department is not
+    /// placed under itself or one of its own sub-departments, and that the tree stays within <see cref="MaxDepth"/> levels.
+    /// </summary>
+    private async Task CheckPlacementAsync(Guid? parentId, Guid? locationId, Guid? selfId, CancellationToken cancellationToken)
+    {
+        if (locationId is not null && !await db.Set<Location>().AnyAsync(location => location.Id == locationId, cancellationToken))
+            throw new OrganizationRuleException("The location was not found.");
+
+        var seen = new HashSet<Guid>();
+        var current = parentId;
+        var depth = 0;
+        while (current is Guid ancestorId)
+        {
+            if (ancestorId == selfId)
+                throw new OrganizationRuleException("A department cannot sit under itself or one of its own sub-departments.");
+            if (!seen.Add(ancestorId))
+                throw new OrganizationRuleException("The department tree contains a cycle. Fix the parents before moving departments.");
+            depth++;
+            if (depth >= MaxDepth)
+                throw new OrganizationRuleException($"Departments can be nested at most {MaxDepth} levels deep.");
+            var ancestor = await db.Set<Department>().AsNoTracking()
+                .Where(department => department.Id == ancestorId)
+                .Select(department => new { department.ParentDepartmentId })
+                .SingleOrDefaultAsync(cancellationToken);
+            if (ancestor is null)
+                throw new OrganizationRuleException("The parent department was not found.");
+            current = ancestor.ParentDepartmentId;
+        }
+    }
+
+    private IQueryable<DepartmentResponse> Project(IQueryable<Department> rows) => rows.Select(department => new DepartmentResponse
+    {
+        Id = department.Id,
+        Code = department.Code,
+        Name = department.Name,
+        ParentDepartmentId = department.ParentDepartmentId,
+        ParentDepartmentName = db.Set<Department>().Where(parent => parent.Id == department.ParentDepartmentId).Select(parent => parent.Name).FirstOrDefault(),
+        LocationId = department.LocationId,
+        LocationName = db.Set<Location>().Where(location => location.Id == department.LocationId).Select(location => location.Name).FirstOrDefault(),
+        Status = department.Status,
+        CreatedAt = department.CreatedAt,
+        UpdatedAt = department.UpdatedAt,
+        Version = department.Version,
+    });
+}
+{{ end }}

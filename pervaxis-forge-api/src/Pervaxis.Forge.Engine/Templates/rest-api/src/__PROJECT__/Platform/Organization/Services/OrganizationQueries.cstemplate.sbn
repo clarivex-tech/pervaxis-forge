@@ -1,0 +1,54 @@
+{{ if model.manifest.tenant_ready }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+using Microsoft.EntityFrameworkCore;
+using Pervaxis.Forge.Contracts.V1;
+using {{ model.names.namespace }}.Platform.Data;
+using {{ model.names.namespace }}.Platform.Organization.Data;
+
+namespace {{ model.names.namespace }}.Platform.Organization.Services;
+
+/// <summary>Answers <see cref="IOrganizationQueries"/> from the tenant-filtered data context.</summary>
+public sealed class OrganizationQueries({{ model.names.dot_net_class_name }}DbContext db) : IOrganizationQueries
+{
+    /// <inheritdoc />
+    public async Task<OrganizationEmployee?> FindEmployeeAsync(Guid id, CancellationToken cancellationToken = default)
+        => await Project(db.Set<Employee>().AsNoTracking().Where(employee => employee.Id == id)).SingleOrDefaultAsync(cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<OrganizationEmployee?> FindEmployeeByUsernameAsync(string username, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(username);
+        var normalized = username.Trim().ToLowerInvariant();
+        return await Project(db.Set<Employee>().AsNoTracking().Where(employee => employee.Username == normalized)).SingleOrDefaultAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<OrganizationDepartment>> ListDepartmentsAsync(CancellationToken cancellationToken = default)
+        => await db.Set<Department>().AsNoTracking()
+            .OrderBy(department => department.Name).ThenBy(department => department.Id)
+            .Take(IOrganizationQueries.MaxDepartments)
+            .Select(department => new OrganizationDepartment(
+                department.Id, department.Code, department.Name, department.Status, department.ParentDepartmentId, department.LocationId))
+            .ToListAsync(cancellationToken);
+
+    private static IQueryable<OrganizationEmployee> Project(IQueryable<Employee> rows) => rows.Select(employee => new OrganizationEmployee(
+        employee.Id, employee.EmployeeNumber, employee.FirstName, employee.LastName, employee.Status,
+        employee.DepartmentId, employee.TeamId, employee.LocationId, employee.DesignationId, employee.ManagerId, employee.Username));
+}
+{{ end }}

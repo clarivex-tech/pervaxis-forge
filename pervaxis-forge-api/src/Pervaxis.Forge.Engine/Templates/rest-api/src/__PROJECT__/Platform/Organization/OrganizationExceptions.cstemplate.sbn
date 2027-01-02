@@ -1,0 +1,32 @@
+{{ if model.manifest.tenant_ready }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+namespace {{ model.names.namespace }}.Platform.Organization;
+
+/// <summary>The request breaks a rule of the organization model. Returned as 400.</summary>
+public sealed class OrganizationRuleException(string message) : Exception(message);
+
+/// <summary>The record does not exist for this tenant. Returned as 404.</summary>
+public sealed class OrganizationNotFoundException(string label) : Exception($"{label} was not found.");
+
+/// <summary>The request clashes with existing data, such as a duplicate code or a record that is still in use. Returned as 409.</summary>
+public sealed class OrganizationConflictException(string message) : Exception(message);
+
+/// <summary>The record changed since the caller read it. Returned as 412.</summary>
+public sealed class OrganizationPreconditionException() : Exception("The record changed. Reload it before trying again.");
+{{ end }}

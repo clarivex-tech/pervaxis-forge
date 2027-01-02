@@ -43,7 +43,7 @@ timestamps. Rows are tenant-scoped, not shared across tenants.
 
 **Employee** fields and links:
 
-- Employee number (unique per tenant), first and last name, status, joining date, exit date.
+- Employee number, first and last name, status, joining date, exit date. The service generates the number (`EMP-000001`, counted per tenant) when the employee is created. Nobody types it, and it never changes.
 - One Department, one optional Team, one Location, one Designation.
 - A manager, which is another Employee.
 - An optional user link: the tenant user's Cognito username (their email). It is unique per tenant when set. Not every
@@ -66,10 +66,9 @@ timestamps. Rows are tenant-scoped, not shared across tenants.
 
 ## 5. API and authorization
 
-- Routes sit under the platform area, for example `/api/v1/platform/organization/departments`. The exact route names are
-  settled in the plan.
-- Reading is allowed for any signed-in user of the tenant. Writing needs an administrator platform role. The exact role
-  or permission names are settled in the plan with the owner, because this touches authorization.
+- Routes follow the existing platform style: `api/v1/organization/locations`, `departments`, `teams`, `designations` and `employees`.
+- Reading is allowed for any signed-in user of the tenant. Writing needs the tenant admin policy (`AdminOnlyPolicy`, the tenant admin group).
+  `PlatformAdminPolicy` is the cross-tenant Clarivex administrator and is not used here.
 - Responses use the existing paged result shape.
 
 ## 6. Read contract for domains
@@ -90,8 +89,8 @@ verticals.
 
 ## 8. Migration and upgrade
 
-- One new reviewed migration, `AddOrganization`, is appended to the template migration chain, with its designer and an
-  updated snapshot.
+- One new reviewed migration, `AddOrganization`, is appended to the template migration chain, with an updated
+  model snapshot.
 - Schema changes are additive only. New columns are nullable or have defaults. Nothing is renamed or dropped without a
   migration plan. The existing rule stands: never rewrite or delete applied migrations, and never replace the snapshot
   with a fresh print's starter snapshot.
@@ -107,9 +106,8 @@ verticals.
 - Any sync with an outside HR system.
 - Sharing organization data or logins across verticals.
 
-## 10. Open points for the plan
+## 10. Decided while building
 
-- Exact table, route and contract names.
-- Administrator role or permission names for writes.
-- Whether the employee number is typed by the user or generated.
-- Whether a Platform upgrade creates the tables for an existing vertical automatically or through a reviewed script.
+- Tables are `organization_locations`, `organization_departments`, `organization_teams`, `organization_designations`, `organization_employees` and `organization_counters`. The contract is `IOrganizationQueries`.
+- The migration is `20270102000000_AddOrganization`. It has no separate designer file, like the other platform migrations.
+- A Platform upgrade of an existing vertical applies the migration through the same reviewed script path as the other platform migrations.

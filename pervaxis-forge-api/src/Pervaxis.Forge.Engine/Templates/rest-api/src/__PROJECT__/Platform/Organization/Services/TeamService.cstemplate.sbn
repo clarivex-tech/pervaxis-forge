@@ -1,0 +1,151 @@
+{{ if model.manifest.tenant_ready }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+using Microsoft.EntityFrameworkCore;
+using {{ model.names.namespace }}.Platform.Common;
+using {{ model.names.namespace }}.Platform.Data;
+using {{ model.names.namespace }}.Platform.Organization.Contracts;
+using {{ model.names.namespace }}.Platform.Organization.Data;
+
+namespace {{ model.names.namespace }}.Platform.Organization.Services;
+
+/// <summary>Reads and changes the teams of the current tenant.</summary>
+public interface ITeamService
+{
+    /// <summary>Lists teams, one page at a time.</summary>
+    Task<PagedResult<TeamResponse>> ListAsync(ListTeamsQuery query, CancellationToken cancellationToken);
+
+    /// <summary>Returns one team, or throws <see cref="OrganizationNotFoundException"/>.</summary>
+    Task<TeamResponse> GetAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Creates a team.</summary>
+    Task<TeamResponse> CreateAsync(CreateTeamRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Changes a team. <paramref name="expectedVersion"/> is the version the caller read.</summary>
+    Task<TeamResponse> UpdateAsync(Guid id, Guid expectedVersion, UpdateTeamRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Deletes a team that nothing refers to. A team in use is set to inactive instead.</summary>
+    Task DeleteAsync(Guid id, Guid expectedVersion, CancellationToken cancellationToken);
+}
+
+/// <inheritdoc />
+public sealed class TeamService({{ model.names.dot_net_class_name }}DbContext db, TimeProvider clock) : ITeamService
+{
+    private const string Label = "The team";
+
+    /// <inheritdoc />
+    public async Task<PagedResult<TeamResponse>> ListAsync(ListTeamsQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        OrganizationValidation.Paging(query.Page, query.PageSize);
+        var search = OrganizationValidation.Search(query.Search);
+        var status = OrganizationValidation.StatusFilter(query.Status);
+        var rows = db.Set<Team>().AsNoTracking();
+        if (status is not null)
+            rows = rows.Where(team => team.Status == status);
+        if (query.DepartmentId is not null)
+            rows = rows.Where(team => team.DepartmentId == query.DepartmentId);
+        if (search is not null)
+            rows = rows.Where(team => team.Code.ToLower().Contains(search) || team.Name.ToLower().Contains(search));
+        return await OrganizationRecords.PageAsync(
+            Project(rows.OrderBy(team => team.Name).ThenBy(team => team.Id)), query.Page, query.PageSize, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<TeamResponse> GetAsync(Guid id, CancellationToken cancellationToken)
+        => await Project(db.Set<Team>().AsNoTracking().Where(team => team.Id == id)).SingleOrDefaultAsync(cancellationToken)
+           ?? throw new OrganizationNotFoundException(Label);
+
+    /// <inheritdoc />
+    public async Task<TeamResponse> CreateAsync(CreateTeamRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var code = OrganizationValidation.Code(request.Code, "Code");
+        var name = OrganizationValidation.Required(request.Name, "Name", 150);
+        var departmentId = await RequireDepartmentAsync(request.DepartmentId, cancellationToken);
+        var message = $"A team with code {code} already exists.";
+        if (await CodeExistsAsync(code, cancellationToken))
+            throw new OrganizationConflictException(message);
+        var team = new Team { Code = code, Name = name, DepartmentId = departmentId };
+        team.StampNew(clock.GetUtcNow());
+        db.Add(team);
+        await OrganizationRecords.SaveNewAsync(db, () => CodeExistsAsync(code, cancellationToken), message, cancellationToken);
+        return await GetAsync(team.Id, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<TeamResponse> UpdateAsync(Guid id, Guid expectedVersion, UpdateTeamRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var team = await OrganizationRecords.LoadAsync<Team>(db, id, Label, cancellationToken);
+        OrganizationRecords.CheckVersion(team, expectedVersion);
+        var name = OrganizationValidation.Required(request.Name, "Name", 150);
+        var departmentId = await RequireDepartmentAsync(request.DepartmentId, cancellationToken);
+        // An employee's team must stay inside the employee's department, so a team cannot move away from its employees.
+        if (departmentId != team.DepartmentId
+            && await db.Set<Employee>().AnyAsync(employee => employee.TeamId == id, cancellationToken))
+            throw new OrganizationRuleException("The team has employees. Move them to another team before changing the team's department.");
+        team.Name = name;
+        team.DepartmentId = departmentId;
+        team.Status = request.Status is null ? team.Status : OrganizationValidation.Status(request.Status);
+        team.Touch(clock.GetUtcNow());
+        await OrganizationRecords.SaveChangesAsync(db, cancellationToken);
+        return await GetAsync(id, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task DeleteAsync(Guid id, Guid expectedVersion, CancellationToken cancellationToken)
+    {
+        var team = await OrganizationRecords.LoadAsync<Team>(db, id, Label, cancellationToken);
+        OrganizationRecords.CheckVersion(team, expectedVersion);
+        const string message = "The team is in use. Set it to inactive instead.";
+        if (await InUseAsync(id, cancellationToken))
+            throw new OrganizationConflictException(message);
+        db.Remove(team);
+        await OrganizationRecords.SaveDeletedAsync(db, () => InUseAsync(id, cancellationToken), message, cancellationToken);
+    }
+
+    private Task<bool> CodeExistsAsync(string code, CancellationToken cancellationToken)
+        => db.Set<Team>().AnyAsync(team => team.Code == code, cancellationToken);
+
+    private Task<bool> InUseAsync(Guid id, CancellationToken cancellationToken)
+        => db.Set<Employee>().AnyAsync(employee => employee.TeamId == id, cancellationToken);
+
+    private async Task<Guid> RequireDepartmentAsync(Guid? departmentId, CancellationToken cancellationToken)
+    {
+        if (departmentId is null)
+            throw new OrganizationRuleException("The department is required.");
+        if (!await db.Set<Department>().AnyAsync(department => department.Id == departmentId, cancellationToken))
+            throw new OrganizationRuleException("The department was not found.");
+        return departmentId.Value;
+    }
+
+    private IQueryable<TeamResponse> Project(IQueryable<Team> rows) => rows.Select(team => new TeamResponse
+    {
+        Id = team.Id,
+        Code = team.Code,
+        Name = team.Name,
+        DepartmentId = team.DepartmentId,
+        DepartmentName = db.Set<Department>().Where(department => department.Id == team.DepartmentId).Select(department => department.Name).FirstOrDefault(),
+        Status = team.Status,
+        CreatedAt = team.CreatedAt,
+        UpdatedAt = team.UpdatedAt,
+        Version = team.Version,
+    });
+}
+{{ end }}

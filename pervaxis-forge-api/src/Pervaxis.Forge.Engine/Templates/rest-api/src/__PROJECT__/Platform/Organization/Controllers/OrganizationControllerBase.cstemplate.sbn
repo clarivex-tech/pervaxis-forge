@@ -1,0 +1,57 @@
+{{ if model.manifest.tenant_ready }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using {{ model.names.namespace }}.Platform.Infrastructure.Extensions;
+
+namespace {{ model.names.namespace }}.Platform.Organization.Controllers;
+
+/// <summary>
+/// What every organization controller shares. Any signed-in user of the tenant can read. Writing needs the tenant
+/// admin policy, which each write action adds with <see cref="AdminPolicy"/>.
+/// </summary>
+[ApiController]
+[Authorize]
+[TypeFilter(typeof(OrganizationExceptionFilter))]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+public abstract class OrganizationControllerBase : ControllerBase
+{
+    /// <summary>The policy that writes require: the tenant admin group.</summary>
+    protected const string AdminPolicy = AuthorizationPolicyExtensions.AdminOnlyPolicy;
+
+    /// <summary>
+    /// Reads the strong ETag from <c>If-Match</c>. Returns an error response when it is missing (428) or malformed (400),
+    /// and <c>null</c> when <paramref name="version"/> is set.
+    /// </summary>
+    protected ObjectResult? ReadVersion(out Guid version)
+    {
+        version = default;
+        if (!Request.Headers.TryGetValue("If-Match", out var headers))
+            return Problem(statusCode: StatusCodes.Status428PreconditionRequired, title: "If-Match is required.");
+        var value = headers.Count == 1 ? headers[0] : null;
+        if (value is null || value.Length != 38 || value[0] != '"' || value[^1] != '"'
+            || !Guid.TryParseExact(value[1..^1], "D", out version) || version == Guid.Empty)
+            return Problem(statusCode: StatusCodes.Status400BadRequest, title: "If-Match must contain one strong version ETag.");
+        return null;
+    }
+
+    /// <summary>Sends the version as the response ETag.</summary>
+    protected void SetEtag(Guid version) => Response.Headers.ETag = "\"" + version.ToString("D") + "\"";
+}
+{{ end }}

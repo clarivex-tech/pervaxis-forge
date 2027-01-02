@@ -1,0 +1,50 @@
+{{ if model.manifest.tenant_ready }}# Organization Management
+
+Every tenant has an organization structure: locations, departments, teams, designations and employees. The platform owns it,
+in `src/{{ model.names.namespace }}/Platform/Organization/`. You do not edit that folder. Business domains read it through one
+contract and add their own data in `Domains/`.
+
+## What is there
+
+| Entity | What it is | Links |
+| --- | --- | --- |
+| Location | A branch, office or site, with address and time zone | none |
+| Department | Sales, Finance, HR. Can nest up to 10 levels | optional parent department, optional location |
+| Team | A team inside one department | department |
+| Designation | A job title such as "Sales Manager". It grants no access. Security roles are separate | none |
+| Employee | A person. Not the same as a login user | department, team (optional), location, designation, manager (optional), user (optional) |
+
+The tenant is the root organization, so there is no organization table. Every table has the tenant in its key and in its foreign keys.
+Codes are unique within a tenant and never change. The employee number (`EMP-000001`) is assigned when the employee is created.
+
+## API
+
+`api/v1/organization/locations`, `departments`, `teams`, `designations` and `employees`. Any signed-in user of the tenant can read.
+Writing needs the tenant admin group. Updates and deletes send the ETag in `If-Match` (412 when it is stale, 428 when it is missing).
+A record that something refers to cannot be deleted. Set it to `inactive` instead.
+
+## Use it from a domain
+
+Inject `IOrganizationQueries` (namespace `Pervaxis.Forge.Contracts.V1`). It is read-only and never exposes the entities.
+
+```csharp
+public sealed class LeaveService(IOrganizationQueries organization, IUserContext user)
+{
+    public async Task<Guid?> MyDepartmentAsync(string username, CancellationToken cancellationToken)
+        => (await organization.FindEmployeeByUsernameAsync(username, cancellationToken))?.DepartmentId;
+}
+```
+
+`FindEmployeeAsync`, `FindEmployeeByUsernameAsync` and `ListDepartmentsAsync` (a flat list, ordered by name; build the tree from
+`ParentDepartmentId`).
+
+## Add your own fields
+
+Do not add columns to the Platform tables. Create your own table in `Domains/`, keyed by the employee ID, and read the employee
+through the contract.
+
+## Upgrades
+
+The schema is created by the `AddOrganization` migration. Later platform upgrades only add nullable columns or tables. Follow
+[`Ownership.md`](Ownership.md) when you upgrade, and do not rewrite applied migrations.
+{{ end }}

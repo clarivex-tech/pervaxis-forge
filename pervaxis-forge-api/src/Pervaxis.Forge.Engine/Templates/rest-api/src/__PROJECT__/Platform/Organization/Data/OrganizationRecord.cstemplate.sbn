@@ -1,0 +1,57 @@
+{{ if model.manifest.tenant_ready }}
+/*
+ ************************************************************************
+ * Copyright (C) {{ model.current_year }} Clarivex Technologies Private Limited
+ * All Rights Reserved.
+ *
+ * NOTICE: All intellectual and technical concepts contained
+ * herein are proprietary to Clarivex Technologies Private Limited
+ * and may be covered by Indian and Foreign Patents,
+ * patents in process, and are protected by trade secret or
+ * copyright law. Dissemination of this information or reproduction
+ * of this material is strictly forbidden unless prior written
+ * permission is obtained from Clarivex Technologies Private Limited.
+ *
+ * Product:   Pervaxis Platform
+ * Website:   https://clarivex.tech
+ ************************************************************************
+ */
+using Pervaxis.Core.Data.EntityFrameworkCore;
+
+namespace {{ model.names.namespace }}.Platform.Organization.Data;
+
+/// <summary>
+/// What every organization record has in common. It is a base class only: it has no table of its own.
+/// The tenant is stamped on insert and every read is filtered by it, because the record is a <see cref="TenantEntity{TId}"/>.
+/// </summary>
+public abstract class OrganizationRecord : TenantEntity<Guid>
+{
+    /// <summary>The status: <c>active</c> or <c>inactive</c>. See <see cref="OrganizationStatus"/>.</summary>
+    public string Status { get; set; } = OrganizationStatus.Active;
+
+    /// <summary>When the record was created.</summary>
+    public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>When the record was last changed.</summary>
+    public DateTimeOffset UpdatedAt { get; set; }
+
+    /// <summary>The version behind the ETag. A new value is set on every change, so a stale update is detected.</summary>
+    public Guid Version { get; set; }
+
+    /// <summary>Gives a new record its ID, version and timestamps.</summary>
+    public void StampNew(DateTimeOffset now)
+    {
+        Id = Guid.NewGuid();
+        CreatedAt = now;
+        UpdatedAt = now;
+        Version = Guid.NewGuid();
+    }
+
+    /// <summary>Records a change: a new version and a new update time.</summary>
+    public void Touch(DateTimeOffset now)
+    {
+        UpdatedAt = now;
+        Version = Guid.NewGuid();
+    }
+}
+{{ end }}
